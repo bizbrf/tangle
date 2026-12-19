@@ -6,7 +6,7 @@ import type { EdgeData, EdgeKind, NodeData } from './graph';
 const HEADER = ['Link kind', 'From workbook', 'From sheet', 'Cells read', 'To workbook', 'To sheet', 'Formula cell', 'Formula'];
 
 /** Quote a field when it holds a comma, quote or line break, and keep a leading = + - @ from being run as a formula. */
-function csvField(value: string): string {
+export function csvField(value: string): string {
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }

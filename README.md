@@ -66,6 +66,7 @@ A thicker line, or a number on it, means more formulas use that link. The filter
 - **Trace paths** between two sheets, and step through circular references with the warning button. A circular reference is a cell that depends on itself, which Excel warns about. Sheets that only read each other on different cells are listed separately as sheet loops.
 - **Hide** a workbook to declutter, or **locate** it on the canvas, from the sidebar.
 - **Layouts**: Islands (the default), plus Classic, Layered, force-directed and Radial under **View options**. Export the graph as a PNG there too, or the links it shows as a CSV file with one row per formula.
+- **Problems**: the flag button in the header lists what needs a look: circular references, `#REF!` errors, links to files that aren't loaded (with the path Excel stored), INDIRECT that can't be followed, sheets hidden in Excel and files linked to nothing. Click a row to open its sheet, or export the list as a CSV file.
 - **Light and Dark** themes follow your system. Switch with the moon button or `Ctrl+\`.
 
 | Key | Does |

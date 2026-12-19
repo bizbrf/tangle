@@ -6,7 +6,7 @@ The one guide for anyone changing this repository, people and agents alike. Keep
 
 Tangle shows the references within and between Excel workbooks as an interactive graph, and the flows between the tables and queries of Access databases. Users drop `.xlsx` or `.accdb`/`.mdb` files on the page. The browser parses them, builds the graph and lays it out, and nothing goes to a server. The same app ships as a Windows desktop app through Tauri.
 
-Stack: React 19, TypeScript, Vite 7, React Flow (`@xyflow/react` 12), dagre, SheetJS (`xlsx` 0.20.3, installed from the SheetJS CDN tarball), mdb-reader (Access) and Tauri 2. Unit tests use Vitest; end-to-end tests use Playwright in Chromium, Firefox and WebKit.
+Stack: React 19, TypeScript, Vite 8, React Flow (`@xyflow/react` 12), dagre, SheetJS (`xlsx` 0.20.3, installed from the SheetJS CDN tarball), mdb-reader (Access) and Tauri 2. Unit tests use Vitest; end-to-end tests use Playwright in Chromium, Firefox and WebKit.
 
 ## Commands
 
@@ -41,6 +41,7 @@ src/lib/              the core: plain TypeScript, no React
   cellGraph.ts        cell-level dependencies of one workbook, built while parsing
   circular.ts         circular references (a cell that depends on itself), across loaded workbooks
   linksCsv.ts         the links on the graph as a CSV file, one row per formula
+  problems.ts         the Problems list (circular refs, #REF!, files not loaded, INDIRECT, hidden sheets, unlinked files) and its CSV
   storage.ts          IndexedDB copies of imported files, keyed by id
 src/components/
   FilePanel/          upload, file list, hide, locate, remove; importUtils.ts names copies

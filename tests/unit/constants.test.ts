@@ -3,7 +3,7 @@
 // The exact `color-mix` syntax is load-bearing — a typo here produces strings
 // browsers silently reject, which manifests as invisible glow effects in v2.
 import { describe, it, expect } from 'vitest';
-import { alpha, C, compactCount } from '../../src/components/Graph/constants';
+import { alpha, C, compactCount, tileCount } from '../../src/components/Graph/constants';
 
 describe('CONST-01: alpha() — color-mix output shape', () => {
   it('emits the exact color-mix(in srgb, <color> <pct>%, transparent) form', () => {
@@ -43,5 +43,22 @@ describe('CONST-03: compactCount() — short formula counts for capsule badges',
     expect(compactCount(999_499)).toBe('999k');
     expect(compactCount(999_500)).toBe('1M');
     expect(compactCount(1_250_000)).toBe('1.3M');
+  });
+});
+
+describe('CONST-04: tileCount() — counts that fit a statistics tile', () => {
+  it('writes counts below 10,000 in full and shortens bigger ones', () => {
+    expect(tileCount(0)).toBe('0');
+    expect(tileCount(2208)).toBe((2208).toLocaleString());
+    expect(tileCount(9999)).toBe((9999).toLocaleString());
+    expect(tileCount(15_112)).toBe('15.1k');
+    expect(tileCount(100_000)).toBe('100k');
+    expect(tileCount(116_234)).toBe('116k');
+    expect(tileCount(453_600)).toBe('454k');
+    expect(tileCount(2_400_000)).toBe('2.4M');
+  });
+
+  it('stays short enough for a tile', () => {
+    for (const n of [9999, 15_112, 99_999, 116_234, 999_499, 12_345_678]) expect(tileCount(n).length).toBeLessThanOrEqual(5);
   });
 });

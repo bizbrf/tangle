@@ -1,0 +1,11 @@
+import type { WorkbookFile } from '../../types';
+
+/** The words the panel uses for what is loaded: Excel, Access, or both. */
+export function statsWords(workbooks: Pick<WorkbookFile, 'format'>[]) {
+  const access = workbooks.filter((wb) => wb.format === 'access').length;
+  const excel = workbooks.length - access;
+  // Tile labels fit one line (about 12 characters); the tooltip says the rest.
+  if (access === 0) return { excel: true, files: 'Workbooks', sheets: 'Sheets', sheetsTitle: 'sheets', formulas: 'Formulas', hidden: 'Hidden workbooks' };
+  if (excel === 0) return { excel: false, files: access === 1 ? 'Database' : 'Databases', sheets: 'Objects', sheetsTitle: 'tables, linked tables and queries', formulas: 'Queries', hidden: 'Hidden databases' };
+  return { excel: true, files: 'Files', sheets: 'Sheets', sheetsTitle: 'Excel sheets, and Access tables and queries', formulas: 'Formulas', hidden: 'Hidden files' };
+}

@@ -85,37 +85,50 @@ function registerWorkbookAlias(map: Map<string, WorkbookFile[]>, workbook: Workb
 }
 
 /**
- * The references of a sheet, plus one for each sheet inside an external 3D span
+ * The references of a sheet, plus the sheets inside external 3D spans
  * ([Book.xlsx]Jan:Mar!A1 reads Feb too) whose workbook is loaded, in that
- * workbook's sheet order. Each added one belongs to the one loaded workbook it was
- * expanded in (`only`) and carries just the span's ranges. A sheet the cell already
- * names directly is not added twice.
+ * workbook's own sheet order. A formula cell's references into a spanned
+ * workbook are kept per loaded copy (`only`), one per target sheet, so a sheet
+ * reached by a span and also named directly, or by two spans, gets one
+ * reference with all of its ranges.
  */
 function withSpanSheets(references: SheetReference[], loaded: Map<string, WorkbookFile[]>): Array<{ ref: SheetReference; only?: WorkbookFile }> {
-  const out: Array<{ ref: SheetReference; only?: WorkbookFile }> = references.map((ref) => ({ ref }));
-  if (!references.some((r) => r.spanThrough)) return out;
-  const named = new Set(references.map((r) => `${r.sourceCell}|${r.targetWorkbook?.toLowerCase()}|${r.targetSheet.toLowerCase()}`));
+  if (!references.some((r) => r.spanThrough)) return references.map((ref) => ({ ref }));
+  const cellBook = (r: SheetReference) => `${r.sourceCell}|${r.targetWorkbook?.toLowerCase()}`;
+  const spanned = new Set(references.filter((r) => r.spanThrough && r.targetWorkbook).map(cellBook));
+  const out: Array<{ ref: SheetReference; only?: WorkbookFile }> = [];
+  const pinned = new Map<string, { ref: SheetReference; only: WorkbookFile }>();
+  const pin = (base: SheetReference, target: WorkbookFile, sheet: string, cells: string[]) => {
+    const key = `${target.name}|${sheet.toLowerCase()}|${base.sourceCell}`;
+    const entry = pinned.get(key);
+    if (entry) {
+      for (const c of cells) if (!entry.ref.cells.includes(c)) entry.ref.cells.push(c);
+    } else {
+      pinned.set(key, { ref: { ...base, targetSheet: sheet, cells: [...cells], spanThrough: undefined }, only: target });
+    }
+  };
+  for (const ref of references) {
+    const targets = ref.targetWorkbook && spanned.has(cellBook(ref)) ? getMatchedWorkbooks(loaded, ref.targetWorkbook) : [];
+    if (targets.length === 0) {
+      out.push({ ref });
+      continue;
+    }
+    for (const target of targets) pin(ref, target, ref.targetSheet, ref.cells);
+  }
   for (const ref of references) {
     if (!ref.spanThrough || !ref.targetWorkbook) continue;
     for (const target of getMatchedWorkbooks(loaded, ref.targetWorkbook)) {
       const order = target.sheets.map((s) => s.sheetName);
       const at = (name: string) => order.findIndex((s) => s.toLowerCase() === name.toLowerCase());
       const start = at(ref.targetSheet);
-      const added = new Map<string, SheetReference>();
       for (const span of ref.spanThrough) {
         const stop = at(span.sheet);
         if (start === -1 || stop === -1) continue;
-        for (let i = Math.min(start, stop) + 1; i < Math.max(start, stop); i++) {
-          if (named.has(`${ref.sourceCell}|${ref.targetWorkbook.toLowerCase()}|${order[i].toLowerCase()}`)) continue;
-          const existing = added.get(order[i]);
-          if (existing) existing.cells.push(...span.cells.filter((c) => !existing.cells.includes(c)));
-          else added.set(order[i], { ...ref, targetSheet: order[i], cells: [...span.cells], spanThrough: undefined });
-        }
+        for (let i = Math.min(start, stop) + 1; i < Math.max(start, stop); i++) pin(ref, target, order[i], span.cells);
       }
-      for (const extra of added.values()) out.push({ ref: extra, only: target });
     }
   }
-  return out;
+  return [...out, ...pinned.values()];
 }
 
 function getMatchedWorkbooks(map: Map<string, WorkbookFile[]>, rawWorkbookName: string): WorkbookFile[] {

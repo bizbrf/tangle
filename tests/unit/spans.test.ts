@@ -48,3 +48,23 @@ describe('external 3D spans on the graph', () => {
     expect(feb.data!.references.map((r) => r.targetCells)).toEqual([['A1']])
   })
 })
+
+describe('external 3D spans that meet other reads of the same cell', () => {
+  const refsInto = (books: WorkbookFile[], sheet: string) =>
+    edgesInto(books, 'Report.xlsx::Sum').find((e) => e.source === `Budget.xlsx::${sheet}`)!.data!.references.map((r) => [...r.targetCells].sort())
+
+  it('adds the span ranges to a middle sheet the formula also names', () => {
+    // SUM([Budget.xlsx]Jan:Mar!A1, [Budget.xlsx]Feb!B2)
+    const feb: SheetReference = { targetWorkbook: 'Budget.xlsx', targetSheet: 'Feb', cells: ['B2'], formula: 'f', sourceCell: 'A1' }
+    const report = book('Report.xlsx', ['Sum'], { Sum: [spanRef(['A1'], ['A1']), feb] })
+    expect(refsInto([report, book('Budget.xlsx', ['Jan', 'Feb', 'Mar'])], 'Feb')).toEqual([['A1', 'B2']])
+  })
+
+  it('gives a sheet inside two spans of one formula a single reference', () => {
+    // SUM([Budget.xlsx]Jan:Apr!A1, [Budget.xlsx]Feb:Apr!B2)
+    const a = { ...spanRef(['A1'], ['A1']), spanThrough: [{ sheet: 'Apr', cells: ['A1'] }] }
+    const b: SheetReference = { targetWorkbook: 'Budget.xlsx', targetSheet: 'Feb', cells: ['B2'], formula: 'f', sourceCell: 'A1', spanThrough: [{ sheet: 'Apr', cells: ['B2'] }] }
+    const report = book('Report.xlsx', ['Sum'], { Sum: [a, b] })
+    expect(refsInto([report, book('Budget.xlsx', ['Jan', 'Feb', 'Mar', 'Apr'])], 'Mar')).toEqual([['A1', 'B2']])
+  })
+})

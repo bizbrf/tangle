@@ -71,7 +71,7 @@ The arrows only point one way: `components` use `lib`, `lib` uses `types`, and `
 
 ## Step by step: dropping a file
 
-1. **Read the bytes.** `FilePanel` (or a drop anywhere on the window) skips Excel lock files (`~$Book.xlsx`) and hands each other file to `parseFileFromBuffer` in `importFile.ts`, which refuses bytes that aren't really a workbook.
+1. **Read the bytes.** `FilePanel` (or a drop anywhere on the window) skips Excel lock files (`~$Book.xlsx`) and hands each other file to `parseFileAsync` in `parseAsync.ts`. That runs `parseFileFromBuffer` (`importFile.ts`) in a Web Worker, up to four at a time, so the page keeps drawing and shows how many files are done; it parses on the page itself where workers can't run. `parseFileFromBuffer` refuses bytes that aren't really a workbook.
 2. **Find the references.** For Excel, `parser.ts` walks every formula, strips out text in quotes, and matches references like `Sheet2!A1`, `'My Sheet'!B4`, `[Other.xlsx]Data!C1`, named ranges and table references (`Sales[Amount]`). External links stored as `[1]Sheet!A1` are resolved to real file names from the workbook's link parts. For Access, `accessParser.ts` rebuilds each query's SQL and reads which tables it uses.
 3. **Name it.** `planImport` drops a file that is already loaded byte for byte and lets a changed version replace the loaded one. `resolveImportedWorkbooks` gives a second, different file of the same name added in the same upload a unique name (`Model (2).xlsx`).
 4. **Store it.** `App.tsx` adds it to the `workbooks` list and saves the bytes with `saveFile`.

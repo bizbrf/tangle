@@ -1,15 +1,40 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { FilePanel, FILE_INPUT_ID } from './components/FilePanel/FilePanel';
+import { FilePanel, FILE_INPUT_ID, type ReadingProgress, type ReadingTracker } from './components/FilePanel/FilePanel';
 import { GraphView } from './components/Graph/GraphView';
 import { TangleLogo } from './components/ui/TangleLogo';
 import { saveFile, loadAllFiles, removeFile, clearAllFiles, type StoredFile } from './lib/storage';
-import { parseFileFromBuffer } from './lib/importFile';
+import { parseFileAsync } from './lib/parseAsync';
 import { planImport, resolveImportedWorkbooks, type ImportedFile, type ImportPlan } from './components/FilePanel/importUtils';
 import { C } from './components/Graph/constants';
 import type { WorkbookFile } from './types';
 
 const SIDEBAR_KEY = 'tangle.sidebar';
 const SIDEBAR_WIDTH = 252;
+
+/** Shows how far the files being read have got, wherever the user dropped them. */
+function ReadingPill({ reading }: { reading: ReadingProgress }) {
+  const { done, total } = reading;
+  const label = total === 1 ? 'Reading the file…' : `Reading files: ${done} of ${total}`;
+  return (
+    <div
+      data-testid="reading-progress"
+      role="status"
+      className="tg-glass flex items-center"
+      style={{
+        position: 'absolute', left: '50%', bottom: 72, transform: 'translateX(-50%)', zIndex: 40,
+        gap: 12, height: 36, padding: '0 16px', borderRadius: 18, fontSize: 12, color: C.textSecondary, whiteSpace: 'nowrap',
+      }}
+    >
+      {label}
+      <span aria-hidden="true" style={{ width: 96, height: 4, borderRadius: 2, background: C.surface, overflow: 'hidden' }}>
+        <span
+          className={done === 0 ? 'animate-pulse' : undefined}
+          style={{ display: 'block', height: '100%', borderRadius: 2, background: C.accent, width: `${Math.max(12, (done / total) * 100)}%`, transition: 'width 0.3s' }}
+        />
+      </span>
+    </div>
+  );
+}
 
 /** The sidebar starts closed, so the graph gets the whole window, and then remembers the user's choice. */
 function readSidebarOpen(): boolean {
@@ -43,6 +68,31 @@ export default function App() {
   const [highlightedFile, setHighlightedFile] = useState<string | null>(null);
   const [hiddenFiles, setHiddenFiles] = useState<Set<string>>(new Set());
   const [restoredCount, setRestoredCount] = useState(0);
+  // Files being read and parsed, summed over every batch still running: uploads and the restore at start.
+  const [reading, setReading] = useState<ReadingProgress | null>(null);
+  const batchesRef = useRef(new Map<number, ReadingProgress>());
+  const batchIdRef = useRef(0);
+  const startReading = useCallback((total: number): ReadingTracker => {
+    const batches = batchesRef.current;
+    const publish = () => {
+      let done = 0, sum = 0;
+      for (const b of batches.values()) { done += b.done; sum += b.total; }
+      setReading(batches.size > 0 ? { done, total: sum } : null);
+    };
+    const id = ++batchIdRef.current;
+    batches.set(id, { done: 0, total });
+    publish();
+    return {
+      step: () => {
+        const batch = batches.get(id);
+        if (batch) { batch.done++; publish(); }
+      },
+      end: () => { if (batches.delete(id)) publish(); },
+    };
+  }, []);
+  // Settles when the files saved last time are in `workbooks` (or could not be restored).
+  const restoredRef = useRef<Promise<void>>(Promise.resolve());
+  const whenRestored = useCallback(() => restoredRef.current, []);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(readSidebarOpen);
 
@@ -59,25 +109,37 @@ export default function App() {
   // repeat harmless. Files uploaded while restoring are kept.
   useEffect(() => {
     let cancelled = false;
+    let finish!: () => void;
+    restoredRef.current = new Promise<void>((resolve) => { finish = resolve; });
     loadAllFiles().then(
-      (stored) => {
+      async (stored) => {
+        if (cancelled || stored.length === 0) return;
+        const tracker = startReading(stored.length);
+        const settled = await Promise.allSettled(stored.map(async (sf) => {
+          try {
+            return await parseFileAsync(sf.data, sf.name, sf.id);
+          } finally {
+            tracker.step();
+          }
+        }));
+        tracker.end();
         if (cancelled) return;
         const restored: WorkbookFile[] = [];
         const failed: StoredFile[] = [];
-        for (const sf of stored) {
-          try {
-            restored.push(parseFileFromBuffer(sf.data, sf.name, sf.id));
-          } catch (err) {
-            console.warn(`[tangle] could not restore ${sf.name}:`, err);
-            failed.push(sf);
+        settled.forEach((result, i) => {
+          if (result.status === 'fulfilled') restored.push(result.value);
+          else {
+            console.warn(`[tangle] could not restore ${stored[i].name}:`, result.reason);
+            failed.push(stored[i]);
           }
-        }
+        });
         if (restored.length > 0) {
-          setWorkbooks((prev) => {
-            const loaded = new Set(prev.map((wb) => wb.id));
-            const fresh = restored.filter((wb) => !loaded.has(wb.id));
-            return [...prev, ...resolveImportedWorkbooks(prev, fresh).workbooks];
-          });
+          const prev = workbooksRef.current;
+          const loaded = new Set(prev.map((wb) => wb.id));
+          const fresh = restored.filter((wb) => !loaded.has(wb.id));
+          const next = [...prev, ...resolveImportedWorkbooks(prev, fresh).workbooks];
+          workbooksRef.current = next;
+          setWorkbooks(next);
           setRestoredCount(restored.length);
         }
         if (failed.length > 0) {
@@ -89,9 +151,9 @@ export default function App() {
       () => {
         if (!cancelled) setStorageError('Could not open saved files. Starting empty.');
       },
-    );
+    ).finally(finish);
     return () => { cancelled = true; };
-  }, []);
+  }, [startReading]);
 
   const handleAddWorkbooks = useCallback((files: ImportedFile[]): ImportPlan => {
     const plan = planImport(workbooksRef.current, files);
@@ -172,6 +234,8 @@ export default function App() {
         />
       </div>
 
+      {reading && <ReadingPill reading={reading} />}
+
       <aside
         className="app-sidebar tg-glass flex flex-col"
         aria-label="Workbooks"
@@ -199,6 +263,8 @@ export default function App() {
             onRestoredDismiss={() => setRestoredCount(0)}
             storageError={storageError}
             onStorageErrorDismiss={() => setStorageError(null)}
+            onReadingStart={startReading}
+            whenRestored={whenRestored}
           />
         </div>
         <div className="flex items-center gap-2" style={{ padding: '10px 18px 14px', fontSize: 11, color: C.textMuted }}>

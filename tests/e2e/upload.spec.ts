@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { uploadFile, uploadFiles, waitForNodes } from './helpers'
+import { fixturePath, uploadFile, uploadFiles, waitForNodes } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -46,3 +46,21 @@ test('E2E-05: original filename is displayed in the UI sidebar', async ({ page }
   ).toBeVisible()
 })
 
+
+// E2E-73: A big workbook parses in a worker: the page shows how far it has got and keeps drawing.
+test('E2E-73: reading a big workbook shows progress and keeps the page responsive', async ({ page }) => {
+  await page.evaluate(() => {
+    const w = window as unknown as { gaps: number[] }
+    w.gaps = []
+    let last = performance.now()
+    const tick = (t: number) => { w.gaps.push(t - last); last = t; requestAnimationFrame(tick) }
+    requestAnimationFrame(tick)
+  })
+  await page.locator('input[type="file"]').setInputFiles(fixturePath('real-world/PolicyData.xlsx'))
+  await expect(page.getByTestId('reading-progress')).toContainText('Reading the file')
+  await waitForNodes(page)
+  await expect(page.getByTestId('reading-progress')).toHaveCount(0)
+  const longest = await page.evaluate(() => Math.max(...(window as unknown as { gaps: number[] }).gaps.slice(2)))
+  // Parsing on the page used to stop it drawing for over three seconds.
+  expect(longest).toBeLessThan(1500)
+})

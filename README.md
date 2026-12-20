@@ -83,7 +83,6 @@ Tangle never sends your files anywhere. It does keep a copy in your browser's st
 
 ## Known limits
 
-- Very large workbooks (100,000+ formulas) are parsed on the main thread, so the page can pause while they load.
 - A named range defined through another named range links to the sheets its own formula names.
 - Access forms, reports and macros are not read; tables, linked tables and saved queries are.
 

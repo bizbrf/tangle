@@ -214,8 +214,15 @@ export function detectCycles(edges: Pick<Edge, 'source' | 'target'>[]): string[]
 
   type Frame = { node: string; index: number };
 
+  // Which loops a depth-first search meets depends on where it starts and which way it
+  // turns. Walking nodes and neighbours in sorted order makes the answer depend only on
+  // the graph, not on the order the files were loaded in.
+  const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  for (const out of adjacency.values()) out.sort(cmp);
+  const startNodes = [...adjacency.keys()].sort(cmp);
+
   // Iterative DFS with an explicit stack to avoid call-stack overflow on large graphs
-  for (const startNode of adjacency.keys()) {
+  for (const startNode of startNodes) {
     if (state.get(startNode) === 2) continue; // already fully explored
 
     const stack: Frame[] = [{ node: startNode, index: 0 }];

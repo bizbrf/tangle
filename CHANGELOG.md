@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Statistics speak Access for databases.** With only Access files loaded, the tiles read Databases, Objects and Queries, and the Excel-only rows (Busiest sheet, Named ranges) are left out. With Excel and Access together they read Files, Sheets and Formulas, and Busiest sheet only considers Excel sheets.
 - **Big counts fit their tiles.** The Formulas tile in Statistics and a sheet's details cut off counts of five digits or more ("116,...", "15,1..."). From 10,000 they now read 15.1k, 116k or 2.4M, and hovering the tile shows the exact count.
 - **Show Paths follows the direction data flows and answers at once.** It used to walk every path in both directions, which froze the app for over 10 seconds on a 40-sheet model and lit up sheets that only share an input. It now shows the sheets on the way from one selected sheet to the other (or back), in linear time.
 - **Loops are cut where an analyst would cut them.** When sheets read each other, the graph, the Matrix's depth order and the focus chain now treat the link with the fewest references as the one that closes the loop, instead of whichever sheet's name sorts first. In a three-statement model, Income Statement now comes before Balance Sheet.

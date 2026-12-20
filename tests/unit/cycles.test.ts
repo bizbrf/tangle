@@ -112,4 +112,20 @@ describe('detectCycles on built graphs', () => {
     const wbB = makeWorkbook('B.xlsx', [{ sheetName: 'S1', refs: [makeRef('S1', 'A.xlsx')] }])
     expect(cycleIds([wbA, wbB], 'graph', new Set(['B.xlsx']))).toEqual([])
   })
+
+  it('CYC-06: the loops found do not depend on the order of the edges', () => {
+    // Overlapping loops: which ones a depth-first search meets depends on where it starts,
+    // so the same model loaded in another order used to report a different number of loops.
+    const edges = [
+      e('A', 'B'), e('B', 'C'), e('C', 'A'), e('C', 'D'), e('D', 'B'),
+      e('D', 'E'), e('E', 'C'), e('E', 'A'), e('B', 'E'),
+    ]
+    const expected = detectCycles(edges)
+    let seed = 7
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    for (let round = 0; round < 40; round++) {
+      const shuffled = [...edges].sort(() => rand() - 0.5)
+      expect(detectCycles(shuffled)).toEqual(expected)
+    }
+  })
 })

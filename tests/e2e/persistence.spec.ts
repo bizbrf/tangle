@@ -99,3 +99,19 @@ test('PERSIST-05: a corrupt saved file does not block restoring the others', asy
   await expect(fileItems(page)).toHaveCount(1)
   await expect(page.getByTestId('storage-error')).toHaveCount(0)
 })
+
+// PERSIST-06: Uploading a file again while last session's copy is still being restored
+// leaves one copy, not the saved one plus "(2)".
+test('PERSIST-06: re-uploading during the restore keeps one copy', async ({ page }) => {
+  await uploadFile(page, 'real-world/PolicyData.xlsx')
+  await waitForNodes(page)
+  await expect.poll(() => savedCount(page)).toBe(1)
+
+  await page.reload()
+  // PolicyData takes seconds to parse: this upload lands while it is restoring.
+  await uploadFile(page, 'real-world/PolicyData.xlsx')
+  await waitForNodes(page)
+  await expect(page.getByTestId('reading-progress')).toHaveCount(0, { timeout: 30000 })
+  await expect(fileItems(page)).toHaveCount(1)
+  await expect.poll(() => savedCount(page)).toBe(1)
+})

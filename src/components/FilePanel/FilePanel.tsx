@@ -18,11 +18,14 @@ interface FilePanelProps {
   onRestoredDismiss?: () => void;
   storageError?: string | null;
   onStorageErrorDismiss?: () => void;
-  /** How far the files being read have got, or null when nothing is being read. */
-  onReadingChange?: (reading: ReadingProgress | null) => void;
+  /** Starts showing progress for a batch of files being read; the tracker reports each file and the end. */
+  onReadingStart?: (total: number) => ReadingTracker;
+  /** Resolves once files saved last time are restored, so an upload is planned against them. */
+  whenRestored?: () => Promise<void>;
 }
 
 export type ReadingProgress = { done: number; total: number };
+export type ReadingTracker = { step: () => void; end: () => void };
 
 /** The id of the one file input, so other controls can open the file picker. */
 export const FILE_INPUT_ID = 'tangle-file-input';
@@ -98,7 +101,7 @@ function IconEye({ hidden }: { hidden: boolean }) {
   );
 }
 
-export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocateFile, hiddenFiles, onToggleHidden, onClearAll, restoredCount, onRestoredDismiss, storageError, onStorageErrorDismiss, onReadingChange }: FilePanelProps) {
+export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocateFile, hiddenFiles, onToggleHidden, onClearAll, restoredCount, onRestoredDismiss, storageError, onStorageErrorDismiss, onReadingStart, whenRestored }: FilePanelProps) {
   const [dragging, setDragging] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -142,20 +145,20 @@ export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocat
     }
     // Read + parse each file independently so one bad file doesn't drop the batch.
     // Parsing runs in workers, so the page stays responsive and shows how far it has got.
-    const total = supportedFiles.length;
-    let done = 0;
-    onReadingChange?.({ done, total });
+    const tracker = onReadingStart?.(supportedFiles.length);
     const settled = await Promise.allSettled(
       supportedFiles.map(async (f) => {
         try {
           const buffer = await readFileAsBuffer(f);
           return { workbook: await parseFileAsync(buffer, f.name, crypto.randomUUID()), data: buffer };
         } finally {
-          onReadingChange?.({ done: ++done, total });
+          tracker?.step();
         }
       }),
     );
-    onReadingChange?.(null);
+    // Files restored from last time may still be parsing: plan against them, not around them.
+    await whenRestored?.();
+    tracker?.end();
 
     const succeeded: { workbook: WorkbookFile; data: ArrayBuffer }[] = [];
     const failures: string[] = [];

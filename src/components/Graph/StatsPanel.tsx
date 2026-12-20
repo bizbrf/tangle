@@ -39,12 +39,18 @@ export function Tile({ value, label, title }: { value: ReactNode; label: string;
 }
 
 /** One line of a rows card: a label on the left, its value on the right; a link when it has onClick. */
-export function Row({ label, value, first, onClick, valueColor }: { label: string; value: ReactNode; first?: boolean; onClick?: () => void; valueColor?: string }) {
+/** A sheet and its count, then the workbook hint when another workbook has a sheet of that name: "Trial Balance (2) · 01 UK Ltd". */
+function sheetWithCount(data: NodeData, count: string): string {
+  // Non-breaking spaces keep the hint whole when the row wraps.
+  return `${data.label} (${count})${data.nameHint ? ` ·\u00a0${data.nameHint.replace(/ /g, '\u00a0')}` : ''}`;
+}
+
+export function Row({ label, value, first, onClick, valueColor, wrap }: { label: string; value: ReactNode; first?: boolean; onClick?: () => void; valueColor?: string; wrap?: boolean }) {
   const style: CSSProperties = {
     display: 'flex', width: '100%', justifyContent: 'space-between', gap: 10, padding: '9px 0',
     borderTop: first ? 'none' : `1px solid ${C.border}`, fontSize: 12, color: C.textPrimary, textAlign: 'left',
   };
-  const shown = <span style={{ color: valueColor ?? (onClick ? C.accent : C.textSecondary), textAlign: 'right', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>;
+  const shown = <span title={typeof value === 'string' ? value : undefined} style={{ color: valueColor ?? (onClick ? C.accent : C.textSecondary), textAlign: 'right', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: wrap ? 'normal' : 'nowrap', overflowWrap: 'anywhere' }}>{value}</span>;
   if (onClick) {
     return (
       <button type="button" onClick={onClick} style={{ ...style, border: 0, borderTop: style.borderTop, background: 'transparent', cursor: 'pointer', font: 'inherit' }}>
@@ -156,12 +162,14 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
         <Row
           first
           label="Busiest sheet"
-          value={stats.busiest ? `${stats.busiest.data.sheetName} (${(stats.busiest.data.workload?.totalFormulas ?? 0).toLocaleString()})` : 'None'}
+          wrap
+          value={stats.busiest ? sheetWithCount(stats.busiest.data, (stats.busiest.data.workload?.totalFormulas ?? 0).toLocaleString()) : 'None'}
           onClick={go(stats.busiest)}
         />
         <Row
           label="Most depended on"
-          value={stats.mostRead ? `${stats.mostRead.data.sheetName} (${stats.mostRead.data.outgoingCount})` : 'None'}
+          wrap
+          value={stats.mostRead ? sheetWithCount(stats.mostRead.data, String(stats.mostRead.data.outgoingCount)) : 'None'}
           onClick={go(stats.mostRead)}
         />
         <Row label="External files" value={stats.externalFiles ? `${stats.externalFiles}, not loaded` : 'None'} />

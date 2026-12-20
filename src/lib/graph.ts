@@ -94,7 +94,8 @@ function registerWorkbookAlias(map: Map<string, WorkbookFile[]>, workbook: Workb
  */
 function withSpanSheets(references: SheetReference[], loaded: Map<string, WorkbookFile[]>): Array<{ ref: SheetReference; only?: WorkbookFile }> {
   if (!references.some((r) => r.spanThrough)) return references.map((ref) => ({ ref }));
-  const cellBook = (r: SheetReference) => `${r.sourceCell}|${r.targetWorkbook?.toLowerCase()}`;
+  // [Budget.xlsx] and [budget] are one workbook, as getMatchedWorkbooks reads them.
+  const cellBook = (r: SheetReference) => `${r.sourceCell}|${r.targetWorkbook ? normWb(r.targetWorkbook) : ''}`;
   const spanned = new Set(references.filter((r) => r.spanThrough && r.targetWorkbook).map(cellBook));
   const out: Array<{ ref: SheetReference; only?: WorkbookFile }> = [];
   const pinned = new Map<string, { ref: SheetReference; only: WorkbookFile }>();

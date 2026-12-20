@@ -87,3 +87,12 @@ describe('external 3D spans next to names from the same workbook', () => {
     expect(sources).toContain('Budget.xlsx::Feb')
   })
 })
+
+describe('external 3D spans and the same workbook spelled another way', () => {
+  it('merges [Budget]Feb!B2 into the span through [Budget.xlsx]Jan:Mar', () => {
+    const feb: SheetReference = { targetWorkbook: 'Budget', targetSheet: 'Feb', cells: ['B2'], formula: 'f', sourceCell: 'A1' }
+    const report = book('Report.xlsx', ['Sum'], { Sum: [spanRef(['A1'], ['A1']), feb] })
+    const edge = edgesInto([report, book('Budget.xlsx', ['Jan', 'Feb', 'Mar'])], 'Report.xlsx::Sum').find((e) => e.source === 'Budget.xlsx::Feb')!
+    expect(edge.data!.references.map((r) => [...r.targetCells].sort())).toEqual([['A1', 'B2']])
+  })
+})

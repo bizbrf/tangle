@@ -6,7 +6,7 @@ The one guide for anyone changing this repository, people and agents alike. Keep
 
 Tangle shows the references within and between Excel workbooks as an interactive graph, and the flows between the tables and queries of Access databases. Users drop `.xlsx` or `.accdb`/`.mdb` files on the page. The browser parses them, builds the graph and lays it out, and nothing goes to a server. The same app ships as a Windows desktop app through Tauri.
 
-Stack: React 19, TypeScript, Vite 7, React Flow (`@xyflow/react` 12), dagre, SheetJS (`xlsx` 0.20.3, installed from the SheetJS CDN tarball), mdb-reader (Access) and Tauri 2. Unit tests use Vitest; end-to-end tests use Playwright in Chromium, Firefox and WebKit.
+Stack: React 19, TypeScript, Vite 8, React Flow (`@xyflow/react` 12), dagre, SheetJS (`xlsx` 0.20.3, installed from the SheetJS CDN tarball), mdb-reader (Access) and Tauri 2. Unit tests use Vitest; end-to-end tests use Playwright in Chromium, Firefox and WebKit.
 
 ## Commands
 
@@ -40,6 +40,8 @@ src/lib/              the core: plain TypeScript, no React
   pathfinder.ts       paths between two nodes; sheet loops in the built edges
   cellGraph.ts        cell-level dependencies of one workbook, built while parsing
   circular.ts         circular references (a cell that depends on itself), across loaded workbooks
+  linksCsv.ts         the links on the graph as a CSV file, one row per formula
+  problems.ts         the Problems list (circular refs, #REF!, files not loaded, INDIRECT, hidden sheets, unlinked files) and its CSV
   storage.ts          IndexedDB copies of imported files, keyed by id
 src/components/
   FilePanel/          upload, file list, hide, locate, remove; importUtils.ts names copies
@@ -70,7 +72,7 @@ How an import becomes a graph: FilePanel reads each file, `parseFileFromBuffer` 
 - **Stable installer names**, `Tangle-Setup.exe` and `Tangle-Setup.msi`. The README links to them under `releases/latest/download/`.
 - **`VITE_PAGES=true` only for the Pages build.** Never key the base path on `GITHUB_ACTIONS`. Desktop builds use the normal base path.
 - **`package.json` holds the version.** The lockfile and `src-tauri/tauri.conf.json` carry the same one; `tests/unit/version.test.ts` checks it.
-- **The owner merges, tags and publishes.** Agents never push to `main`, merge, create or move tags, or publish releases.
+- **Agents review and merge; the owner tags and publishes.** Tangle runs as an autonomous project: an agent squash-merges its own pull request once the `build` check is green, the Codex review of the latest commit has no unresolved findings, and it has reviewed the diff itself. Agents never push to `main` directly, create or move tags, or publish releases. When enough has landed for a new version, an agent writes a version proposal (see Release) instead of tagging.
 
 ## Conventions
 
@@ -101,6 +103,8 @@ How an import becomes a graph: FilePanel reads each file, `parseFileFromBuffer` 
 - To fix a bug, first write a test that fails because of it. Never skip, disable or loosen a test to get CI green.
 
 ## Release
+
+An agent proposes a version when enough user-facing change has landed since the last tag to be worth installing, or when a change of look or behaviour needs the owner's eye. The proposal is a pull request adding `docs/proposals/vX.Y.Z.md`: what users get, with before and after screenshots of the new look; the technical changes and their risks; known gaps; and the version number by Semantic Versioning. Agents never merge a proposal. Once the owner says go:
 
 1. In a pull request:
    - set the new version with `npm version X.Y.Z --no-git-tag-version`, which updates `package.json` and the lockfile;

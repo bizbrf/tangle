@@ -34,13 +34,29 @@ import { EdgeKindFilterBar, type EdgeKindFilterState } from './EdgeKindFilterBar
 import { Legend } from './Legend';
 import { FocusChain } from './FocusChain';
 import { StatsPanel } from './StatsPanel';
+import { ProblemsPanel } from './ProblemsPanel';
 import { EmptyState } from './EmptyState';
 import { MatrixView } from './MatrixView';
 import { glassStyle, pressedStyle, toolbarButtonBaseStyle, toolbarRowStyle } from './toolbarStyles';
 import { parseUrlState, withUrlState } from './urlState';
 import { emphasisFor, isEdgeEmphasized } from './emphasis';
+import { linksToCsv } from '../../lib/linksCsv';
+import { findProblems, problemsToCsv } from '../../lib/problems';
+import { EDGE_KINDS } from './edge-helpers';
 
 const nodeTypes = { sheet: SheetNode };
+
+/** Download `csv` as `<prefix>-<time>.csv`, with a byte order mark so Excel reads it as UTF-8. */
+function downloadCsv(prefix: string, csv: string) {
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${prefix}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 const edgeTypes = { weighted: WeightedEdge };
 // Module-level, so React Flow never sees a new options object.
 const defaultEdgeOptions = {
@@ -187,7 +203,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [selectedCycleIndex, setSelectedCycleIndex] = useState<number | null>(null);
   const [pathResult, setPathResult] = useState<PathResult | null>(null);
-  const [statsOpen, setStatsOpen] = useState(true);
+  // The right-hand pane when nothing is selected
+  const [pane, setPane] = useState<'stats' | 'problems' | null>('stats');
   const [layoutAlgorithm, setLayoutAlgorithm] = useState<LayoutAlgorithm>('islands');
   const { fitView, getViewport, setViewport, getInternalNode } = useReactFlow();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -201,7 +218,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }, []);
 
   // What the floating chrome leaves of the canvas: fitting and panning keep nodes inside it.
-  const paneOpen = statsOpen || selectedNodes.length > 0 || selectedEdge !== null;
+  const paneOpen = pane !== null || selectedNodes.length > 0 || selectedEdge !== null;
   const canvasLeft = sidebarOpen ? SIDEBAR_EDGE : 24;
   // Islands reach past their sheets: room for the label above and a margin around.
   const islandsShown = layoutAlgorithm === 'islands' && focusNodeId === null;
@@ -235,10 +252,9 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   // Circular references (a cell that depends on itself) come from the
   // workbooks' cells; sheet loops from the graph as drawn, so their IDs match
   // nodes on the canvas. The menu lists circular references first.
-  const circularResult = useMemo(
-    () => findCircularReferences(workbooks.filter((wb) => !hiddenFiles?.has(wb.name))),
-    [workbooks, hiddenFiles],
-  );
+  const visibleWorkbooks = useMemo(() => workbooks.filter((wb) => !hiddenFiles?.has(wb.name)), [workbooks, hiddenFiles]);
+  const circularResult = useMemo(() => findCircularReferences(visibleWorkbooks), [visibleWorkbooks]);
+  const problems = useMemo(() => findProblems(visibleWorkbooks, circularResult), [visibleWorkbooks, circularResult]);
   const circularUnchecked = circularResult.unchecked;
   // Each loop's sheets, plus the name and table nodes drawn between them, so
   // selecting it lights the whole path
@@ -785,6 +801,15 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     });
   }, [nodes, emphasis, focusNeighborIds, selectionNeighborIds]);
 
+  // ── Export links as CSV: the links on the canvas, one row per formula ──
+  const handleExportCsv = useCallback(() => {
+    downloadCsv('tangle-links', linksToCsv(nodes, styledEdges as Edge<EdgeData>[], (kind) => EDGE_KINDS[kind].label));
+  }, [nodes, styledEdges]);
+  const handleExportProblems = useCallback(() => downloadCsv('tangle-problems', problemsToCsv(problems)), [problems]);
+  const openProblemSheet = useCallback((workbook: string, sheet: string) => {
+    handleNavigateToNode(`${workbook}::${sheet}`);
+  }, [handleNavigateToNode]);
+
   // Skip the no-op selection events React Flow fires during hover passes —
   // saves a styledEdges/styledNodes recompute on every hovered edge.
   const onSelectionChange = useCallback(
@@ -950,6 +975,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           onResetLayout={handleResetLayout}
           onRandomizeLayout={handleRandomizeLayout}
           onExportPng={handleExportPng}
+          onExportCsv={handleExportCsv}
           loops={loopEntries}
           circularUnchecked={circularUnchecked.length}
           onSelectCycle={handleSelectCycle}
@@ -959,18 +985,36 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           type="button"
           data-testid="stats-toggle"
           onClick={() => {
-            if (hasSelection) { clearSelection(); setStatsOpen(true); } else setStatsOpen((o) => !o);
+            if (hasSelection) { clearSelection(); setPane('stats'); } else setPane((p) => (p === 'stats' ? null : 'stats'));
           }}
-          aria-pressed={statsOpen && !hasSelection}
+          aria-pressed={pane === 'stats' && !hasSelection}
           aria-label="Statistics"
-          title={statsOpen && !hasSelection ? 'Hide statistics' : 'Show statistics'}
+          title={pane === 'stats' && !hasSelection ? 'Hide statistics' : 'Show statistics'}
           style={{
             ...glassStyle, width: 42, height: 36, border: 0, borderRadius: 18, padding: 0, cursor: 'pointer', pointerEvents: 'auto',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: statsOpen && !hasSelection ? C.accent : C.textPrimary,
+            color: pane === 'stats' && !hasSelection ? C.accent : C.textPrimary,
           }}
         >
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM15 5v14" /></svg>
+        </button>
+        <button
+          type="button"
+          data-testid="problems-toggle"
+          onClick={() => {
+            if (hasSelection) { clearSelection(); setPane('problems'); } else setPane((p) => (p === 'problems' ? null : 'problems'));
+          }}
+          aria-pressed={pane === 'problems' && !hasSelection}
+          aria-label={`Problems: ${problems.length}`}
+          title={pane === 'problems' && !hasSelection ? 'Hide problems' : `Show problems (${problems.length})`}
+          style={{
+            ...glassStyle, minWidth: 42, height: 36, border: 0, borderRadius: 18, padding: '0 12px', cursor: 'pointer', pointerEvents: 'auto',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums',
+            color: pane === 'problems' && !hasSelection ? C.accent : problems.length ? C.amber : C.textPrimary,
+          }}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></svg>
+          {problems.length > 0 && problems.length.toLocaleString()}
         </button>
         <label
           data-testid="search-bar"
@@ -1062,7 +1106,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
       {/* Right pane */}
       {paneOpen && (
         <aside
-          aria-label={hasSelection ? 'Selection details' : 'Statistics'}
+          aria-label={hasSelection ? 'Selection details' : pane === 'problems' ? 'Problems' : 'Statistics'}
           style={{
             ...glassStyle,
             position: 'absolute', right: 8, top: 64, bottom: 8, width: PANE_WIDTH, zIndex: 30,
@@ -1083,6 +1127,14 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
               onShowPaths={handleShowPaths}
               onClearPaths={handleClearPaths}
             />
+          ) : pane === 'problems' ? (
+            <ProblemsPanel
+              problems={problems}
+              hiddenCount={workbooks.length - visibleWorkbooks.length}
+              onClose={() => setPane(null)}
+              onExport={handleExportProblems}
+              onOpenSheet={openProblemSheet}
+            />
           ) : (
             <StatsPanel
               workbooks={workbooks}
@@ -1092,7 +1144,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
               circularUnchecked={circularUnchecked}
               sheetLoopCount={sheetLoops.length}
               hiddenCount={workbooks.filter((wb) => hiddenFiles?.has(wb.name)).length}
-              onClose={() => setStatsOpen(false)}
+              onClose={() => setPane(null)}
               onNavigateToNode={handleNavigateToNode}
               showLinkFacts={viewMode === 'matrix'}
             />

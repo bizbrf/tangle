@@ -142,6 +142,8 @@ export interface ExternalName {
 export interface ExternalLink {
   /** The linked file's name, without its folder. */
   file: string;
+  /** The link's target as stored: a relative or absolute path, or a URL. */
+  path: string;
   /** The linked workbook's sheet names, as cached in the link part. */
   sheetNames: string[];
   /** Workbook-scope names in the linked workbook, lowercase name → target. */
@@ -190,7 +192,7 @@ export function readExternalLinks(parts: WorkbookParts): Map<string, ExternalLin
       const parsed = splitSheetRef(refersTo.replace(/^=/, ''));
       if (parsed?.sheet && !parsed.workbook) names.set(name.toLowerCase(), { sheet: parsed.sheet, cells: parsed.cells });
     }
-    out.set(String(i + 1), { file, sheetNames, names });
+    out.set(String(i + 1), { file, path: decodeUriSafe(target), sheetNames, names });
   });
   return out;
 }

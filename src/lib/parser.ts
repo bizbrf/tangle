@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import type { WorkbookFile, ParsedSheet, SheetReference, SheetWorkload, NamedRange, NamedRangeTarget, ExcelTable } from '../types';
+import type { WorkbookFile, ParsedSheet, SheetReference, SheetWorkload, NamedRange, NamedRangeTarget, ExcelTable, CellIssue } from '../types';
 import { analyzeCells, rangeBox, structuredRanges, type FormulaDeps } from './cellGraph';
 
 export { structuredRanges };
@@ -11,6 +11,8 @@ import {
 // ── Supported Excel file types ───────────────────────────────────────────────
 export const EXCEL_EXTENSIONS = ['.xlsx', '.xls', '.xlsm', '.xlsb'];
 export const EXCEL_EXT_RE = /\.(xlsx|xls|xlsm|xlsb)$/i;
+/** The most #REF! and INDIRECT cells listed per sheet; the workload counts them all. */
+export const MAX_ISSUE_CELLS = 500;
 
 // Cell-ref portion supports: A1, $A$1, A1:B2, $A$1:$B$2, A:A, 1:10
 const CELL_RE = '(?:\\$?[A-Z]+\\$?\\d+(?::\\$?[A-Z]+\\$?\\d+)?|\\$?[A-Z]+:\\$?[A-Z]+|\\$?\\d+:\\$?\\d+)';
@@ -361,10 +363,12 @@ export function extractReferences(
   externalLinks: ReadonlyMap<string, ExternalLink> = new Map(),
   /** When given, receives each formula cell with every range it reads, for the cell-level check. */
   deps?: FormulaDeps[],
-): { references: SheetReference[]; workload: SheetWorkload } {
+): { references: SheetReference[]; workload: SheetWorkload; issues: CellIssue[]; unlisted: Record<CellIssue['kind'], number> } {
   const refs: SheetReference[] = [];
   const workload: SheetWorkload = { totalFormulas: 0, withinSheetRefs: 0, crossSheetRefs: 0, crossFileRefs: 0, brokenRefs: 0, indirectRefs: 0 };
-  if (!sheet) return { references: refs, workload };
+  const issues: CellIssue[] = [];
+  const unlisted = { broken: 0, indirect: 0 };
+  if (!sheet) return { references: refs, workload, issues, unlisted };
 
   const selfSheet = sheetName.toLowerCase();
   const selfWb = workbookName.toLowerCase().replace(EXCEL_EXT_RE, '');
@@ -416,7 +420,12 @@ export function extractReferences(
     const indirect = indirectAddresses(formula);
     const maskedFormula = maskAddressOnly(maskStringLiterals(formula)) + indirect.text;
     workload.indirectRefs += indirect.dynamic;
-    workload.brokenRefs += maskedFormula.split('#REF!').length - 1;
+    const broken = maskedFormula.split('#REF!').length - 1;
+    workload.brokenRefs += broken;
+    for (const kind of [...(broken ? ['broken' as const] : []), ...(indirect.dynamic ? ['indirect' as const] : [])]) {
+      if (issues.length < MAX_ISSUE_CELLS) issues.push({ kind, cell: cellAddr, formula: formulaText });
+      else unlisted[kind]++;
+    }
     // For the local name and table passes, external names ([1]!Total), tables
     // in other workbooks ([1]!Sales[) and quoted sheet names ('Sales Data'!A1)
     // are blanked too
@@ -435,6 +444,7 @@ export function extractReferences(
     // Ranges on this formula's own sheet, and the cells of tables it reads, for the cell-level check
     const ownReads: string[] = [];
     const tableReads: Array<{ sheet: string; range: string }> = [];
+    // Tables and 3D spans in other workbooks, whose cells only the loaded workbook knows
     const externalTableReads: FormulaDeps['external'] = [];
 
     function addFormulaReference(targetWorkbook: string | null, targetSheet: string, cellRange: string) {
@@ -474,13 +484,21 @@ export function extractReferences(
     }
 
     // A 3D reference covers every sheet from the first to the last in workbook
-    // order. An external one records only its two ends, since that workbook's
-    // sheet order is unknown. For a local unquoted one (Jan:Dec!A1) the first
-    // pass has already recorded the end sheet.
+    // order. An external one records only its two ends as sheet links, since
+    // that workbook's sheet order is unknown; the cell-level check reads the
+    // whole span once that workbook is loaded. For a local unquoted one
+    // (Jan:Dec!A1) the first pass has already recorded the end sheet.
     function add3D(external: string | null, startSheet: string, endSheet: string, cellRange: string, withEnd: boolean) {
       addFormulaReference(external, startSheet, cellRange);
       if (external || withEnd) addFormulaReference(external, endSheet, cellRange);
-      if (external) return;
+      if (external) {
+        const workbook = linkMap.get(external) ?? external;
+        const self = workbook.toLowerCase().replace(EXCEL_EXT_RE, '') === selfWb;
+        if (deps && !self) {
+          for (const range of cellRange.split(/,\s*/)) externalTableReads.push({ workbook, targetSheet: startSheet, range, throughSheet: endSheet });
+        }
+        return;
+      }
       const a = sheetIndex.get(startSheet.toLowerCase());
       const b = sheetIndex.get(endSheet.toLowerCase());
       if (a === undefined || b === undefined) return;
@@ -706,7 +724,7 @@ export function extractReferences(
     }
   }
 
-  return { references: refs, workload };
+  return { references: refs, workload, issues, unlisted };
 }
 
 /**
@@ -756,13 +774,23 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
     tableMap.set(t.name.toLowerCase(), t);
   }
   const deps: FormulaDeps[] = [];
-  const sheets: ParsedSheet[] = wb.SheetNames.map((sheetName) => {
-    const { references, workload } = extractReferences(
+  const sheets: ParsedSheet[] = wb.SheetNames.map((sheetName, i) => {
+    const { references, workload, issues, unlisted } = extractReferences(
       wb.Sheets[sheetName], sheetName, fileName, linkMap, namesVisibleFrom(namedRanges, sheetName), tableMap, wb.SheetNames, externalLinks, deps,
     );
-    return { workbookName: fileName, sheetName, references, workload };
+    const state = wb.Workbook?.Sheets?.[i]?.Hidden;
+    return {
+      workbookName: fileName, sheetName, references, workload,
+      ...(state === 1 ? { hidden: 'hidden' as const } : state === 2 ? { hidden: 'very' as const } : {}),
+      ...(issues.length ? { issues } : {}),
+      ...(unlisted.broken || unlisted.indirect ? { unlistedIssues: unlisted } : {}),
+    };
   });
-  return { id: fileId, name: fileName, originalName: fileName, sheets, namedRanges, tables, cellCheck: analyzeCells(deps) };
+  const linkTargets = [...externalLinks.values()].map(({ file, path }) => ({ file, path }));
+  return {
+    id: fileId, name: fileName, originalName: fileName, sheets, namedRanges, tables, cellCheck: analyzeCells(deps),
+    ...(linkTargets.length ? { linkTargets } : {}),
+  };
 }
 
 /** Undo SheetJS's shifting of sheet names like Q1 or M01 in shared formulas. */

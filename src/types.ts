@@ -83,6 +83,19 @@ export interface ParsedSheet {
   workload: SheetWorkload;
   /** Set when the "sheet" is a table or query of an Access database. */
   access?: AccessObject;
+  /** Hidden in Excel: `hidden` (Unhide lists it) or `very` (only VBA can show it). */
+  hidden?: 'hidden' | 'very';
+  /** Formula cells with a #REF! error or an INDIRECT Tangle cannot follow, at most MAX_ISSUE_CELLS per sheet. */
+  issues?: CellIssue[];
+  /** Flagged cells past MAX_ISSUE_CELLS, counted but not listed. */
+  unlistedIssues?: Record<CellIssue['kind'], number>;
+}
+
+/** A formula cell Tangle flags: a `#REF!` error, or an INDIRECT whose address is built when Excel calculates. */
+export interface CellIssue {
+  kind: 'broken' | 'indirect';
+  cell: string;
+  formula: string;
 }
 
 export interface WorkbookFile {
@@ -103,6 +116,13 @@ export interface WorkbookFile {
   cellCheck?: CellCheck;
   /** A fingerprint of the file's bytes, so adding the same file again changes nothing. */
   contentHash?: string;
+  /** Each linked workbook's file name and the location stored with the link (a path or URL, as Excel saved it). */
+  linkTargets?: LinkTarget[];
+}
+
+export interface LinkTarget {
+  file: string;
+  path: string;
 }
 
 /** A cell of a workbook: `{ sheet: 'Debt', cell: 'E12' }`. */
@@ -120,6 +140,8 @@ export interface ExternalRead extends CellRef {
   remoteName?: string;
   /** The structured reference's selector when remoteName is a table: `[Amount]`, `[#All]`. */
   spec?: string;
+  /** The last sheet of a 3D span (`[Data.xlsx]Jan:Mar!A1`): the read covers targetSheet through this sheet, in that workbook's order. */
+  throughSheet?: string;
 }
 
 export interface CellCheck {

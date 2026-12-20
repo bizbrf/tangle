@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Big files load without freezing the page.** Workbooks and databases are read in the background, a few at a time, and a progress pill shows how many files are done. A 4 MB workbook used to stop the page for about 3.5 seconds; it now keeps drawing throughout.
 - **Problems list.** A flag button in the header opens a list of everything that needs a look: circular references, `#REF!` cells and names, links to files that aren't loaded (with the path Excel stored for them), INDIRECT that Tangle can't follow, sheets hidden or very hidden in Excel, files no other loaded file links to, and files too big to check for circular references. Each row names the workbook, sheet and cell; clicking it opens the sheet. **Export CSV** downloads the whole list for an audit file.
 - **Access databases.** Drop `.accdb` or `.mdb` files to see their tables, linked tables and saved queries as a graph. Each query links to what it reads (FROM and JOIN tables, other queries, subqueries, UNION parts, `DLookUp`-style functions) and action queries link to the table they change, in their own colors. Linked tables connect to the Access file, Excel sheet, CSV or ODBC source they come from, so a front end, its back end and the workbooks it links load as one graph. Click a query to read its SQL.
 - **Glass layout, with Light and Dark themes.** The canvas fills the window and the controls float over it as translucent panels:

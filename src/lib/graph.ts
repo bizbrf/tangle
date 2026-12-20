@@ -84,6 +84,36 @@ function registerWorkbookAlias(map: Map<string, WorkbookFile[]>, workbook: Workb
   }
 }
 
+/**
+ * The references of a sheet, plus one for each sheet inside an external 3D span
+ * ([Book.xlsx]Jan:Mar!A1 reads Feb too) whose workbook is loaded, in that
+ * workbook's sheet order. A sheet the formula already names directly is not added twice.
+ */
+function withSpanSheets(references: SheetReference[], loaded: Map<string, WorkbookFile[]>): SheetReference[] {
+  if (!references.some((r) => r.spanThrough)) return references;
+  const out = [...references];
+  const named = new Set(references.map((r) => `${r.sourceCell}|${r.targetWorkbook?.toLowerCase()}|${r.targetSheet.toLowerCase()}`));
+  for (const ref of references) {
+    if (!ref.spanThrough || !ref.targetWorkbook) continue;
+    const target = getMatchedWorkbooks(loaded, ref.targetWorkbook)[0];
+    if (!target) continue;
+    const order = target.sheets.map((s) => s.sheetName);
+    const at = (name: string) => order.findIndex((s) => s.toLowerCase() === name.toLowerCase());
+    const start = at(ref.targetSheet);
+    for (const end of ref.spanThrough) {
+      const stop = at(end);
+      if (start === -1 || stop === -1) continue;
+      for (let i = Math.min(start, stop) + 1; i < Math.max(start, stop); i++) {
+        const key = `${ref.sourceCell}|${ref.targetWorkbook.toLowerCase()}|${order[i].toLowerCase()}`;
+        if (named.has(key)) continue;
+        named.add(key);
+        out.push({ ...ref, targetSheet: order[i], spanThrough: undefined });
+      }
+    }
+  }
+  return out;
+}
+
 function getMatchedWorkbooks(map: Map<string, WorkbookFile[]>, rawWorkbookName: string): WorkbookFile[] {
   return map.get(normWb(rawWorkbookName)) ?? [];
 }
@@ -175,7 +205,7 @@ export function buildGraph(
     for (const sheet of wb.sheets) {
       const consumerId = sheetNodeId(wb.name, sheet.sheetName);
 
-      for (const ref of sheet.references) {
+      for (const ref of withSpanSheets(sheet.references, visibleWorkbookAliases)) {
         const visibleTargets = ref.targetWorkbook
           ? getMatchedWorkbooks(visibleWorkbookAliases, ref.targetWorkbook)
           : [wb];

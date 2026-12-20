@@ -464,7 +464,7 @@ edge Operating-Model.xlsx::Shareholders' Equity -> Operating-Model.xlsx::Cash Fl
 edge Operating-Model.xlsx::Working Capital -> Operating-Model.xlsx::Balance Sheet internal refs=21
 edge Operating-Model.xlsx::Working Capital -> Operating-Model.xlsx::Cash Flow internal refs=7
 
-## annual-budget: 3 workbooks, graph 51 nodes / 194 edges
+## annual-budget: 3 workbooks, graph 51 nodes / 204 edges
 file Actuals-FY2026.xlsx sheets=14 names=0 tables=1
   sheet GL Export formulas=0 within=0 cross=0 file=0
   sheet Jan formulas=54 within=134 cross=35 file=0
@@ -853,6 +853,7 @@ edge Actuals-FY2026.xlsx::YTD -> Variance-Report.xlsx::YTD Variance cross-file r
 edge Budget-FY2026.xlsx::Apr -> Budget-FY2026.xlsx::Full Year internal refs=40
 edge Budget-FY2026.xlsx::Apr -> Budget-FY2026.xlsx::May internal refs=6
 edge Budget-FY2026.xlsx::Apr -> Budget-FY2026.xlsx::Q2 internal refs=40
+edge Budget-FY2026.xlsx::Apr -> Variance-Report.xlsx::YTD Variance cross-file refs=9
 edge Budget-FY2026.xlsx::Assumptions -> [nr]Budget-FY2026.xlsx::AnnualRent named-range refs=60
 edge Budget-FY2026.xlsx::Assumptions -> [nr]Budget-FY2026.xlsx::BaseRevenue named-range refs=12
 edge Budget-FY2026.xlsx::Assumptions -> [nr]Budget-FY2026.xlsx::BenefitsLoad named-range refs=80
@@ -865,12 +866,14 @@ edge Budget-FY2026.xlsx::Assumptions -> [nr]Budget-FY2026.xlsx::TravelPerHead na
 edge Budget-FY2026.xlsx::Aug -> Budget-FY2026.xlsx::Full Year internal refs=40
 edge Budget-FY2026.xlsx::Aug -> Budget-FY2026.xlsx::Q3 internal refs=40
 edge Budget-FY2026.xlsx::Aug -> Budget-FY2026.xlsx::Sep internal refs=6
+edge Budget-FY2026.xlsx::Aug -> Variance-Report.xlsx::YTD Variance cross-file refs=9
 edge Budget-FY2026.xlsx::Dec -> Budget-FY2026.xlsx::Full Year internal refs=45
 edge Budget-FY2026.xlsx::Dec -> Budget-FY2026.xlsx::Q4 internal refs=45
 edge Budget-FY2026.xlsx::Dec -> Variance-Report.xlsx::YTD Variance cross-file refs=9
 edge Budget-FY2026.xlsx::Feb -> Budget-FY2026.xlsx::Full Year internal refs=40
 edge Budget-FY2026.xlsx::Feb -> Budget-FY2026.xlsx::Mar internal refs=6
 edge Budget-FY2026.xlsx::Feb -> Budget-FY2026.xlsx::Q1 internal refs=40
+edge Budget-FY2026.xlsx::Feb -> Variance-Report.xlsx::YTD Variance cross-file refs=9
 edge Budget-FY2026.xlsx::Full Year -> Budget-FY2026.xlsx::Summary internal refs=12
 edge Budget-FY2026.xlsx::Full Year -> Variance-Report.xlsx::Dept Variance cross-file refs=5
 edge Budget-FY2026.xlsx::Headcount -> [table]Budget-FY2026.xlsx::Staff table refs=120
@@ -881,21 +884,27 @@ edge Budget-FY2026.xlsx::Jan -> Variance-Report.xlsx::YTD Variance cross-file re
 edge Budget-FY2026.xlsx::Jul -> Budget-FY2026.xlsx::Aug internal refs=6
 edge Budget-FY2026.xlsx::Jul -> Budget-FY2026.xlsx::Full Year internal refs=40
 edge Budget-FY2026.xlsx::Jul -> Budget-FY2026.xlsx::Q3 internal refs=40
+edge Budget-FY2026.xlsx::Jul -> Variance-Report.xlsx::YTD Variance cross-file refs=9
 edge Budget-FY2026.xlsx::Jun -> Budget-FY2026.xlsx::Full Year internal refs=40
 edge Budget-FY2026.xlsx::Jun -> Budget-FY2026.xlsx::Jul internal refs=6
 edge Budget-FY2026.xlsx::Jun -> Budget-FY2026.xlsx::Q2 internal refs=45
+edge Budget-FY2026.xlsx::Jun -> Variance-Report.xlsx::YTD Variance cross-file refs=9
 edge Budget-FY2026.xlsx::Mar -> Budget-FY2026.xlsx::Apr internal refs=6
 edge Budget-FY2026.xlsx::Mar -> Budget-FY2026.xlsx::Full Year internal refs=40
 edge Budget-FY2026.xlsx::Mar -> Budget-FY2026.xlsx::Q1 internal refs=45
+edge Budget-FY2026.xlsx::Mar -> Variance-Report.xlsx::YTD Variance cross-file refs=9
 edge Budget-FY2026.xlsx::May -> Budget-FY2026.xlsx::Full Year internal refs=40
 edge Budget-FY2026.xlsx::May -> Budget-FY2026.xlsx::Jun internal refs=6
 edge Budget-FY2026.xlsx::May -> Budget-FY2026.xlsx::Q2 internal refs=40
+edge Budget-FY2026.xlsx::May -> Variance-Report.xlsx::YTD Variance cross-file refs=9
 edge Budget-FY2026.xlsx::Nov -> Budget-FY2026.xlsx::Dec internal refs=6
 edge Budget-FY2026.xlsx::Nov -> Budget-FY2026.xlsx::Full Year internal refs=40
 edge Budget-FY2026.xlsx::Nov -> Budget-FY2026.xlsx::Q4 internal refs=40
+edge Budget-FY2026.xlsx::Nov -> Variance-Report.xlsx::YTD Variance cross-file refs=9
 edge Budget-FY2026.xlsx::Oct -> Budget-FY2026.xlsx::Full Year internal refs=40
 edge Budget-FY2026.xlsx::Oct -> Budget-FY2026.xlsx::Nov internal refs=6
 edge Budget-FY2026.xlsx::Oct -> Budget-FY2026.xlsx::Q4 internal refs=40
+edge Budget-FY2026.xlsx::Oct -> Variance-Report.xlsx::YTD Variance cross-file refs=9
 edge Budget-FY2026.xlsx::Q1 -> Budget-FY2026.xlsx::Full Year internal refs=6
 edge Budget-FY2026.xlsx::Q2 -> Budget-FY2026.xlsx::Full Year internal refs=6
 edge Budget-FY2026.xlsx::Q3 -> Budget-FY2026.xlsx::Full Year internal refs=6
@@ -903,6 +912,7 @@ edge Budget-FY2026.xlsx::Q4 -> Budget-FY2026.xlsx::Full Year internal refs=6
 edge Budget-FY2026.xlsx::Sep -> Budget-FY2026.xlsx::Full Year internal refs=40
 edge Budget-FY2026.xlsx::Sep -> Budget-FY2026.xlsx::Oct internal refs=6
 edge Budget-FY2026.xlsx::Sep -> Budget-FY2026.xlsx::Q3 internal refs=45
+edge Budget-FY2026.xlsx::Sep -> Variance-Report.xlsx::YTD Variance cross-file refs=9
 edge Variance-Report.xlsx::Control -> [nr]Variance-Report.xlsx::SelMonth named-range refs=18
 edge Variance-Report.xlsx::YTD Variance -> Variance-Report.xlsx::Commentary internal refs=1
 

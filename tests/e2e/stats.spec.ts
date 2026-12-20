@@ -10,5 +10,5 @@ test('E2E-75: Statistics names the workbook of a sheet whose name repeats', asyn
   await page.locator('input[type="file"]').setInputFiles(files)
   await waitForNodes(page)
   const row = page.getByTestId('stats-panel').getByText('Most depended on').locator('..')
-  await expect(row).toContainText(/Trial Balance \(\d+\) · \S+/)
+  await expect(row).toContainText(/Trial Balance \(\d+\) ·\s\S+/)
 })

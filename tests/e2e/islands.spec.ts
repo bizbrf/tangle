@@ -118,3 +118,26 @@ test('E2E-65: busy graph links rest faint and light up on hover', async ({ page 
   await page.mouse.move(5, 890)
   await expect.poll(async () => new Set(await opacities())).toEqual(new Set(['0.7']))
 })
+
+// E2E-72: The first fit centers the graph in the space the sidebar and the Statistics
+// pane leave free, not in the whole window (where it would hug the pane).
+test('E2E-72: the graph is centered between the sidebar and the Statistics pane', async ({ page }) => {
+  await uploadFiles(page, ['cross-sheet.xlsx'])
+  await waitForNodes(page)
+  await expect(page.getByTestId('stats-panel')).toBeVisible()
+  // Closing the sidebar widens the free canvas and refits to it.
+  const sidebar = page.getByTestId('sidebar-toggle')
+  if ((await sidebar.getAttribute('aria-expanded')) === 'true') await sidebar.click()
+  await page.waitForTimeout(800)
+  const island = (await page.getByTestId('island').first().boundingBox())!
+  // The filter row starts where the free canvas does; the pane's card ends it.
+  const freeLeft = (await page.getByRole('button', { name: /^Cross-sheet/ }).first().boundingBox())!.x
+  const freeRight = await page.getByTestId('stats-panel').evaluate((el) => {
+    let card: Element | null = el
+    while (card && card.getBoundingClientRect().width < 280) card = card.parentElement
+    return card!.getBoundingClientRect().left
+  })
+  const gapLeft = island.x - freeLeft
+  const gapRight = freeRight - (island.x + island.width)
+  expect(Math.abs(gapLeft - gapRight)).toBeLessThan(60)
+})

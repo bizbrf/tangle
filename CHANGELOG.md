@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The graph sits in the middle of the free canvas.** Fitting used to center the graph on the whole window and then push it off the Statistics pane, so it hugged the pane and left a wide empty margin on the left. It now centers between the sidebar and the pane, on load, with the fit button and when the sidebar opens or closes.
 - **Show Paths follows the direction data flows and answers at once.** It used to walk every path in both directions, which froze the app for over 10 seconds on a 40-sheet model and lit up sheets that only share an input. It now shows the sheets on the way from one selected sheet to the other (or back), in linear time.
 - **Loops are cut where an analyst would cut them.** When sheets read each other, the graph, the Matrix's depth order and the focus chain now treat the link with the fewest references as the one that closes the loop, instead of whichever sheet's name sorts first. In a three-statement model, Income Statement now comes before Balance Sheet.
 - **Fewer crossing links.** Sheets inside each island column, and inside each focus column, are ordered to keep their links from crossing (26% fewer crossings in the three-statement model, 53% fewer in a focus on Chain Ladder). Islands also try an order where each workbook follows the workbooks it reads, and use it when it is clearly tidier (actuarial model: 38% fewer crossings).

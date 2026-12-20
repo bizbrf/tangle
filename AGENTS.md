@@ -32,6 +32,7 @@ src/lib/              the core: plain TypeScript, no React
   workbookParts.ts    reads the .xlsx parts SheetJS CE skips: tables, external links and their names, raw shared formulas
   accessParser.ts     Access bytes → WorkbookFile: tables, linked tables and queries as "sheets", query reads and writes as references
   importFile.ts       picks the Excel or Access reader by extension; refuses lock files and bytes that aren't a workbook
+  parseAsync.ts       parses imports in Web Workers (parseWorker.ts), a few at a time; on the page where workers can't run
   names.ts            short names that tell apart sheets of the same name in different workbooks
   graph.ts            WorkbookFile[] → React Flow nodes and edges, and the Classic, Layered, force and Radial layouts
   islands.ts          the default layout: one island per workbook, sheets in flow order
@@ -58,7 +59,7 @@ docs/                 how-it-works.md (the code tour for newcomers) and the READ
 
 Dependencies point one way: components → lib → types. `src/lib` never imports React, components or themes, and imports React Flow only for types. `tests/unit/layers.test.ts` enforces this.
 
-How an import becomes a graph: FilePanel reads each file, `parseFileFromBuffer` parses it with SheetJS or mdb-reader, and `resolveImportedWorkbooks` gives it a unique name. App adds it to `workbooks` and saves the bytes with `saveFile`. GraphView builds the graph with `buildGraph` in a `useMemo`, lays it out and hands it to React Flow.
+How an import becomes a graph: FilePanel reads each file, `parseFileAsync` runs `parseFileFromBuffer` in a Web Worker to parse it with SheetJS or mdb-reader, and `resolveImportedWorkbooks` gives it a unique name. App adds it to `workbooks` and saves the bytes with `saveFile`. GraphView builds the graph with `buildGraph` in a `useMemo`, lays it out and hands it to React Flow.
 
 ## Decisions that constrain future work
 
@@ -119,6 +120,5 @@ A published tag never moves. Fix a bad release with a new version.
 ## Known gaps and roadmap
 
 - An INDIRECT whose address is built when Excel calculates (`INDIRECT("'"&A1&"'!B4")`) cannot be followed; it is counted on the sheet instead. A fixed text address is followed.
-- Large workbooks parse on the main thread (#31).
 - Access: forms, reports and macros are not read (Access stores them in binary blobs); hidden `~sq_` record-source queries are skipped.
 - The desktop app has no Content Security Policy (`csp: null`); see SECURITY.md.

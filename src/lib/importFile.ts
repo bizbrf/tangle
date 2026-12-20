@@ -24,9 +24,13 @@ export function isLockFile(name: string): boolean {
 
 /** A file whose bytes aren't the workbook or database its extension promises. */
 export class UnreadableFileError extends Error {
+  readonly fileName: string;
+  readonly reason: string;
   constructor(fileName: string, reason: string) {
     super(`${fileName} ${reason}`);
     this.name = 'UnreadableFileError';
+    this.fileName = fileName;
+    this.reason = reason;
   }
 }
 

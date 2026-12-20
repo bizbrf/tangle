@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
 import type { WorkbookFile } from '../../types';
-import { isLockFile, isSupportedFile, parseFileFromBuffer, SUPPORTED_EXTENSIONS, UnreadableFileError } from '../../lib/importFile';
+import { isLockFile, isSupportedFile, SUPPORTED_EXTENSIONS, UnreadableFileError } from '../../lib/importFile';
+import { parseFileAsync } from '../../lib/parseAsync';
 import { formatImportNotice, type ImportedFile, type ImportPlan } from './importUtils';
 import { C, alpha } from '../Graph/constants';
 
@@ -17,7 +18,14 @@ interface FilePanelProps {
   onRestoredDismiss?: () => void;
   storageError?: string | null;
   onStorageErrorDismiss?: () => void;
+  /** Starts showing progress for a batch of files being read; the tracker reports each file and the end. */
+  onReadingStart?: (total: number) => ReadingTracker;
+  /** Resolves once files saved last time are restored, so an upload is planned against them. */
+  whenRestored?: () => Promise<void>;
 }
+
+export type ReadingProgress = { done: number; total: number };
+export type ReadingTracker = { step: () => void; end: () => void };
 
 /** The id of the one file input, so other controls can open the file picker. */
 export const FILE_INPUT_ID = 'tangle-file-input';
@@ -93,7 +101,7 @@ function IconEye({ hidden }: { hidden: boolean }) {
   );
 }
 
-export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocateFile, hiddenFiles, onToggleHidden, onClearAll, restoredCount, onRestoredDismiss, storageError, onStorageErrorDismiss }: FilePanelProps) {
+export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocateFile, hiddenFiles, onToggleHidden, onClearAll, restoredCount, onRestoredDismiss, storageError, onStorageErrorDismiss, onReadingStart, whenRestored }: FilePanelProps) {
   const [dragging, setDragging] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -136,33 +144,36 @@ export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocat
       return;
     }
     // Read + parse each file independently so one bad file doesn't drop the batch.
+    // Parsing runs in workers, so the page stays responsive and shows how far it has got.
+    const tracker = onReadingStart?.(supportedFiles.length);
     const settled = await Promise.allSettled(
-      supportedFiles.map(async (f) => ({
-        file: f,
-        buffer: await readFileAsBuffer(f),
-      })),
+      supportedFiles.map(async (f) => {
+        try {
+          const buffer = await readFileAsBuffer(f);
+          return { workbook: await parseFileAsync(buffer, f.name, crypto.randomUUID()), data: buffer };
+        } finally {
+          tracker?.step();
+        }
+      }),
     );
+    // Files restored from last time may still be parsing: plan against them, not around them.
+    await whenRestored?.();
+    tracker?.end();
 
     const succeeded: { workbook: WorkbookFile; data: ArrayBuffer }[] = [];
     const failures: string[] = [];
     const reasons: string[] = [];
 
-    for (let i = 0; i < settled.length; i++) {
-      const result = settled[i];
-      if (result.status === 'rejected') {
-        console.warn(`[tangle] read ${supportedFiles[i].name}:`, result.reason);
-        failures.push(supportedFiles[i].name);
-        continue;
+    settled.forEach((result, i) => {
+      if (result.status === 'fulfilled') {
+        succeeded.push(result.value);
+        return;
       }
-      try {
-        const workbook = parseFileFromBuffer(result.value.buffer, result.value.file.name, crypto.randomUUID());
-        succeeded.push({ workbook, data: result.value.buffer });
-      } catch (err) {
-        console.warn(`[tangle] parse ${result.value.file.name}:`, err);
-        failures.push(result.value.file.name);
-        if (err instanceof UnreadableFileError) reasons.push(err.message);
-      }
-    }
+      const name = supportedFiles[i].name;
+      console.warn(`[tangle] load ${name}:`, result.reason);
+      failures.push(name);
+      if (result.reason instanceof UnreadableFileError) reasons.push(result.reason.message);
+    });
 
     const plan = succeeded.length > 0 ? onAddWorkbooks(succeeded) : { add: [], replace: [], unchanged: [], copies: [] };
     setNotice(formatImportNotice(plan, { lockFiles, unsupported }));

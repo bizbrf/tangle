@@ -13,8 +13,6 @@ import {
   type Edge,
   type OnSelectionChangeParams,
   ViewportPortal,
-  getNodesBounds,
-  getViewportForBounds,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { toPng } from 'html-to-image';
@@ -24,24 +22,41 @@ import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, islandBounds } from '../../
 import { CARD_H, CARD_W, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
 import { applyLayoutAlgorithm, buildGraph, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
-import { detectCycles, findAllPaths, type PathResult } from '../../lib/pathfinder';
-import { C, alpha } from './constants';
+import { cycleLinkKeys, detectCycles, findAllPaths, type PathResult } from '../../lib/pathfinder';
+import { findCircularReferences, groupCircular, loopPathIds } from '../../lib/circular';
+import { C, alpha, displayName } from './constants';
 import { edgeStrokeWidth, edgeAccentColor, kindRecord } from './edge-helpers';
 import { WeightedEdge } from './WeightedEdge';
 import { SheetNode } from './SheetNode';
 import { DetailPanel } from './DetailPanel';
-import { Toolbar, ViewTabs, type ViewMode } from './Toolbar';
+import { Toolbar, ViewTabs, type LoopEntry, type ViewMode } from './Toolbar';
 import { EdgeKindFilterBar, type EdgeKindFilterState } from './EdgeKindFilterBar';
 import { Legend } from './Legend';
 import { FocusChain } from './FocusChain';
 import { StatsPanel } from './StatsPanel';
+import { ProblemsPanel } from './ProblemsPanel';
 import { EmptyState } from './EmptyState';
 import { MatrixView } from './MatrixView';
 import { glassStyle, pressedStyle, toolbarButtonBaseStyle, toolbarRowStyle } from './toolbarStyles';
 import { parseUrlState, withUrlState } from './urlState';
 import { emphasisFor, isEdgeEmphasized } from './emphasis';
+import { linksToCsv } from '../../lib/linksCsv';
+import { findProblems, problemsToCsv } from '../../lib/problems';
+import { EDGE_KINDS } from './edge-helpers';
 
 const nodeTypes = { sheet: SheetNode };
+
+/** Download `csv` as `<prefix>-<time>.csv`, with a byte order mark so Excel reads it as UTF-8. */
+function downloadCsv(prefix: string, csv: string) {
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${prefix}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 const edgeTypes = { weighted: WeightedEdge };
 // Module-level, so React Flow never sees a new options object.
 const defaultEdgeOptions = {
@@ -71,8 +86,41 @@ const SIDEBAR_BUTTON_EDGE = 112;
 const HEADER_BOTTOM = 104;
 /** Fitting a small graph stops at a little over actual size instead of filling the window. */
 const FIT_MAX_ZOOM = 1.25;
+/** Past this many links the graph counts as busy: links rest thin and light until a sheet is hovered or picked. */
+const BUSY_LINKS = 24;
+const BUSY_REST_WIDTH = 1.3;
+const BUSY_REST_OPACITY = 0.7;
 
 type Px = `${number}px`;
+
+const EXPORT_PADDING = 40;
+const MAX_EXPORT_SIDE = 16000;
+const MAX_EXPORT_PIXELS = 120_000_000;
+
+/**
+ * What Export PNG draws, in canvas coordinates: every node, island and label
+ * on the canvas, measured on screen so island titles wider than their island
+ * and focus headings are kept.
+ */
+function exportArea(viewport: HTMLElement, zoom: number): { x: number; y: number; width: number; height: number } | null {
+  const origin = viewport.getBoundingClientRect();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const el of viewport.querySelectorAll<HTMLElement>('.react-flow__node, .react-flow__viewport-portal *')) {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue;
+    x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top);
+    x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom);
+  }
+  if (x0 === Infinity) return null;
+  // The viewport's own box sits at canvas (0, 0) under its transform
+  const toCanvas = (px: number, o: number) => (px - o) / zoom;
+  return {
+    x: toCanvas(x0, origin.left) - EXPORT_PADDING,
+    y: toCanvas(y0, origin.top) - EXPORT_PADDING,
+    width: (x1 - x0) / zoom + EXPORT_PADDING * 2,
+    height: (y1 - y0) / zoom + EXPORT_PADDING * 2,
+  };
+}
 
 /** Workbook islands drawn under the nodes, in canvas coordinates. */
 function IslandLayer({ nodes, edges, dimmed }: { nodes: Node<NodeData>[]; edges: Edge<EdgeData>[]; dimmed: Set<string> | null }) {
@@ -155,7 +203,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [selectedCycleIndex, setSelectedCycleIndex] = useState<number | null>(null);
   const [pathResult, setPathResult] = useState<PathResult | null>(null);
-  const [statsOpen, setStatsOpen] = useState(true);
+  // The right-hand pane when nothing is selected
+  const [pane, setPane] = useState<'stats' | 'problems' | null>('stats');
   const [layoutAlgorithm, setLayoutAlgorithm] = useState<LayoutAlgorithm>('islands');
   const { fitView, getViewport, setViewport, getInternalNode } = useReactFlow();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -169,7 +218,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }, []);
 
   // What the floating chrome leaves of the canvas: fitting and panning keep nodes inside it.
-  const paneOpen = statsOpen || selectedNodes.length > 0 || selectedEdge !== null;
+  const paneOpen = pane !== null || selectedNodes.length > 0 || selectedEdge !== null;
   const canvasLeft = sidebarOpen ? SIDEBAR_EDGE : 24;
   // Islands reach past their sheets: room for the label above and a margin around.
   const islandsShown = layoutAlgorithm === 'islands' && focusNodeId === null;
@@ -200,12 +249,36 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const hasTables = useMemo(() => workbooks.some((wb) => wb.tables.length > 0), [workbooks]);
 
   // ── Cycle detection ─────────────────────────────────────────────────────────
-  // Cycles in the graph as drawn, so their IDs always match nodes on the canvas.
-  const cycles = useMemo(() => detectCycles(base.edges), [base]);
-  const cycleLabels = useMemo(() => {
-    const labelById = new Map(base.nodes.map((n) => [n.id, n.data.label]));
-    return cycles.map((cycle) => cycle.map((id) => labelById.get(id) ?? id));
-  }, [base, cycles]);
+  // Circular references (a cell that depends on itself) come from the
+  // workbooks' cells; sheet loops from the graph as drawn, so their IDs match
+  // nodes on the canvas. The menu lists circular references first.
+  const visibleWorkbooks = useMemo(() => workbooks.filter((wb) => !hiddenFiles?.has(wb.name)), [workbooks, hiddenFiles]);
+  const circularResult = useMemo(() => findCircularReferences(visibleWorkbooks), [visibleWorkbooks]);
+  const problems = useMemo(() => findProblems(visibleWorkbooks, circularResult), [visibleWorkbooks, circularResult]);
+  const circularUnchecked = circularResult.unchecked;
+  // Each loop's sheets, plus the name and table nodes drawn between them, so
+  // selecting it lights the whole path
+  const circularGroups = useMemo(() => {
+    const between = new Set(base.nodes.filter((n) => n.data.isNamedRange || n.data.isTable).map((n) => n.id));
+    return groupCircular(circularResult.circular).map((g) => ({ ...g, pathIds: loopPathIds(g.nodeIds, base.edges, between) }));
+  }, [base, circularResult]);
+  // A sheet loop that a circular reference already runs through is listed once, as that
+  const sheetLoops = useMemo(() => {
+    // Compared by sheets only: with Names on, the drawn loop also runs through name nodes
+    const between = new Set(base.nodes.filter((n) => n.data.isNamedRange || n.data.isTable).map((n) => n.id));
+    const key = (ids: string[]) => ids.filter((id) => !between.has(id)).sort().join('\u0000');
+    const covered = new Set(circularGroups.map((g) => key(g.nodeIds)));
+    return detectCycles(base.edges).filter((loop) => !covered.has(key(loop)));
+  }, [base, circularGroups]);
+  const cycles = useMemo(() => [...circularGroups.map((g) => g.pathIds), ...sheetLoops], [circularGroups, sheetLoops]);
+  const loopEntries = useMemo<LoopEntry[]>(() => {
+    const labelById = new Map(base.nodes.map((n) => [n.id, displayName(n.data)]));
+    return [
+      ...circularGroups.map((g) => ({ kind: 'circular' as const, label: g.label, more: g.more })),
+      ...sheetLoops.map((loop) => ({ kind: 'sheets' as const, label: [...loop, loop[0]].map((id) => labelById.get(id) ?? id).join(' → ') })),
+    ];
+  }, [base, circularGroups, sheetLoops]);
+  const circularCount = circularGroups.reduce((sum, g) => sum + 1 + g.more, 0);
 
   // A new graph has new cycles — intentional synchronization
   useEffect(() => {
@@ -218,6 +291,20 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     if (selectedCycleIndex === null || !cycles[selectedCycleIndex]) return null;
     return new Set(cycles[selectedCycleIndex]);
   }, [selectedCycleIndex, cycles]);
+  // Only the loop's own links light up, not every link between two of its sheets.
+  const cycleLinks = useMemo<Set<string> | null>(() => {
+    if (selectedCycleIndex === null || !cycles[selectedCycleIndex]) return null;
+    const loop = cycles[selectedCycleIndex];
+    // A sheet loop is an ordered ring: only its own links. A cell-level circular
+    // reference lists its sheets and the sheets between them, unordered: every link among them.
+    if (selectedCycleIndex >= circularGroups.length) return cycleLinkKeys(loop);
+    const ids = new Set(loop);
+    return new Set(base.edges.filter((e) => ids.has(e.source) && ids.has(e.target)).map((e) => `${e.source}|${e.target}`));
+  }, [selectedCycleIndex, cycles, circularGroups, base]);
+  const cycleEdgeIds = useMemo<Set<string> | null>(
+    () => (cycleLinks ? new Set(base.edges.filter((e) => cycleLinks.has(`${e.source}|${e.target}`)).map((e) => e.id)) : null),
+    [cycleLinks, base],
+  );
 
   const handleSelectCycle = useCallback((index: number | null) => {
     setSelectedCycleIndex(index);
@@ -231,6 +318,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           fitView({
             nodes: matchingNodes.map((n) => ({ id: n.id })),
             padding: paddingRef.current,
+            maxZoom: 1.25, // one sheet would otherwise fill the window
             duration: 400,
           });
         });
@@ -278,7 +366,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   // ── Path finding handlers ────────────────────────────────────────────────────
   const handleShowPaths = useCallback(() => {
     if (selectedNodes.length !== 2) return;
-    const result = findAllPaths(selectedNodes[0].id, selectedNodes[1].id, edges, 5);
+    const result = findAllPaths(selectedNodes[0].id, selectedNodes[1].id, edges);
     setPathResult(result.pathNodeIds.size > 0 ? result : null);
   }, [selectedNodes, edges]);
 
@@ -528,22 +616,22 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const handleExportPng = useCallback(() => {
     const viewport = document.querySelector('.react-flow__viewport') as HTMLElement | null;
     if (!viewport || nodes.length === 0) return;
-
-    const nodesBounds = getNodesBounds(nodes);
-    const IMAGE_SCALE = 2; // 2x resolution
-    const PADDING = 50;
-    const imageWidth = nodesBounds.width + PADDING * 2;
-    const imageHeight = nodesBounds.height + PADDING * 2;
-    const transform = getViewportForBounds(nodesBounds, imageWidth, imageHeight, 0.5, 2, PADDING);
+    const area = exportArea(viewport, getViewport().zoom);
+    if (!area) return;
+    // Twice the screen resolution, unless that would pass what a canvas can hold
+    const pixelRatio = Math.min(2, MAX_EXPORT_SIDE / Math.max(area.width, area.height), Math.sqrt(MAX_EXPORT_PIXELS / (area.width * area.height)));
+    // The theme's colour, not var(--tg-bg): a canvas can't read CSS variables and would paint black
+    const background = getComputedStyle(viewport).getPropertyValue('--tg-bg').trim() || '#ffffff';
 
     toPng(viewport, {
-      backgroundColor: C.bg,
-      width: imageWidth * IMAGE_SCALE,
-      height: imageHeight * IMAGE_SCALE,
+      backgroundColor: background,
+      width: area.width,
+      height: area.height,
+      pixelRatio,
       style: {
-        width: `${imageWidth}px`,
-        height: `${imageHeight}px`,
-        transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.zoom})`,
+        width: `${area.width}px`,
+        height: `${area.height}px`,
+        transform: `translate(${-area.x}px, ${-area.y}px) scale(1)`,
       },
     }).then((dataUrl) => {
       const a = document.createElement('a');
@@ -556,7 +644,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     }).catch((err) => {
       console.error('Failed to export PNG:', err);
     });
-  }, [nodes]);
+  }, [nodes, getViewport]);
 
   // Clean up any pending reorganize timer on unmount
   useEffect(() => {
@@ -596,7 +684,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   // The longest chain of links through the focused sheet, for the strip at the bottom.
   const focusChain = useMemo(() => {
     if (!focus || !focusNodeId) return [];
-    const labels = new Map(base.nodes.map((n) => [n.id, String(n.data.label)]));
+    const labels = new Map(base.nodes.map((n) => [n.id, displayName(n.data)]));
     return longestChainThrough(base.nodes, base.edges, focusNodeId).map((id) => ({ id, label: labels.get(id) ?? id }));
   }, [focus, focusNodeId, base]);
   const focusNeighborIds = useMemo(() => (focus ? new Set(focus.level.keys()) : null), [focus]);
@@ -624,19 +712,29 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     return lit;
   }, [selectedNodes, focus, edges]);
 
+  // Hovering a sheet, with nothing else picked out, lights its own links and fades the rest.
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const onNodeMouseEnter = useCallback((_: unknown, node: Node) => setHoveredNodeId(node.id), []);
+  const onNodeMouseLeave = useCallback(() => setHoveredNodeId(null), []);
+
   const emphasis = useMemo(
-    () => emphasisFor(pathResult, searchMatchIds, cycleHighlightIds, focusNeighborIds, selectionNeighborIds),
-    [pathResult, searchMatchIds, cycleHighlightIds, focusNeighborIds, selectionNeighborIds],
+    () => emphasisFor(pathResult, searchMatchIds, cycleHighlightIds, focusNeighborIds, selectionNeighborIds, cycleEdgeIds),
+    [pathResult, searchMatchIds, cycleHighlightIds, focusNeighborIds, selectionNeighborIds, cycleEdgeIds],
   );
   const softEmphasis = emphasis !== null && (emphasis.nodeIds === focusNeighborIds || emphasis.nodeIds === selectionNeighborIds);
 
   // Apply edge filter + styles
   const styledEdges = useMemo(() => {
+    const hasSelection = selectedNodeIds.size > 0 || selectedEdge !== null;
+    const peekId = !hasSelection && !emphasis && hoveredNodeId ? hoveredNodeId : null;
+    // A busy graph draws its links thin and light at rest, so the sheets stay readable;
+    // a link lights up, at its full weight, once its sheet is hovered or picked.
+    const busy = edges.length > BUSY_LINKS;
     return edges.filter((edge) => {
       // Focus hides links to parked sheets, unless a path, cycle or search being shown needs them.
       if (focus && (focus.parked.has(edge.source) || focus.parked.has(edge.target))) {
         const onPath = pathResult?.pathEdgeIds.has(edge.id) ?? false;
-        const inCycle = cycleHighlightIds !== null && cycleHighlightIds.has(edge.source) && cycleHighlightIds.has(edge.target);
+        const inCycle = cycleLinks !== null && cycleLinks.has(`${edge.source}|${edge.target}`);
         const searched = searchMatchIds !== null && searchMatchIds.has(edge.source) && searchMatchIds.has(edge.target);
         if (!onPath && !inCycle && !searched) return false;
       }
@@ -645,29 +743,32 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     }).map((edge) => {
       const adjacent = selectedNodeIds.has(edge.source) || selectedNodeIds.has(edge.target);
       const isSelectedEdge = selectedEdge?.id === edge.id;
-      const highlight = adjacent || isSelectedEdge;
-      const hasSelection = selectedNodeIds.size > 0 || selectedEdge !== null;
+      const peeked = peekId !== null && (edge.source === peekId || edge.target === peekId);
+      const highlight = adjacent || isSelectedEdge || peeked;
 
       const edgeData = edge.data as EdgeData | undefined;
       const refCount = edgeData?.refCount ?? 1;
       const kind = edgeData?.edgeKind ?? 'internal';
-      const baseWidth = edgeStrokeWidth(refCount);
+      const dimmed = emphasis !== null && !isEdgeEmphasized(emphasis, edge);
+      const inCycle = cycleLinks !== null && cycleLinks.has(`${edge.source}|${edge.target}`);
+      const inPath = pathResult !== null && pathResult.pathEdgeIds.has(edge.id);
+      // Links a path, cycle, search or focus picks out keep their full weight too.
+      const emphasized = emphasis !== null && !dimmed;
+      const fullWidth = edgeStrokeWidth(refCount);
+      const resting = busy && !highlight && !emphasized && !inCycle && !inPath;
+      const baseWidth = resting ? Math.min(fullWidth, BUSY_REST_WIDTH) : fullWidth;
       const strokeColor = highlight ? edgeAccentColor(kind) : 'var(--tg-link)';
       const glowColor = edgeAccentColor(kind);
       const arrowSize = Math.max(6, Math.min(6 + (baseWidth - 1.2) * 0.3, 8));
 
-      const dimmedBySelection = hasSelection && !highlight;
-      const dimmed = emphasis !== null && !isEdgeEmphasized(emphasis, edge);
-      const inCycle = cycleHighlightIds !== null && cycleHighlightIds.has(edge.source) && cycleHighlightIds.has(edge.target);
-      const inPath = pathResult !== null && pathResult.pathEdgeIds.has(edge.id);
-
+      const dimmedBySelection = (hasSelection || peekId !== null) && !highlight;
       return {
         ...edge,
         type: 'weighted',
         style: {
           stroke: inPath ? edgeAccentColor(kind) : inCycle ? C.amber : strokeColor,
           strokeWidth: inPath ? baseWidth + 1.5 : inCycle ? baseWidth + 1.5 : highlight ? baseWidth + 1 : baseWidth,
-          opacity: dimmed ? (softEmphasis ? 0.2 : 0.06) : dimmedBySelection ? 0.2 : 1,
+          opacity: dimmed ? (softEmphasis ? 0.2 : 0.06) : dimmedBySelection ? (busy ? 0.12 : 0.2) : resting ? BUSY_REST_OPACITY : 1,
           filter: inPath ? `drop-shadow(0 0 ${baseWidth + 3}px ${alpha(glowColor, 53)})` : inCycle ? `drop-shadow(0 0 ${baseWidth + 3}px ${C.amberGlow})` : 'none',
           transition: 'stroke 0.2s, stroke-width 0.2s, opacity 0.2s, filter 0.2s',
         },
@@ -682,7 +783,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         },
       };
     });
-  }, [edges, selectedNodeIds, selectedEdge, edgeKindFilter, emphasis, softEmphasis, cycleHighlightIds, pathResult, focus, searchMatchIds]);
+  }, [edges, selectedNodeIds, selectedEdge, edgeKindFilter, emphasis, softEmphasis, cycleLinks, pathResult, focus, searchMatchIds, hoveredNodeId]);
 
   // Dim nodes outside the active emphasis
   const styledNodes = useMemo((): Node<NodeData>[] => {
@@ -699,6 +800,15 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
       };
     });
   }, [nodes, emphasis, focusNeighborIds, selectionNeighborIds]);
+
+  // ── Export links as CSV: the links on the canvas, one row per formula ──
+  const handleExportCsv = useCallback(() => {
+    downloadCsv('tangle-links', linksToCsv(nodes, styledEdges as Edge<EdgeData>[], (kind) => EDGE_KINDS[kind].label));
+  }, [nodes, styledEdges]);
+  const handleExportProblems = useCallback(() => downloadCsv('tangle-problems', problemsToCsv(problems)), [problems]);
+  const openProblemSheet = useCallback((workbook: string, sheet: string) => {
+    handleNavigateToNode(`${workbook}::${sheet}`);
+  }, [handleNavigateToNode]);
 
   // Skip the no-op selection events React Flow fires during hover passes —
   // saves a styledEdges/styledNodes recompute on every hovered edge.
@@ -805,6 +915,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         nodesConnectable={false}
         onSelectionChange={onSelectionChange}
         onPaneClick={onPaneClick}
+        onNodeMouseEnter={onNodeMouseEnter}
+        onNodeMouseLeave={onNodeMouseLeave}
         multiSelectionKeyCode="Shift"
         fitView
         fitViewOptions={{ padding: viewPadding, maxZoom: FIT_MAX_ZOOM }}
@@ -863,7 +975,9 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           onResetLayout={handleResetLayout}
           onRandomizeLayout={handleRandomizeLayout}
           onExportPng={handleExportPng}
-          cycles={cycleLabels}
+          onExportCsv={handleExportCsv}
+          loops={loopEntries}
+          circularUnchecked={circularUnchecked.length}
           onSelectCycle={handleSelectCycle}
           selectedCycleIndex={selectedCycleIndex}
         />
@@ -871,18 +985,36 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           type="button"
           data-testid="stats-toggle"
           onClick={() => {
-            if (hasSelection) { clearSelection(); setStatsOpen(true); } else setStatsOpen((o) => !o);
+            if (hasSelection) { clearSelection(); setPane('stats'); } else setPane((p) => (p === 'stats' ? null : 'stats'));
           }}
-          aria-pressed={statsOpen && !hasSelection}
+          aria-pressed={pane === 'stats' && !hasSelection}
           aria-label="Statistics"
-          title={statsOpen && !hasSelection ? 'Hide statistics' : 'Show statistics'}
+          title={pane === 'stats' && !hasSelection ? 'Hide statistics' : 'Show statistics'}
           style={{
             ...glassStyle, width: 42, height: 36, border: 0, borderRadius: 18, padding: 0, cursor: 'pointer', pointerEvents: 'auto',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: statsOpen && !hasSelection ? C.accent : C.textPrimary,
+            color: pane === 'stats' && !hasSelection ? C.accent : C.textPrimary,
           }}
         >
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM15 5v14" /></svg>
+        </button>
+        <button
+          type="button"
+          data-testid="problems-toggle"
+          onClick={() => {
+            if (hasSelection) { clearSelection(); setPane('problems'); } else setPane((p) => (p === 'problems' ? null : 'problems'));
+          }}
+          aria-pressed={pane === 'problems' && !hasSelection}
+          aria-label={`Problems: ${problems.length}`}
+          title={pane === 'problems' && !hasSelection ? 'Hide problems' : `Show problems (${problems.length})`}
+          style={{
+            ...glassStyle, minWidth: 42, height: 36, border: 0, borderRadius: 18, padding: '0 12px', cursor: 'pointer', pointerEvents: 'auto',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums',
+            color: pane === 'problems' && !hasSelection ? C.accent : problems.length ? C.amber : C.textPrimary,
+          }}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></svg>
+          {problems.length > 0 && problems.length.toLocaleString()}
         </button>
         <label
           data-testid="search-bar"
@@ -935,7 +1067,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
               ‹ Back
             </button>
             <span style={{ color: C.textSecondary, margin: '0 8px 0 4px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              Focused on <strong style={{ color: C.textPrimary }}>{base.nodes.find((n) => n.id === focusNodeId)?.data.label ?? focusNodeId}</strong>
+              Focused on <strong style={{ color: C.textPrimary }}>{(() => { const n = base.nodes.find((x) => x.id === focusNodeId); return n ? displayName(n.data) : focusNodeId; })()}</strong>
             </span>
             {([[1, 'Neighbours'], [2, 'Two steps'], ['all', 'Everything']] as const).map(([d, label]) => (
               <button
@@ -974,7 +1106,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
       {/* Right pane */}
       {paneOpen && (
         <aside
-          aria-label={hasSelection ? 'Selection details' : 'Statistics'}
+          aria-label={hasSelection ? 'Selection details' : pane === 'problems' ? 'Problems' : 'Statistics'}
           style={{
             ...glassStyle,
             position: 'absolute', right: 8, top: 64, bottom: 8, width: PANE_WIDTH, zIndex: 30,
@@ -995,14 +1127,24 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
               onShowPaths={handleShowPaths}
               onClearPaths={handleClearPaths}
             />
+          ) : pane === 'problems' ? (
+            <ProblemsPanel
+              problems={problems}
+              hiddenCount={workbooks.length - visibleWorkbooks.length}
+              onClose={() => setPane(null)}
+              onExport={handleExportProblems}
+              onOpenSheet={openProblemSheet}
+            />
           ) : (
             <StatsPanel
               workbooks={workbooks}
               nodes={nodes}
               edges={edges}
-              cycleCount={cycles.length}
+              cycleCount={circularCount}
+              circularUnchecked={circularUnchecked}
+              sheetLoopCount={sheetLoops.length}
               hiddenCount={workbooks.filter((wb) => hiddenFiles?.has(wb.name)).length}
-              onClose={() => setStatsOpen(false)}
+              onClose={() => setPane(null)}
               onNavigateToNode={handleNavigateToNode}
               showLinkFacts={viewMode === 'matrix'}
             />

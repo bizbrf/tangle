@@ -44,7 +44,9 @@ src/
     islands.ts         the default layout: one island per workbook, sheets in the order data flows
     focus.ts           focus mode: inputs in columns on the left, readers on the right
     matrix.ts          the who-reads-whom grid
-    pathfinder.ts      paths between two sheets, and circular references
+    pathfinder.ts      paths between two sheets, and sheet loops
+    cellGraph.ts       cell-level dependencies inside one workbook, found while parsing
+    circular.ts        circular references: cells that depend on themselves, across workbooks too
     storage.ts         the IndexedDB copies of your files
   components/
     FilePanel/         the sidebar: upload, file list, hide, locate, remove
@@ -69,13 +71,13 @@ The arrows only point one way: `components` use `lib`, `lib` uses `types`, and `
 
 ## Step by step: dropping a file
 
-1. **Read the bytes.** `FilePanel` (or a drop anywhere on the window) hands each file to `parseFileFromBuffer` in `importFile.ts`.
+1. **Read the bytes.** `FilePanel` (or a drop anywhere on the window) skips Excel lock files (`~$Book.xlsx`) and hands each other file to `parseFileFromBuffer` in `importFile.ts`, which refuses bytes that aren't really a workbook.
 2. **Find the references.** For Excel, `parser.ts` walks every formula, strips out text in quotes, and matches references like `Sheet2!A1`, `'My Sheet'!B4`, `[Other.xlsx]Data!C1`, named ranges and table references (`Sales[Amount]`). External links stored as `[1]Sheet!A1` are resolved to real file names from the workbook's link parts. For Access, `accessParser.ts` rebuilds each query's SQL and reads which tables it uses.
-3. **Name it.** `resolveImportedWorkbooks` gives a second copy of the same file a unique name (`Model (2).xlsx`).
+3. **Name it.** `planImport` drops a file that is already loaded byte for byte and lets a changed version replace the loaded one. `resolveImportedWorkbooks` gives a second, different file of the same name added in the same upload a unique name (`Model (2).xlsx`).
 4. **Store it.** `App.tsx` adds it to the `workbooks` list and saves the bytes with `saveFile`.
 5. **Build the graph.** `GraphView` calls `buildGraph`, which makes one node per sheet and one edge per pair of sheets that reference each other, counting the formulas behind each edge and tagging its kind (cross-sheet, cross-file, external, named range, table, Access read or write). References to files you didn't load become external nodes.
 6. **Lay it out.** The islands layout groups sheets by workbook and orders them so data flows left to right. The same input always gives the same positions.
-7. **Draw it.** React Flow draws the nodes and edges. Statistics, circular references and paths are all computed from those same edges, so the numbers always match the picture.
+7. **Draw it.** React Flow draws the nodes and edges. Statistics, sheet loops and paths are all computed from those same edges, so the numbers always match the picture. Circular references are checked cell by cell instead (`circular.ts`), because two sheets can read each other without any cell depending on itself.
 
 ## Where to look when something is wrong
 

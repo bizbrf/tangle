@@ -35,9 +35,9 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
 
   // Build a lookup map from node ID to display info
   const nodeDisplayMap = useMemo(() => {
-    const map = new Map<string, { sheetName: string; workbookName: string }>();
+    const map = new Map<string, { sheetName: string; workbookName: string; nameHint?: string }>();
     for (const n of allNodes) {
-      map.set(n.id, { sheetName: n.data.sheetName, workbookName: n.data.workbookName });
+      map.set(n.id, { sheetName: n.data.sheetName, workbookName: n.data.workbookName, nameHint: n.data.nameHint });
     }
     return map;
   }, [allNodes]);
@@ -53,6 +53,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
         id: otherId,
         name: info ? info.sheetName : otherId,
         workbook: info && info.workbookName !== node.data.workbookName ? info.workbookName : null,
+        hint: info?.nameHint ?? null,
         count: data?.refCount ?? 1,
         color: EDGE_KINDS[kind].color,
         kind: EDGE_KINDS[kind].label,
@@ -164,9 +165,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
                   <div style={{ fontWeight: 600, color: onNavigateToNode ? C.accent : C.textPrimary, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {n.data.sheetName}
                   </div>
-                  <div style={{ fontSize: 10, color: C.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {n.data.workbookName}
-                  </div>
+                  <div style={{ fontSize: 10, color: C.textMuted, overflowWrap: 'anywhere' }}>{n.data.workbookName}</div>
                 </div>
               </div>
             ))}
@@ -398,6 +397,12 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
                 <Row label="Refs within the sheet" value={node.data.workload.withinSheetRefs.toLocaleString()} />
                 <Row label="Refs to other sheets" value={node.data.workload.crossSheetRefs.toLocaleString()} />
                 <Row label="Refs to other files" value={node.data.workload.crossFileRefs.toLocaleString()} />
+                {node.data.workload.brokenRefs > 0 && (
+                  <Row label="Broken refs (#REF!)" value={node.data.workload.brokenRefs.toLocaleString()} valueColor={C.edgeCrossSheet} />
+                )}
+                {node.data.workload.indirectRefs > 0 && (
+                  <Row label="INDIRECT, not followed" value={node.data.workload.indirectRefs.toLocaleString()} />
+                )}
               </div>
             )}
 
@@ -407,7 +412,9 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
                 <NeighbourList
                   title={`Reads from (${neighbours.reads.length})`}
                   items={neighbours.reads}
-                  empty={node.data.isExternal ? 'Not loaded, so Tangle cannot see inside it.' : 'Nothing. This sheet is an input.'}
+                  empty={node.data.isExternal
+                    ? 'Not loaded, so Tangle cannot see inside it.'
+                    : node.data.workload?.totalFormulas ? 'No other sheet found in its formulas.' : 'Nothing. This sheet is an input.'}
                   onPick={onNavigateToNode}
                 />
                 <NeighbourList
@@ -496,7 +503,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
             )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
               <Tile value={count.toLocaleString()} label={count === 1 ? 'Reference' : 'References'} />
-              <Tile value={<span style={{ fontSize: 14, color: kind.color }}>{kind.label}</span>} label={circular ? 'Kind, in a loop' : 'Kind'} />
+              <Tile value={<span style={{ fontSize: 14, color: kind.color }}>{kind.label}</span>} label={circular ? 'Kind, in a sheet loop' : 'Kind'} />
             </div>
             <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, margin: '4px 0 0 4px' }}>
               Formulas
@@ -569,6 +576,8 @@ interface Neighbour {
   name: string;
   /** Set when the other sheet is in another workbook. */
   workbook: string | null;
+  /** What tells the other sheet's workbook apart, when sheets of other workbooks share its name. */
+  hint: string | null;
   count: number;
   color: string;
   kind: string;
@@ -594,9 +603,12 @@ function NeighbourList({ title, items, empty, onPick }: { title: string; items: 
             }}
           >
             <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0, background: item.color }} />
-            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {item.name}
-              {item.workbook && <span style={{ color: C.textMuted }}> · {item.workbook}</span>}
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', overflowWrap: 'anywhere' }}>
+                {item.name}
+                {item.hint && <span style={{ color: C.textMuted }}> · {item.hint}</span>}
+              </span>
+              {item.workbook && <span style={{ display: 'block', fontSize: 11, color: C.textMuted, overflowWrap: 'anywhere' }}>{item.workbook}</span>}
             </span>
             {item.count > 1 && <span style={{ color: C.textMuted, fontVariantNumeric: 'tabular-nums' }}>×{item.count}</span>}
           </button>

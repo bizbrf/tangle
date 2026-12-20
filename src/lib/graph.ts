@@ -3,6 +3,7 @@ import type { Node, Edge } from '@xyflow/react';
 import type { AccessObject, WorkbookFile, EdgeReference, SheetReference, SheetWorkload, NamedRange } from '../types';
 import { EXCEL_EXT_RE } from './parser';
 import { islandsLayout } from './islands';
+import { distinguishingNames } from './names';
 
 /** Strip any known Excel extension from a filename */
 export function stripExcelExt(name: string): string {
@@ -30,6 +31,11 @@ export type NodeData = {
   workload: SheetWorkload | null;
   /** Set when the node is a table, linked table or query of a loaded Access database. */
   access?: AccessObject;
+  /**
+   * Set when nodes in other workbooks share this node's name: the part of
+   * its workbook's name that tells it apart (`DE01` for `TB_DE01_Q3.xlsx`).
+   */
+  nameHint?: string;
   [key: string]: unknown;
 };
 
@@ -82,8 +88,14 @@ function getMatchedWorkbooks(map: Map<string, WorkbookFile[]>, rawWorkbookName: 
   return map.get(normWb(rawWorkbookName)) ?? [];
 }
 
+/** The loaded workbooks a formula's `[Book.xlsx]` qualifier means. */
+export function workbooksNamed(workbooks: readonly WorkbookFile[], rawWorkbookName: string): WorkbookFile[] {
+  const key = normWb(rawWorkbookName);
+  return workbooks.filter((wb) => normWb(wb.originalName) === key);
+}
+
 /** A workbook-scope name or table defined in `wb`, for resolving an external name ([1]!Name). */
-function namedRangeOf(wb: WorkbookFile, name: string): { targetSheet: string; cells: string } | null {
+export function namedRangeOf(wb: WorkbookFile, name: string): { targetSheet: string; cells: string } | null {
   const lower = name.toLowerCase();
   const nr = wb.namedRanges.find((n) => n.scope === 'workbook' && !n.targetWorkbook && n.targetSheet && n.name.toLowerCase() === lower);
   if (nr) return { targetSheet: nr.targetSheet, cells: nr.cells };
@@ -183,10 +195,10 @@ export function buildGraph(
         const sourceBooks: Array<WorkbookFile | undefined> = [];
         if (visibleTargets.length > 0) {
           for (const targetWorkbook of visibleTargets) {
-            const targetSheet = ref.externalName && !ref.targetSheet && ref.namedRangeName
-              ? sheetOfName(targetWorkbook, ref.namedRangeName)
-              : ref.targetSheet;
-            if (ref.externalName && !targetSheet) {
+            // A name or table defined in the target workbook, whose sheet the link did not record
+            const remoteName = ref.targetSheet ? undefined : (ref.remoteName ?? (ref.externalName ? (ref.namedRangeName ?? ref.tableName) : undefined));
+            const targetSheet = remoteName ? sheetOfName(targetWorkbook, remoteName) : ref.targetSheet;
+            if (remoteName && !targetSheet) {
               const fileId = fileNodeId(targetWorkbook.originalName);
               if (!nodesMap.has(fileId)) nodesMap.set(fileId, makeFileNode(fileId, targetWorkbook.originalName));
               dataSourceIds.push(fileId);
@@ -242,15 +254,24 @@ export function buildGraph(
             addRef(edgesMap, nrId, consumerId, 'named-range', edgeRef);
           });
         } else if (showTables && ref.tableName) {
-          // Table: when toggle is ON, create intermediate table node + two edges
-          const tableId = `[table]${wb.name}::${ref.tableName}`;
-          if (!nodesMap.has(tableId)) {
-            const cols = tableColumnsMap.get(`${wb.name}::${ref.tableName}`);
-            nodesMap.set(tableId, makeTableNode(tableId, wb.name, ref.tableName, ref.cells.join(', '), ref.targetSheet, cols));
-          }
-          // data source → table node → consumer
-          for (const dataSourceId of dataSourceIds) addRef(edgesMap, dataSourceId, tableId, 'table', edgeRef);
-          addRef(edgesMap, tableId, consumerId, 'table', edgeRef);
+          // Table: when toggle is ON, create intermediate table node + two edges.
+          // A table in another workbook ([1]!Sales[Amount]) belongs to that workbook.
+          const tableName = ref.tableName;
+          dataSourceIds.forEach((dataSourceId, i) => {
+            const ownerBook = ref.externalName ? sourceBooks[i] : wb;
+            const owner = ownerBook?.name ?? ref.targetWorkbook ?? wb.name;
+            // The table as declared, so every spelling of its name is one node
+            const table = ownerBook?.tables.find((t) => t.name.toLowerCase() === tableName.toLowerCase());
+            const name = table?.name ?? tableName;
+            const tableId = `[table]${owner}::${name}`;
+            if (!nodesMap.has(tableId)) {
+              const cols = tableColumnsMap.get(`${owner}::${name}`);
+              nodesMap.set(tableId, makeTableNode(tableId, owner, name, table?.cells ?? ref.cells.join(', '), table?.targetSheet ?? ref.targetSheet, cols));
+            }
+            // data source → table node → consumer
+            addRef(edgesMap, dataSourceId, tableId, 'table', edgeRef);
+            addRef(edgesMap, tableId, consumerId, 'table', edgeRef);
+          });
         } else {
           // Standard direct edge: data SOURCE → data CONSUMER. An action query
           // is the source of the table it changes.
@@ -263,12 +284,34 @@ export function buildGraph(
     }
   }
 
-  // Fix isExternal
+  // A sheet is external when no loaded workbook has it. A name, table or
+  // whole-file node is external when its workbook isn't loaded.
+  const visibleNames = new Set(visibleWorkbooks.map((wb) => wb.name));
   for (const [id, node] of nodesMap.entries()) {
-    node.data.isExternal = !uploadedSheetIds.has(id);
+    const { data } = node;
+    data.isExternal = data.isNamedRange || data.isTable || data.isFileNode
+      ? !visibleNames.has(data.workbookName) && getMatchedWorkbooks(visibleWorkbookAliases, data.workbookName).length === 0
+      : !uploadedSheetIds.has(id);
   }
 
+  addNameHints(nodesMap.values());
   return finalize(nodesMap, edgesMap, layoutDirection);
+}
+
+/** Gives each sheet, name or table whose name another workbook also uses its `nameHint`. */
+function addNameHints(nodes: Iterable<Node<NodeData>>) {
+  const byName = new Map<string, Node<NodeData>[]>();
+  for (const n of nodes) {
+    if (n.data.isFileNode) continue;
+    const key = `${n.data.isNamedRange ? 'n' : n.data.isTable ? 't' : 's'}:${n.data.label.toLowerCase()}`;
+    byName.set(key, [...(byName.get(key) ?? []), n]);
+  }
+  // One hint per workbook across all such names, so a file reads the same everywhere
+  const shared = [...byName.values()].filter((group) => new Set(group.map((n) => n.data.workbookName)).size > 1);
+  const hints = distinguishingNames(shared.flatMap((group) => group.map((n) => n.data.workbookName)));
+  for (const group of shared) {
+    for (const n of group) n.data.nameHint = hints.get(n.data.workbookName);
+  }
 }
 
 // ── Layout strategies ─────────────────────────────────────────────────────────

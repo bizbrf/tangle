@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Problems list.** A flag button in the header opens a list of everything that needs a look: circular references, `#REF!` cells and names, links to files that aren't loaded (with the path Excel stored for them), INDIRECT that Tangle can't follow, sheets hidden or very hidden in Excel, files no other loaded file links to, and files too big to check for circular references. Each row names the workbook, sheet and cell; clicking it opens the sheet. **Export CSV** downloads the whole list for an audit file.
 - **Access databases.** Drop `.accdb` or `.mdb` files to see their tables, linked tables and saved queries as a graph. Each query links to what it reads (FROM and JOIN tables, other queries, subqueries, UNION parts, `DLookUp`-style functions) and action queries link to the table they change, in their own colors. Linked tables connect to the Access file, Excel sheet, CSV or ODBC source they come from, so a front end, its back end and the workbooks it links load as one graph. Click a query to read its SQL.
 - **Glass layout, with Light and Dark themes.** The canvas fills the window and the controls float over it as translucent panels:
   - The workbook sidebar slides away behind a button at the top left, and remembers whether you left it open.
@@ -35,9 +36,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - Focus shows the longest chain of links through the focused sheet along the bottom, from first input to last output; click a step to focus it.
   - A selected link reads as a sentence ("Income reads Assumptions") with its reference count, kind and formulas. In Matrix, Statistics adds the sheet that reads the most, the heaviest link and the sheets nothing reads.
   - Sheet capsules are a little wider, large formula counts are shortened (45.4k), and a cut-off name shows in full on hover.
+  - Big models stay readable. Islands are packed into rows that match the window's shape, so fitting the graph draws the sheets larger. Once there are more than 24 links, links rest thin and light, and hovering a sheet lights its own links and fades the rest.
 
 ### Fixed
 
+- **Show Paths follows the direction data flows and answers at once.** It used to walk every path in both directions, which froze the app for over 10 seconds on a 40-sheet model and lit up sheets that only share an input. It now shows the sheets on the way from one selected sheet to the other (or back), in linear time.
+- **Loops are cut where an analyst would cut them.** When sheets read each other, the graph, the Matrix's depth order and the focus chain now treat the link with the fewest references as the one that closes the loop, instead of whichever sheet's name sorts first. In a three-statement model, Income Statement now comes before Balance Sheet.
+- **Fewer crossing links.** Sheets inside each island column, and inside each focus column, are ordered to keep their links from crossing (26% fewer crossings in the three-statement model, 53% fewer in a focus on Chain Ladder). Islands also try an order where each workbook follows the workbooks it reads, and use it when it is clearly tidier (actuarial model: 38% fewer crossings).
+- **A selected sheet loop lights only its own links,** not every link between two of its sheets.
+- **Links the parser missed or invented**, found in a review with ten Excel users' models:
+  - A table in another workbook (`[1]!Sales[Amount]`) links to that table's sheet, and its table node sits in the workbook that owns it.
+  - A name built on other names (`TotalLoad = OffBal*(1+ExpenseLoad)`), on another workbook's name (`Base = [1]!BaseRate`) or a LAMBDA called like a function (`RatePremium(B5,I5)`) links to every sheet it reaches.
+  - `INDIRECT("'Plant 1'!B4")` links to the address in its text. An INDIRECT whose address is built at run time is counted as "not followed" on the sheet and in Statistics.
+  - `#REF!B4` is no longer drawn as a sheet called REF. Broken references are counted on the sheet and in Statistics.
+  - "Refs within the sheet" counts plain references such as `SUM(B3:B5)`, not only `Sheet!A1` written out.
+- **Circular references mean what they mean in Excel.** The warning lists cells that depend on themselves, on one sheet, across sheets or across loaded workbooks, as a chain of cells (`'Debt Schedule'!E6 → E9 → E8 → E6`). Sheets that only read each other on different cells are listed apart as sheet loops, with a neutral badge when there is nothing else. Before, every sheet loop was called a circular reference, and a loop of cells on one sheet was missed.
 - **Files restore after reload in development builds too.** Under React StrictMode the restore was always skipped.
 - **Removing or clearing files is reliable.** A stale file list could delete saved files you hadn't removed, and an upload made while files were restoring could be overwritten.
 - **Storage problems are shown, not swallowed.** If a file can't be saved, removed or restored (for example, storage is full), the file panel says which one. One unreadable saved file no longer blocks the others.

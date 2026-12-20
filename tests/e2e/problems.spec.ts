@@ -1,0 +1,31 @@
+import { test, expect } from '@playwright/test'
+import { uploadFile, waitForNodes } from './helpers'
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+})
+
+test('E2E-71: the Problems pane lists a link to a file not loaded, opens its sheet and exports CSV', async ({ page }) => {
+  await uploadFile(page, 'external-ref.xlsx')
+  await waitForNodes(page)
+
+  await page.getByTestId('problems-toggle').click()
+  const panel = page.getByTestId('problems-panel')
+  await expect(panel).toBeVisible()
+  const missing = panel.getByTestId('problems-missing-file')
+  await expect(missing).toContainText('Links to files not loaded')
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByTestId('problems-export').click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toMatch(/^tangle-problems-.*\.csv$/)
+  const { readFileSync } = await import('node:fs')
+  const lines = readFileSync(await download.path(), 'utf8').replace(/^\uFEFF/, '').trimEnd().split('\r\n')
+  expect(lines[0]).toBe('Problem,Workbook,Sheet,Cell,Details,Formula')
+  expect(lines.some((l) => l.startsWith('Links to files not loaded,external-ref.xlsx,'))).toBe(true)
+
+  // A row opens its sheet in the details pane
+  await missing.getByRole('button').first().click()
+  await expect(panel).toBeHidden()
+  await expect(page.getByRole('complementary', { name: 'Selection details' })).toBeVisible()
+})

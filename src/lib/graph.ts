@@ -90,7 +90,7 @@ function registerWorkbookAlias(map: Map<string, WorkbookFile[]>, workbook: Workb
  * workbook's own sheet order. A formula cell's references into a spanned
  * workbook are kept per loaded copy (`only`), one per target sheet, so a sheet
  * reached by a span and also named directly, or by two spans, gets one
- * reference with all of its ranges.
+ * reference with all of its ranges. Names and tables stay as they are.
  */
 function withSpanSheets(references: SheetReference[], loaded: Map<string, WorkbookFile[]>): Array<{ ref: SheetReference; only?: WorkbookFile }> {
   if (!references.some((r) => r.spanThrough)) return references.map((ref) => ({ ref }));
@@ -107,8 +107,11 @@ function withSpanSheets(references: SheetReference[], loaded: Map<string, Workbo
       pinned.set(key, { ref: { ...base, targetSheet: sheet, cells: [...cells], spanThrough: undefined }, only: target });
     }
   };
+  // Names and tables keep their own references: they route through their node, and an
+  // external name's sheet is only found later, in the loaded workbook.
+  const plain = (r: SheetReference) => r.targetSheet !== '' && !r.namedRangeName && !r.tableName && !r.externalName && !r.remoteName;
   for (const ref of references) {
-    const targets = ref.targetWorkbook && spanned.has(cellBook(ref)) ? getMatchedWorkbooks(loaded, ref.targetWorkbook) : [];
+    const targets = ref.targetWorkbook && plain(ref) && spanned.has(cellBook(ref)) ? getMatchedWorkbooks(loaded, ref.targetWorkbook) : [];
     if (targets.length === 0) {
       out.push({ ref });
       continue;

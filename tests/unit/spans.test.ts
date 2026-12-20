@@ -68,3 +68,22 @@ describe('external 3D spans that meet other reads of the same cell', () => {
     expect(refsInto([report, book('Budget.xlsx', ['Jan', 'Feb', 'Mar', 'Apr'])], 'Mar')).toEqual([['A1', 'B2']])
   })
 })
+
+describe('external 3D spans next to names from the same workbook', () => {
+  it('keeps each external name its own reference', () => {
+    // SUM([Budget.xlsx]Jan:Mar!A1, [Budget.xlsx]!Rate, [Budget.xlsx]!Tax)
+    const name = (n: string): SheetReference => ({ targetWorkbook: 'Budget.xlsx', targetSheet: '', cells: [n], formula: 'f', sourceCell: 'A1', namedRangeName: n, externalName: true })
+    const report = book('Report.xlsx', ['Sum'], { Sum: [spanRef(['A1'], ['A1']), name('Rate'), name('Tax')] })
+    const budget: WorkbookFile = {
+      ...book('Budget.xlsx', ['Jan', 'Feb', 'Mar', 'Rates', 'Taxes']),
+      namedRanges: [
+        { name: 'Rate', ref: 'Rates!$A$1', targetSheet: 'Rates', targetWorkbook: null, cells: 'A1', scope: 'workbook' },
+        { name: 'Tax', ref: 'Taxes!$A$1', targetSheet: 'Taxes', targetWorkbook: null, cells: 'A1', scope: 'workbook' },
+      ],
+    }
+    const sources = new Set(edgesInto([report, budget], 'Report.xlsx::Sum').map((e) => e.source))
+    expect(sources).toContain('Budget.xlsx::Rates')
+    expect(sources).toContain('Budget.xlsx::Taxes')
+    expect(sources).toContain('Budget.xlsx::Feb')
+  })
+})

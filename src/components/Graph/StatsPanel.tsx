@@ -3,7 +3,7 @@ import type { Node, Edge } from '@xyflow/react';
 import type { NodeData, EdgeData, EdgeKind } from '../../lib/graph';
 import type { ParsedSheet, WorkbookFile } from '../../types';
 import { maskStringLiterals } from '../../lib/parser';
-import { C } from './constants';
+import { C, tileCount } from './constants';
 import { EDGE_KINDS, EDGE_KIND_ORDER, kindRecord } from './edge-helpers';
 
 interface StatsPanelProps {
@@ -29,9 +29,9 @@ const tileStyle: CSSProperties = { padding: 10, borderRadius: 14, background: C.
 const cardStyle: CSSProperties = { borderRadius: 14, background: C.surface, padding: '0 12px', fontSize: 12 };
 const headingStyle: CSSProperties = { fontSize: 12, fontWeight: 600, color: C.textSecondary, margin: '0 0 8px 4px' };
 
-export function Tile({ value, label }: { value: ReactNode; label: string }) {
+export function Tile({ value, label, title }: { value: ReactNode; label: string; title?: string }) {
   return (
-    <div style={tileStyle}>
+    <div style={tileStyle} title={title}>
       <div style={{ fontSize: 20, fontWeight: 600, color: C.textPrimary, fontVariantNumeric: 'tabular-nums', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
       <div style={{ fontSize: 11, color: C.textSecondary }}>{label}</div>
     </div>
@@ -129,7 +129,7 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
         <Tile value={stats.totalWorkbooks} label="Workbooks" />
         <Tile value={stats.totalSheets} label="Sheets" />
-        <Tile value={stats.totalFormulas.toLocaleString()} label="Formulas" />
+        <Tile value={tileCount(stats.totalFormulas)} title={`${stats.totalFormulas.toLocaleString()} formulas`} label="Formulas" />
       </div>
 
       <div>

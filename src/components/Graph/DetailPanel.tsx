@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { Node, Edge } from '@xyflow/react';
 import type { EdgeReference } from '../../types';
 import type { NodeData, EdgeData } from '../../lib/graph';
-import { C, accessColor, accessLabel, alpha, nodeAccent } from './constants';
+import { C, accessColor, accessLabel, alpha, nodeAccent, tileCount } from './constants';
 import { EDGE_KINDS } from './edge-helpers';
 import { LinkFacts, Row, Tile } from './StatsPanel';
 
@@ -361,7 +361,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
 
             {/* Headline numbers */}
             <div style={{ display: 'grid', gridTemplateColumns: `repeat(${node.data.workload && !node.data.access ? 3 : 2}, minmax(0, 1fr))`, gap: 6 }}>
-              {node.data.workload && !node.data.access && <Tile value={node.data.workload.totalFormulas.toLocaleString()} label="Formulas" />}
+              {node.data.workload && !node.data.access && <Tile value={tileCount(node.data.workload.totalFormulas)} title={`${node.data.workload.totalFormulas.toLocaleString()} formulas`} label="Formulas" />}
               <Tile value={node.data.outgoingCount} label="Feeds" />
               <Tile value={node.data.incomingCount} label="Reads from" />
             </div>
@@ -502,7 +502,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
               </div>
             )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
-              <Tile value={count.toLocaleString()} label={count === 1 ? 'Reference' : 'References'} />
+              <Tile value={tileCount(count)} title={count.toLocaleString()} label={count === 1 ? 'Reference' : 'References'} />
               <Tile value={<span style={{ fontSize: 14, color: kind.color }}>{kind.label}</span>} label={circular ? 'Kind, in a sheet loop' : 'Kind'} />
             </div>
             <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, margin: '4px 0 0 4px' }}>

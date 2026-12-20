@@ -5,6 +5,7 @@ import type { ParsedSheet, WorkbookFile } from '../../types';
 import { maskStringLiterals } from '../../lib/parser';
 import { C, tileCount } from './constants';
 import { EDGE_KINDS, EDGE_KIND_ORDER, kindRecord } from './edge-helpers';
+import { statsWords } from './statsWords';
 
 interface StatsPanelProps {
   workbooks: WorkbookFile[];
@@ -81,7 +82,8 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
     let busiest: Node<NodeData> | null = null;
     let mostRead: Node<NodeData> | null = null;
     for (const n of sheets) {
-      if (n.data.isExternal) continue;
+      // An Access query counts as one formula; busiest means the Excel sheet with the most.
+      if (n.data.isExternal || n.data.access) continue;
       const f = n.data.workload?.totalFormulas ?? 0;
       if (f > 0 && (!busiest || f > (busiest.data.workload?.totalFormulas ?? 0))) busiest = n;
     }
@@ -110,8 +112,9 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
       first: firstSheet((s) => s.workload.indirectRefs > 0),
     };
 
-    return { totalWorkbooks, totalSheets, totalFormulas, edgeCounts, busiest, mostRead, externalFiles, named, broken, indirect };
+    return { totalWorkbooks, totalSheets, totalFormulas, edgeCounts, busiest, mostRead, externalFiles, named, broken, indirect, words: statsWords(workbooks) };
   }, [workbooks, nodes, edges]);
+  const { words } = stats;
 
   const totalEdges = Object.values(stats.edgeCounts).reduce((a, b) => a + b, 0);
   const kinds = EDGE_KIND_ORDER.filter((kind) => stats.edgeCounts[kind] > 0 || kind === 'internal' || kind === 'cross-file' || kind === 'external');
@@ -133,9 +136,9 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
-        <Tile value={stats.totalWorkbooks} label="Workbooks" />
-        <Tile value={stats.totalSheets} label="Sheets" />
-        <Tile value={tileCount(stats.totalFormulas)} title={`${stats.totalFormulas.toLocaleString()} formulas`} label="Formulas" />
+        <Tile value={stats.totalWorkbooks} label={words.files} />
+        <Tile value={stats.totalSheets} title={`${stats.totalSheets.toLocaleString()} ${words.sheetsTitle}`} label={words.sheets} />
+        <Tile value={tileCount(stats.totalFormulas)} title={`${stats.totalFormulas.toLocaleString()} ${words.formulas.toLowerCase()}`} label={words.formulas} />
       </div>
 
       <div>
@@ -159,21 +162,24 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
       </div>
 
       <div style={cardStyle}>
+        {words.excel && (
+          <Row
+            first
+            label="Busiest sheet"
+            wrap
+            value={stats.busiest ? sheetWithCount(stats.busiest.data, (stats.busiest.data.workload?.totalFormulas ?? 0).toLocaleString()) : 'None'}
+            onClick={go(stats.busiest)}
+          />
+        )}
         <Row
-          first
-          label="Busiest sheet"
-          wrap
-          value={stats.busiest ? sheetWithCount(stats.busiest.data, (stats.busiest.data.workload?.totalFormulas ?? 0).toLocaleString()) : 'None'}
-          onClick={go(stats.busiest)}
-        />
-        <Row
+          first={!words.excel}
           label="Most depended on"
           wrap
           value={stats.mostRead ? sheetWithCount(stats.mostRead.data, String(stats.mostRead.data.outgoingCount)) : 'None'}
           onClick={go(stats.mostRead)}
         />
         <Row label="External files" value={stats.externalFiles ? `${stats.externalFiles}, not loaded` : 'None'} />
-        <Row label="Named ranges" value={stats.named.length ? `${stats.named.length} (${stats.named.join(', ')})` : 'None found'} />
+        {words.excel && <Row label="Named ranges" value={stats.named.length ? `${stats.named.length} (${stats.named.join(', ')})` : 'None found'} />}
         {stats.broken.count > 0 && (
           <Row label="Broken references (#REF!)" value={stats.broken.count.toLocaleString()} valueColor={C.edgeCrossSheet} onClick={go(stats.broken.first)} />
         )}
@@ -183,7 +189,7 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
         <Row label="Circular references" value={cycleCount ? cycleCount.toLocaleString() : circularUnchecked.length ? 'None found' : 'None'} valueColor={cycleCount ? C.edgeCrossSheet : undefined} />
         {circularUnchecked.length > 0 && <Row label="Too big to check cell by cell" value={circularUnchecked.join(', ')} />}
         {sheetLoopCount > 0 && <Row label="Sheets that read each other" value={`${sheetLoopCount} loop${sheetLoopCount === 1 ? '' : 's'}`} />}
-        <Row label="Hidden workbooks" value={hiddenCount || 'None'} />
+        <Row label={words.hidden} value={hiddenCount || 'None'} />
       </div>
 
       {showLinkFacts && <LinkFacts nodes={nodes} edges={edges} onNavigateToNode={onNavigateToNode} />}

@@ -493,6 +493,13 @@ export function extractReferences(
       if (external || withEnd) addFormulaReference(external, endSheet, cellRange);
       if (external) {
         const workbook = linkMap.get(external) ?? external;
+        const start = byTarget.get(`${workbook}|${startSheet}`);
+        if (start && startSheet.toLowerCase() !== endSheet.toLowerCase()) {
+          const spans = (start.spanThrough ??= []);
+          const span = spans.find((s) => s.sheet.toLowerCase() === endSheet.toLowerCase());
+          if (span) span.cells.push(cellRange);
+          else spans.push({ sheet: endSheet, cells: [cellRange] });
+        }
         const self = workbook.toLowerCase().replace(EXCEL_EXT_RE, '') === selfWb;
         if (deps && !self) {
           for (const range of cellRange.split(/,\s*/)) externalTableReads.push({ workbook, targetSheet: startSheet, range, throughSheet: endSheet });

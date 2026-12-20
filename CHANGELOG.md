@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - **A span of sheets in another workbook links every sheet in it.** `SUM([Budget.xlsx]Jan:Dec!H5)` drew links from Jan and Dec only. Once Budget.xlsx is loaded, the graph now links all twelve months, in that workbook's sheet order.
+- **Statistics say which workbook a repeated sheet name belongs to.** With 24 "Trial Balance" sheets loaded, Most depended on read "Trial Balance (2)". Busiest sheet and Most depended on now add the workbook, as the graph does: "Trial Balance (2) · 01 UK Ltd", wrapping rather than cutting off.
 - **Statistics speak Access for databases.** With only Access files loaded, the tiles read Databases, Objects and Queries, and the Excel-only rows (Busiest sheet, Named ranges) are left out. With Excel and Access together they read Files, Sheets and Formulas, and Busiest sheet only considers Excel sheets.
 - **The same model always lists the same sheet loops.** "Sheets that read each other" could say 5 loops or 6 for the same three-statement model, depending on the order its files were loaded in. Loops are now found in a fixed order.
 - **The graph sits in the middle of the free canvas.** Fitting used to center the graph on the whole window and then push it off the Statistics pane, so it hugged the pane and left a wide empty margin on the left. It now centers between the sidebar and the pane, on load, with the fit button and when the sidebar opens or closes.

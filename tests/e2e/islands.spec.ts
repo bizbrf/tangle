@@ -141,3 +141,21 @@ test('E2E-72: the graph is centered between the sidebar and the Statistics pane'
   const gapRight = freeRight - (island.x + island.width)
   expect(Math.abs(gapLeft - gapRight)).toBeLessThan(60)
 })
+
+// E2E-74: With auto-fit off, a graph loaded after Clear all is still fitted into view.
+test('E2E-74: the first graph after Clear all is fitted even with auto-fit off', async ({ page }) => {
+  await page.goto('/?fit=false')
+  await uploadFiles(page, ['cross-sheet.xlsx'])
+  await waitForNodes(page)
+  await page.getByTestId('clear-all-files').click()
+  await expect(page.getByTestId('sheet-node')).toHaveCount(0)
+  await uploadFiles(page, ['external-ref.xlsx'])
+  await waitForNodes(page)
+  await page.waitForTimeout(500)
+  const island = (await page.getByTestId('island').first().boundingBox())!
+  const pane = (await page.getByTestId('stats-panel').boundingBox())!
+  // Inside the window and clear of the Statistics pane.
+  expect(island.x).toBeGreaterThan(0)
+  expect(island.y).toBeGreaterThan(60)
+  expect(island.x + island.width).toBeLessThan(pane.x)
+})

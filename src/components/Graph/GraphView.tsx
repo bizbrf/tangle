@@ -477,10 +477,12 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     const { algorithm, seed } = layoutRef.current;
     setNodes(applyLayoutAlgorithm(base.nodes, base.edges, algorithm, layoutDirection, seed));
     setEdges(base.edges);
-    // The first graph is always fitted; later ones only while auto-fit is on.
+    // The first graph is always fitted, and so is the first after the canvas was
+    // emptied (React Flow then starts from its default viewport); later ones only
+    // while auto-fit is on.
     const first = !firstFitRef.current;
+    firstFitRef.current = base.nodes.length > 0;
     if (fitEnabledRef.current || first) {
-      firstFitRef.current = base.nodes.length > 0;
       fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: first ? 0 : 300 });
     }
     // Reset selection & focus when graph data changes — intentional synchronization

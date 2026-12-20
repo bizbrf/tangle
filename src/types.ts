@@ -16,10 +16,11 @@ export interface SheetReference {
    */
   remoteName?: string;
   /**
-   * An external 3D reference ([Book.xlsx]Jan:Mar!A1) starting at targetSheet: the sheets
-   * it runs to. Only the loaded workbook knows the sheets between, so buildGraph adds them.
+   * External 3D references ([Book.xlsx]Jan:Mar!A1) starting at targetSheet: the sheet each
+   * runs to and the ranges it reads. Only the loaded workbook knows the sheets between,
+   * so buildGraph adds them.
    */
-  spanThrough?: string[];
+  spanThrough?: Array<{ sheet: string; cells: string[] }>;
   /**
    * Set on Access query references. `reads`: the query reads the target.
    * `writes`: the query changes the target (append, update, delete, make-table, DDL),

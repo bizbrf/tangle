@@ -87,28 +87,32 @@ function registerWorkbookAlias(map: Map<string, WorkbookFile[]>, workbook: Workb
 /**
  * The references of a sheet, plus one for each sheet inside an external 3D span
  * ([Book.xlsx]Jan:Mar!A1 reads Feb too) whose workbook is loaded, in that
- * workbook's sheet order. A sheet the formula already names directly is not added twice.
+ * workbook's sheet order. Each added one belongs to the one loaded workbook it was
+ * expanded in (`only`) and carries just the span's ranges. A sheet the cell already
+ * names directly is not added twice.
  */
-function withSpanSheets(references: SheetReference[], loaded: Map<string, WorkbookFile[]>): SheetReference[] {
-  if (!references.some((r) => r.spanThrough)) return references;
-  const out = [...references];
+function withSpanSheets(references: SheetReference[], loaded: Map<string, WorkbookFile[]>): Array<{ ref: SheetReference; only?: WorkbookFile }> {
+  const out: Array<{ ref: SheetReference; only?: WorkbookFile }> = references.map((ref) => ({ ref }));
+  if (!references.some((r) => r.spanThrough)) return out;
   const named = new Set(references.map((r) => `${r.sourceCell}|${r.targetWorkbook?.toLowerCase()}|${r.targetSheet.toLowerCase()}`));
   for (const ref of references) {
     if (!ref.spanThrough || !ref.targetWorkbook) continue;
-    const target = getMatchedWorkbooks(loaded, ref.targetWorkbook)[0];
-    if (!target) continue;
-    const order = target.sheets.map((s) => s.sheetName);
-    const at = (name: string) => order.findIndex((s) => s.toLowerCase() === name.toLowerCase());
-    const start = at(ref.targetSheet);
-    for (const end of ref.spanThrough) {
-      const stop = at(end);
-      if (start === -1 || stop === -1) continue;
-      for (let i = Math.min(start, stop) + 1; i < Math.max(start, stop); i++) {
-        const key = `${ref.sourceCell}|${ref.targetWorkbook.toLowerCase()}|${order[i].toLowerCase()}`;
-        if (named.has(key)) continue;
-        named.add(key);
-        out.push({ ...ref, targetSheet: order[i], spanThrough: undefined });
+    for (const target of getMatchedWorkbooks(loaded, ref.targetWorkbook)) {
+      const order = target.sheets.map((s) => s.sheetName);
+      const at = (name: string) => order.findIndex((s) => s.toLowerCase() === name.toLowerCase());
+      const start = at(ref.targetSheet);
+      const added = new Map<string, SheetReference>();
+      for (const span of ref.spanThrough) {
+        const stop = at(span.sheet);
+        if (start === -1 || stop === -1) continue;
+        for (let i = Math.min(start, stop) + 1; i < Math.max(start, stop); i++) {
+          if (named.has(`${ref.sourceCell}|${ref.targetWorkbook.toLowerCase()}|${order[i].toLowerCase()}`)) continue;
+          const existing = added.get(order[i]);
+          if (existing) existing.cells.push(...span.cells.filter((c) => !existing.cells.includes(c)));
+          else added.set(order[i], { ...ref, targetSheet: order[i], cells: [...span.cells], spanThrough: undefined });
+        }
       }
+      for (const extra of added.values()) out.push({ ref: extra, only: target });
     }
   }
   return out;
@@ -205,11 +209,11 @@ export function buildGraph(
     for (const sheet of wb.sheets) {
       const consumerId = sheetNodeId(wb.name, sheet.sheetName);
 
-      for (const ref of withSpanSheets(sheet.references, visibleWorkbookAliases)) {
-        const visibleTargets = ref.targetWorkbook
+      for (const { ref, only } of withSpanSheets(sheet.references, visibleWorkbookAliases)) {
+        const visibleTargets = only ? [only] : ref.targetWorkbook
           ? getMatchedWorkbooks(visibleWorkbookAliases, ref.targetWorkbook)
           : [wb];
-        const uploadedTargets = ref.targetWorkbook
+        const uploadedTargets = only ? [only] : ref.targetWorkbook
           ? getMatchedWorkbooks(uploadedWorkbookAliases, ref.targetWorkbook)
           : [wb];
         const edgeKind = edgeKindOf(ref, uploadedTargets.length > 0);

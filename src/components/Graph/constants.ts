@@ -122,3 +122,8 @@ export function compactCount(n: number): string {
   if (n < 999_500) return `${Number((n / 1000).toFixed(n < 100_000 ? 1 : 0))}k`;
   return `${Number((n / 1_000_000).toFixed(1))}M`;
 }
+
+/** A count for a statistics tile: in full up to 9,999, then short (15.1k, 116k, 2.4M) so it never cuts off. */
+export function tileCount(n: number): string {
+  return n < 10_000 ? n.toLocaleString() : compactCount(n);
+}

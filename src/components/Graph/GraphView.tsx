@@ -5,7 +5,10 @@ import {
   Background,
   BackgroundVariant,
   Controls,
+  ControlButton,
+  useNodesInitialized,
   useNodesState,
+  useStoreApi,
   useEdgesState,
   useReactFlow,
   MarkerType,
@@ -43,6 +46,7 @@ import { emphasisFor, isEdgeEmphasized } from './emphasis';
 import { linksToCsv } from '../../lib/linksCsv';
 import { findProblems, problemsToCsv } from '../../lib/problems';
 import { EDGE_KINDS } from './edge-helpers';
+import { viewportForBounds } from './fitViewport';
 
 const nodeTypes = { sheet: SheetNode };
 
@@ -175,6 +179,7 @@ function FocusLabels({ labels }: { labels: FocusLayout['labels'] }) {
 }
 
 type ViewPadding = { top: Px; right: Px; bottom: Px; left: Px };
+type FitRequest = { nodes?: { id: string }[]; padding: ViewPadding; maxZoom?: number; duration?: number };
 
 function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFiles, onToggleHidden, sidebarOpen = false }: GraphViewProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<NodeData>>([]);
@@ -206,7 +211,17 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   // The right-hand pane when nothing is selected
   const [pane, setPane] = useState<'stats' | 'problems' | null>('stats');
   const [layoutAlgorithm, setLayoutAlgorithm] = useState<LayoutAlgorithm>('islands');
-  const { fitView, getViewport, setViewport, getInternalNode } = useReactFlow();
+  const { getViewport, setViewport, getInternalNode, getNodes, getNodesBounds } = useReactFlow();
+  const storeApi = useStoreApi();
+  const nodesInitialized = useNodesInitialized();
+  // Fits wait for a render: the nodes they fit may have just been set and not yet
+  // reached React Flow, or not yet been measured.
+  const pendingFitRef = useRef<FitRequest | null>(null);
+  const [fitTick, setFitTick] = useState(0);
+  const fitView = useCallback((request: FitRequest) => {
+    pendingFitRef.current = request;
+    setFitTick((t) => t + 1);
+  }, []);
   const canvasRef = useRef<HTMLDivElement>(null);
   // The filter row wraps on a narrow window; the matrix starts below wherever it ends.
   const [filterRowBottom, setFilterRowBottom] = useState(HEADER_BOTTOM);
@@ -232,6 +247,31 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }), [paneOpen, canvasLeft, islandTop, islandSide]);
   const paddingRef = useRef(viewPadding);
   useEffect(() => { paddingRef.current = viewPadding; }, [viewPadding]);
+
+  // Run a requested fit once its nodes are in React Flow and measured, centered
+  // in the canvas the panels leave free (React Flow's fitView centers on the whole canvas).
+  useEffect(() => {
+    const request = pendingFitRef.current;
+    if (!request || !nodesInitialized) return;
+    const { width, height, minZoom, maxZoom } = storeApi.getState();
+    if (!width || !height) return;
+    const ids = request.nodes?.map((n) => n.id) ?? getNodes().map((n) => n.id);
+    const shown = ids.filter((id) => getInternalNode(id));
+    // A node not yet measured (a file just added) would be left out of the bounds: wait for it.
+    if (shown.length === 0 || shown.some((id) => !getInternalNode(id)?.measured.width)) return;
+    pendingFitRef.current = null;
+    const px = (value: Px) => parseFloat(value);
+    const { top, right, bottom, left } = request.padding;
+    const viewport = viewportForBounds(
+      getNodesBounds(shown),
+      width,
+      height,
+      { top: px(top), right: px(right), bottom: px(bottom), left: px(left) },
+      minZoom,
+      Math.min(request.maxZoom ?? maxZoom, maxZoom),
+    );
+    setViewport(viewport, { duration: request.duration });
+  }, [fitTick, nodes, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport]);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const reorganizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The algorithm drives the toolbar; the ref also holds the seed so a rebuilt
@@ -419,8 +459,9 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
 
   // Auto-fit when a new layout is built or fit is switched on. Not on selection
   // or drag: those also change `nodes`, and refitting would move the canvas
-  // under the pointer. React Flow queues fitView until nodes are measured.
+  // under the pointer. A fit waits until the nodes are measured.
   const fitEnabledRef = useRef(fitEnabled);
+  const firstFitRef = useRef(false);
   useEffect(() => {
     fitEnabledRef.current = fitEnabled;
     if (fitEnabled) fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 300 });
@@ -436,9 +477,15 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     const { algorithm, seed } = layoutRef.current;
     setNodes(applyLayoutAlgorithm(base.nodes, base.edges, algorithm, layoutDirection, seed));
     setEdges(base.edges);
-    if (fitEnabledRef.current) fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 300 });
+    // The first graph is always fitted, and so is the first after the canvas was
+    // emptied (React Flow then starts from its default viewport); later ones only
+    // while auto-fit is on.
+    const first = !firstFitRef.current;
+    firstFitRef.current = base.nodes.length > 0;
+    if (fitEnabledRef.current || first) {
+      fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: first ? 0 : 300 });
+    }
     // Reset selection & focus when graph data changes — intentional synchronization
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedNodes([]);
     setSelectedEdge(null);
     setFocusNodeId(null);
@@ -918,8 +965,6 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         onNodeMouseEnter={onNodeMouseEnter}
         onNodeMouseLeave={onNodeMouseLeave}
         multiSelectionKeyCode="Shift"
-        fitView
-        fitViewOptions={{ padding: viewPadding, maxZoom: FIT_MAX_ZOOM }}
         minZoom={0.15}
         maxZoom={2.5}
         style={{ width: '100%', height: '100%', background: C.bg }}
@@ -931,9 +976,20 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         <Controls
           position="bottom-right"
           showInteractive={false}
-          fitViewOptions={{ padding: viewPadding, maxZoom: FIT_MAX_ZOOM }}
+          showFitView={false}
           style={{ right: paneOpen ? PANE_WIDTH + 12 : 4, bottom: 4, transition: 'right 0.3s' }}
-        />
+        >
+          <ControlButton
+            className="react-flow__controls-fitview"
+            onClick={() => fitView({ padding: viewPadding, maxZoom: FIT_MAX_ZOOM, duration: 300 })}
+            title="Fit view"
+            aria-label="Fit view"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" aria-hidden="true">
+              <path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" />
+            </svg>
+          </ControlButton>
+        </Controls>
       </ReactFlow>
       {viewMode === 'matrix' && (
         <div style={{ position: 'absolute', inset: 0, zIndex: 5, background: C.bg }}>

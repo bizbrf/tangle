@@ -1,0 +1,38 @@
+// Fitting the graph into the part of the canvas the floating panels leave free.
+// React Flow's own fitView centers on the whole canvas and only nudges the graph
+// off a panel, so with the Statistics pane open the graph hugged the pane and
+// left a wide empty margin on the other side. This centers on the free area.
+
+export type Bounds = { x: number; y: number; width: number; height: number };
+export type FitPadding = { top: number; right: number; bottom: number; left: number };
+export type Viewport = { x: number; y: number; zoom: number };
+
+// Below this the panels cover the canvas; fit to all of it instead.
+const MIN_FREE = 80;
+
+export function viewportForBounds(
+  bounds: Bounds,
+  width: number,
+  height: number,
+  padding: FitPadding,
+  minZoom: number,
+  maxZoom: number,
+): Viewport {
+  let { top, right, bottom, left } = padding;
+  if (width - left - right < MIN_FREE) left = right = 0;
+  if (height - top - bottom < MIN_FREE) top = bottom = 0;
+  const freeW = Math.max(1, width - left - right);
+  const freeH = Math.max(1, height - top - bottom);
+  const fit = Math.min(
+    bounds.width > 0 ? freeW / bounds.width : Infinity,
+    bounds.height > 0 ? freeH / bounds.height : Infinity,
+  );
+  const zoom = Math.min(maxZoom, Math.max(minZoom, fit));
+  const centerX = bounds.x + bounds.width / 2;
+  const centerY = bounds.y + bounds.height / 2;
+  return {
+    x: left + freeW / 2 - centerX * zoom,
+    y: top + freeH / 2 - centerY * zoom,
+    zoom,
+  };
+}

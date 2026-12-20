@@ -95,4 +95,13 @@ describe('external 3D spans and the same workbook spelled another way', () => {
     const edge = edgesInto([report, book('Budget.xlsx', ['Jan', 'Feb', 'Mar'])], 'Report.xlsx::Sum').find((e) => e.source === 'Budget.xlsx::Feb')!
     expect(edge.data!.references.map((r) => [...r.targetCells].sort())).toEqual([['A1', 'B2']])
   })
+
+  it('pins a sheet spelled feb to the loaded Feb sheet', () => {
+    // SUM([Budget.xlsx]feb!B2, [Budget.xlsx]Jan:Feb!A1): no phantom "feb" node.
+    const feb: SheetReference = { targetWorkbook: 'Budget.xlsx', targetSheet: 'feb', cells: ['B2'], formula: 'f', sourceCell: 'A1' }
+    const span = spanRef(['A1'], ['A1'], { spanThrough: [{ sheet: 'Feb', cells: ['A1'] }] })
+    const report = book('Report.xlsx', ['Sum'], { Sum: [feb, span] })
+    const edges = edgesInto([report, book('Budget.xlsx', ['Jan', 'Feb', 'Mar'])], 'Report.xlsx::Sum')
+    expect(edges.map((e) => e.source).sort()).toEqual(['Budget.xlsx::Feb', 'Budget.xlsx::Jan'])
+  })
 })

@@ -99,7 +99,9 @@ function withSpanSheets(references: SheetReference[], loaded: Map<string, Workbo
   const spanned = new Set(references.filter((r) => r.spanThrough && r.targetWorkbook).map(cellBook));
   const out: Array<{ ref: SheetReference; only?: WorkbookFile }> = [];
   const pinned = new Map<string, { ref: SheetReference; only: WorkbookFile }>();
-  const pin = (base: SheetReference, target: WorkbookFile, sheet: string, cells: string[]) => {
+  const pin = (base: SheetReference, target: WorkbookFile, written: string, cells: string[]) => {
+    // Node ids are case-sensitive: use the loaded workbook's own spelling of the sheet.
+    const sheet = target.sheets.find((s) => s.sheetName.toLowerCase() === written.toLowerCase())?.sheetName ?? written;
     const key = `${target.name}|${sheet.toLowerCase()}|${base.sourceCell}`;
     const entry = pinned.get(key);
     if (entry) {

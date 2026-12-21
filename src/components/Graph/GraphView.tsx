@@ -329,14 +329,17 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const loopEntries = useMemo<LoopEntry[]>(() => {
     const labelById = new Map(base.nodes.map((n) => [n.id, displayName(n.data)]));
     const orderById = new Map(base.nodes.map((n, i) => [n.id, i]));
+    // Name and table nodes drawn between sheets light with the group but aren't sheets of it
+    const between = new Set(base.nodes.filter((n) => n.data.isNamedRange || n.data.isTable).map((n) => n.id));
+    const sheetsOf = (ids: string[]) => ids.filter((id) => !between.has(id));
     const groupLabel = (ids: string[]) => {
-      const names = [...ids].sort((a, b) => (orderById.get(a) ?? 0) - (orderById.get(b) ?? 0)).map((id) => labelById.get(id) ?? id);
+      const names = sheetsOf(ids).sort((a, b) => (orderById.get(a) ?? 0) - (orderById.get(b) ?? 0)).map((id) => labelById.get(id) ?? id);
       return names.length <= 4 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
     };
     return [
       ...circularGroups.map((g) => ({ kind: 'circular' as const, label: g.label, more: g.more })),
       ...sheetItems.map((item) => item.kind === 'group'
-        ? { kind: 'group' as const, label: groupLabel(item.ids), size: item.ids.length }
+        ? { kind: 'group' as const, label: groupLabel(item.ids), size: sheetsOf(item.ids).length }
         : { kind: 'sheets' as const, nested: item.nested, label: [...item.ids, item.ids[0]].map((id) => labelById.get(id) ?? id).join(' → ') }),
     ];
   }, [base, circularGroups, sheetItems]);

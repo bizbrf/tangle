@@ -145,4 +145,10 @@ test('E2E-77: a tangle of sheets is listed and lit as one group', async ({ page 
   await group.click()
   const bright = () => page.locator('.react-flow__node').evaluateAll((els) => els.filter((el) => (el as HTMLElement).style.opacity === '1').length)
   await expect.poll(bright).toBe(10)
+
+  // With names drawn between the sheets, the group still counts its sheets only
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Named ranges/ }).click()
+  await page.getByTestId('cycle-warning-badge').click()
+  await expect(page.locator('[data-kind="group"]')).toContainText('10 read each other')
 })

@@ -6,7 +6,7 @@ import type { WorkbookFile } from '../types';
 import { circularLabel, type CircularResult } from './circular';
 import { workbooksNamed } from './graph';
 import { csvField } from './linksCsv';
-import { maskStringLiterals } from './parser';
+import { maskStringLiterals } from './formulaText';
 
 export type ProblemKind = 'circular' | 'broken' | 'missing-file' | 'indirect' | 'hidden-sheet' | 'unlinked-file' | 'unchecked';
 

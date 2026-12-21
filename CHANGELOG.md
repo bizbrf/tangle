@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Tangle opens faster.** The page's first download is about half the size (1.15 MB to 0.61 MB, 372 kB to 192 kB compressed): the Excel and Access readers now load only when a file is read.
 - **A loop through an array formula's output, across files, is found.** When another workbook read the second or later cell an array formula fills (`{=[B.xlsx]S!B1:B2}` over A1:A2, read back as `[A.xlsx]S!A2`), the circular check only knew the formula's first cell and missed the loop.
 - **A span of sheets in another workbook links every sheet in it.** `SUM([Budget.xlsx]Jan:Dec!H5)` drew links from Jan and Dec only. Once Budget.xlsx is loaded, the graph now links all twelve months, in that workbook's sheet order.
 - **Statistics say which workbook a repeated sheet name belongs to.** With 24 "Trial Balance" sheets loaded, Most depended on read "Trial Balance (2)". Busiest sheet and Most depended on now add the workbook, as the graph does: "Trial Balance (2) · 01 UK Ltd", wrapping rather than cutting off.

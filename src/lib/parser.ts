@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { WorkbookFile, ParsedSheet, SheetReference, SheetWorkload, NamedRange, NamedRangeTarget, ExcelTable, CellIssue } from '../types';
+import { EXCEL_EXT_RE } from './fileKinds';
+import { maskStringLiterals } from './formulaText';
 import { analyzeCells, rangeBox, structuredRanges, type FormulaDeps } from './cellGraph';
 
 export { structuredRanges };
@@ -8,9 +10,6 @@ import {
   type ExternalLink,
 } from './workbookParts';
 
-// ── Supported Excel file types ───────────────────────────────────────────────
-export const EXCEL_EXTENSIONS = ['.xlsx', '.xls', '.xlsm', '.xlsb'];
-export const EXCEL_EXT_RE = /\.(xlsx|xls|xlsm|xlsb)$/i;
 /** The most #REF! and INDIRECT cells listed per sheet; the workload counts them all. */
 export const MAX_ISSUE_CELLS = 500;
 
@@ -301,14 +300,6 @@ export function extractTables(wb: XLSX.WorkBook, parts: WorkbookParts = new Work
   return tables;
 }
 
-// ── String literal masking ──────────────────────────────────────────────────
-// Replace content inside "..." with spaces so regex passes don't match
-// ref-like patterns inside string literals. Preserves string length to keep
-// index positions stable. Excel uses "" for literal quote inside strings,
-// so we greedily consume non-quote chars and "" pairs.
-export function maskStringLiterals(formula: string): string {
-  return formula.replace(/"(?:[^"]|"")*"/g, (match) => '"' + ' '.repeat(match.length - 2) + '"');
-}
 
 /**
  * The formula as Excel shows it, with each link index named:

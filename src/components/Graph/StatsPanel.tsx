@@ -2,7 +2,7 @@ import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { Node, Edge } from '@xyflow/react';
 import type { NodeData, EdgeData, EdgeKind } from '../../lib/graph';
 import type { ParsedSheet, WorkbookFile } from '../../types';
-import { maskStringLiterals } from '../../lib/parser';
+import { maskStringLiterals } from '../../lib/formulaText';
 import { C, tileCount } from './constants';
 import { EDGE_KINDS, EDGE_KIND_ORDER, kindRecord } from './edge-helpers';
 import { statsWords } from './statsWords';

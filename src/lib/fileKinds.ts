@@ -1,0 +1,40 @@
+// What kind of file a name is, without loading a reader. The page imports these;
+// the readers themselves (SheetJS, mdb-reader) load only with the parser.
+
+export const EXCEL_EXTENSIONS = ['.xlsx', '.xls', '.xlsm', '.xlsb'];
+export const EXCEL_EXT_RE = /\.(xlsx|xls|xlsm|xlsb)$/i;
+export const ACCESS_EXTENSIONS = ['.accdb', '.mdb'] as const;
+export const ACCESS_EXT_RE = /\.(accdb|mdb)$/i;
+
+export function isAccessFile(name: string): boolean {
+  return ACCESS_EXT_RE.test(name);
+}
+
+/** Every extension Tangle can open: Excel workbooks and Access databases. */
+export const SUPPORTED_EXTENSIONS: readonly string[] = [...EXCEL_EXTENSIONS, ...ACCESS_EXTENSIONS];
+
+export function isSupportedFile(name: string): boolean {
+  const lower = name.toLowerCase();
+  return SUPPORTED_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+/**
+ * The owner file Excel keeps next to a workbook while it is open
+ * (`~$Budget.xlsx`). It holds a user name, not a workbook.
+ */
+export function isLockFile(name: string): boolean {
+  const base = name.slice(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
+  return base.startsWith('~$');
+}
+
+/** A file whose bytes aren't the workbook or database its extension promises. */
+export class UnreadableFileError extends Error {
+  readonly fileName: string;
+  readonly reason: string;
+  constructor(fileName: string, reason: string) {
+    super(`${fileName} ${reason}`);
+    this.name = 'UnreadableFileError';
+    this.fileName = fileName;
+    this.reason = reason;
+  }
+}

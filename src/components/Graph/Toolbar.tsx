@@ -41,12 +41,16 @@ const ICONS = {
 
 // ── Circular Reference Warning Badge ─────────────────────────────────────────
 
-/** One entry of the loops menu: a circular reference, or sheets that read each other. */
+/** One entry of the loops menu: a circular reference, a group of sheets that read each other, or one loop of them. */
 export interface LoopEntry {
-  kind: 'circular' | 'sheets';
+  kind: 'circular' | 'group' | 'sheets';
   label: string;
   /** Other circular references through the same sheets. */
   more?: number;
+  /** A group's sheets. */
+  size?: number;
+  /** A loop listed under its group. */
+  nested?: boolean;
 }
 
 /** The loop words from `statsWords`. */
@@ -131,7 +135,7 @@ function CycleWarningBadge({
           {loops.map((loop, i) => {
             const isActive = selectedCycleIndex === i;
             const isCircular = loop.kind === 'circular';
-            const first = i === 0 || loops[i - 1].kind !== loop.kind;
+            const first = i === 0 || (loops[i - 1].kind === 'circular') !== isCircular;
             return (
               <div key={i} style={{ display: 'contents' }}>
                 {!isCircular && first && section(
@@ -153,7 +157,8 @@ function CycleWarningBadge({
                     textAlign: 'left',
                     justifyContent: 'flex-start',
                     alignItems: 'flex-start',
-                    padding: '7px 8px',
+                    padding: loop.nested ? '5px 8px 5px 26px' : '7px 8px',
+                    ...(loop.nested ? { fontSize: 11.5 } : {}),
                     borderRadius: 10,
                     background: isActive ? C.amberDim : 'transparent',
                     color: isActive ? C.amber : C.textPrimary,
@@ -162,10 +167,11 @@ function CycleWarningBadge({
                     wordBreak: 'break-word',
                   }}
                 >
-                  <span style={{ color: isCircular ? C.amber : C.textMuted, fontWeight: 600, flexShrink: 0 }}>{isCircular ? '⚠' : '↻'}</span>
+                  {!loop.nested && <span style={{ color: isCircular ? C.amber : C.textMuted, fontWeight: 600, flexShrink: 0 }}>{isCircular ? '⚠' : '↻'}</span>}
                   <span>
-                    {loop.label}
+                    <span style={{ fontWeight: loop.kind === 'group' ? 600 : undefined }}>{loop.label}</span>
                     {loop.more ? <span style={{ color: C.textMuted }}>{` and ${loop.more} more like it`}</span> : null}
+                    {loop.size ? <span style={{ color: C.textMuted }}>{` · ${loop.size} read each other`}</span> : null}
                   </span>
                 </button>
               </div>

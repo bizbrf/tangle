@@ -27,7 +27,7 @@ export interface Problem {
 export const PROBLEM_KINDS: Record<ProblemKind, { label: string; about: string }> = {
   circular: { label: 'Circular references', about: 'A cell depends on itself, so Excel warns and may not calculate it.' },
   broken: { label: 'Broken references (#REF!)', about: 'A formula or name points at cells that were deleted.' },
-  'missing-file': { label: 'Links to files not loaded', about: 'Formulas read a workbook you haven’t added, so what it feeds can’t be checked.' },
+  'missing-file': { label: 'Links to files not loaded', about: 'Formulas or queries read a file you haven’t added, so what it feeds can’t be checked.' },
   indirect: { label: 'INDIRECT not followed', about: 'The address is built when Excel calculates, so Tangle can’t tell what it reads.' },
   'hidden-sheet': { label: 'Sheets hidden in Excel', about: 'Easy to miss when reviewing the workbook in Excel.' },
   'unlinked-file': { label: 'Files linked to nothing', about: 'No formula links this file to the other loaded files.' },
@@ -35,6 +35,17 @@ export const PROBLEM_KINDS: Record<ProblemKind, { label: string; about: string }
 };
 
 export const PROBLEM_KIND_ORDER = Object.keys(PROBLEM_KINDS) as ProblemKind[];
+
+/**
+ * Where a problem is: `Workbook › Sheet!B3`, or as much of that as it has.
+ * An Access object has no cells: the part that reads ("linked table",
+ * "INSERT INTO") follows its name in brackets.
+ */
+export function problemPlace(p: Pick<Problem, 'workbook' | 'sheet' | 'cell'>): string {
+  if (!p.sheet) return p.workbook;
+  const at = !p.cell ? '' : /^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$/.test(p.cell) ? `!${p.cell}` : ` (${p.cell.replace(/ /g, '\u00a0')})`; // kept whole when the row wraps
+  return `${p.workbook} › ${p.sheet}${at}`;
+}
 
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 

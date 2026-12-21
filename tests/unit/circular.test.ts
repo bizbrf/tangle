@@ -291,6 +291,14 @@ describe('the space (intersection) operator', () => {
     expect(sheetLoops(b)).toBe(1);
   });
 
+  it('leaves a sheet name with spaces between cell-like words alone', () => {
+    const b = new Book('Grid.xlsx');
+    b.sheet('Data A1 B2').set('C1', 1);
+    b.sheet('S').set('A1', "='Data A1 B2'!C1");
+    const refs = parse(b).sheets.find((s) => s.sheetName === 'S')!.references;
+    expect(refs.map((r) => r.targetSheet)).toEqual(['Data A1 B2']);
+  });
+
   it('reads nothing where the ranges do not cross', () => {
     const b = new Book('Grid.xlsx');
     b.sheet('S').set('A1', '=SUM(A1:A3 C1:C3)');
@@ -307,8 +315,9 @@ describe('intersectRanges', () => {
     expect(intersectRanges('1:3 2:9')).toBe('2:3');
     expect(intersectRanges('A1:C9 B:B 4:6')).toBe('B4:B6');
     expect(intersectRanges('A1:A3 C1:C3')).toBe('#NULL!');
+    expect(intersectRanges("SUM('Q1 Q2'!A1:A3 'Q1 Q2'!A2)")).toBe("SUM('Q1 Q2'!A2)");
     // Not an intersection: operators, argument lists, different sheets, functions
-    for (const f of ['A1 + B1', 'SUM(A1, B1)', 'Jan!A1:C3 Feb!B2', 'A1:C3 Feb!B2', 'IF(A1 >0, B1)', 'LOG10 (A1)', 'A1 &" "& B1'])
+    for (const f of ["'Data A1 B2'!C1", 'Sales[Code A1 B2]', 'A1 + B1', 'SUM(A1, B1)', 'Jan!A1:C3 Feb!B2', 'A1:C3 Feb!B2', 'IF(A1 >0, B1)', 'LOG10 (A1)', 'A1 &" "& B1'])
       expect(intersectRanges(f)).toBe(f);
   });
 });

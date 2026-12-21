@@ -105,7 +105,9 @@ export function intersectRanges(formula: string): string {
   let out = formula;
   for (let before = ''; before !== out; ) {
     before = out;
-    out = out.replace(INTERSECTION_RE, (whole, q1: string | undefined, r1: string, q2: string | undefined, r2: string) => {
+    out = out.replace(INTERSECTION_RE, (whole, q1: string | undefined, r1: string, q2: string | undefined, r2: string, at: number, text: string) => {
+      // Words inside a quoted sheet name ('Data A1 B2'!C1) or a column header (Sales[Code A1 B2]) are not references
+      if (text.slice(0, at).split("'").length % 2 === 0 || insideBrackets(text, at)) return whole;
       if (q1 !== q2 && !(q1 && q2 && q1.toLowerCase() === q2.toLowerCase())) return whole;
       const a = rangeBox(r1), b = rangeBox(r2);
       if (!a || !b) return whole;

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { findCircularReferences } from '../../src/lib/circular';
 import { MAX_ISSUE_CELLS, parseWorkbookFromBuffer } from '../../src/lib/parser';
-import { findProblems, problemsToCsv, type Problem } from '../../src/lib/problems';
+import { findProblems, PROBLEM_KINDS, problemPlace, problemsToCsv, type Problem } from '../../src/lib/problems';
 import { Book, toXlsx } from '../fixtures/models/xlsx-writer';
 import type { WorkbookFile } from '../../src/types';
 
@@ -108,3 +108,20 @@ describe('many flagged cells', () => {
     expect(list.at(-1)!.detail).toBe('3 more cells like this on the sheet');
   });
 });
+
+describe('where a problem is', () => {
+  it('names an Excel cell as Sheet!B3', () => {
+    expect(problemPlace({ workbook: 'Book.xlsx', sheet: 'Data', cell: 'B3' })).toBe('Book.xlsx › Data!B3')
+    expect(problemPlace({ workbook: 'Book.xlsx', sheet: 'Data', cell: '' })).toBe('Book.xlsx › Data')
+    expect(problemPlace({ workbook: 'Book.xlsx', sheet: '', cell: '' })).toBe('Book.xlsx')
+  })
+
+  it('names the part of an Access object that reads, not as a cell', () => {
+    expect(problemPlace({ workbook: 'Claims_FE.accdb', sheet: 'xlsExposure', cell: 'linked table' })).toBe('Claims_FE.accdb › xlsExposure (linked\u00a0table)')
+    expect(problemPlace({ workbook: 'Claims_FE.accdb', sheet: 'qapp_Archive', cell: 'INSERT INTO' })).toBe('Claims_FE.accdb › qapp_Archive (INSERT\u00a0INTO)')
+  })
+
+  it('explains missing files for queries as well as formulas', () => {
+    expect(PROBLEM_KINDS['missing-file'].about).not.toMatch(/^Formulas read a workbook/)
+  })
+})

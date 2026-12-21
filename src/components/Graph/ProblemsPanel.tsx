@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { PROBLEM_KINDS, PROBLEM_KIND_ORDER, type Problem, type ProblemKind } from '../../lib/problems';
+import { PROBLEM_KINDS, PROBLEM_KIND_ORDER, problemPlace, type Problem, type ProblemKind } from '../../lib/problems';
 import { C } from './constants';
 
 /** Rows shown per kind before "Show all"; the CSV always has every row. */
@@ -11,12 +11,6 @@ const pillStyle: CSSProperties = {
   height: 26, padding: '0 10px', border: 0, borderRadius: 13, background: C.surface, color: C.textSecondary,
   fontSize: 11, fontWeight: 600, cursor: 'pointer',
 };
-
-/** Where a problem is: `Workbook › Sheet!B3`, or as much of that as it has. */
-function place(p: Problem): string {
-  const sheet = p.sheet ? ` › ${p.sheet}${p.cell ? `!${p.cell}` : ''}` : '';
-  return `${p.workbook}${sheet}`;
-}
 
 /**
  * Everything in the loaded workbooks that needs a look, grouped by kind, with
@@ -75,7 +69,7 @@ export function ProblemsPanel({ problems, hiddenCount = 0, onClose, onExport, on
                     background: 'transparent', textAlign: 'left', font: 'inherit', cursor: p.sheet ? 'pointer' : 'default',
                   }}
                 >
-                  <div style={{ fontSize: 12, color: p.sheet ? C.accent : C.textPrimary, overflowWrap: 'anywhere' }}>{place(p)}</div>
+                  <div style={{ fontSize: 12, color: p.sheet ? C.accent : C.textPrimary, overflowWrap: 'anywhere' }}>{problemPlace(p)}</div>
                   {kind !== 'unchecked' && <div style={{ fontSize: 11, color: C.textSecondary, marginTop: 2, overflowWrap: 'anywhere', lineHeight: 1.4 }}>{p.detail}</div>}
                 </button>
               ))}

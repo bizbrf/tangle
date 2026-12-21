@@ -267,3 +267,24 @@ describe('names that point into a third workbook', () => {
     expect(loops(plan, hub, flat)).toEqual([]);
   });
 });
+
+describe('array formulas read from another workbook', () => {
+  it('follows a read of an array formula’s output cell, not only its first cell', async () => {
+    const { analyzeCells } = await import('../../src/lib/cellGraph');
+    const book = (name: string, cellCheck: NonNullable<WorkbookFile['cellCheck']>): WorkbookFile =>
+      ({ id: name, name, originalName: name, sheets: [], namedRanges: [], tables: [], cellCheck });
+    // A!A1:A2 is one array formula reading B!B1:B2; B!B2 reads A!A2, the array's second cell
+    const a = book('A.xlsx', analyzeCells([
+      { sheet: 'S', cell: 'A1', reads: [], external: [{ workbook: 'B.xlsx', targetSheet: 'S', range: 'B1:B2' }], output: 'A1:A2' },
+    ]));
+    const b = book('B.xlsx', analyzeCells([
+      { sheet: 'S', cell: 'B2', reads: [], external: [{ workbook: 'A.xlsx', targetSheet: 'S', range: 'A2' }] },
+    ]));
+    expect(findCircularReferences([a, b]).circular).toHaveLength(1);
+    // A read of a cell next to the array is not a loop
+    const c = book('B.xlsx', analyzeCells([
+      { sheet: 'S', cell: 'B2', reads: [], external: [{ workbook: 'A.xlsx', targetSheet: 'S', range: 'A3' }] },
+    ]));
+    expect(findCircularReferences([a, c]).circular).toHaveLength(0);
+  });
+});

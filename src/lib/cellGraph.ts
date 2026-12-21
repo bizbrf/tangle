@@ -275,7 +275,7 @@ export function analyzeCells(formulas: FormulaDeps[]): CellCheck {
   if (reachComplete) {
     formulas.forEach((f, v) => {
       const list = reach[reachOf[v]];
-      if (list.length > 0) externalReach.set(cellKey(f.sheet, f.cell), list);
+      if (list.length > 0) externalReach.set(cellKey(f.sheet, f.output ?? f.cell), list);
     });
   }
   complete = reachComplete && !index.truncated;

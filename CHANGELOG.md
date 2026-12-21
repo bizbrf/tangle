@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - **The space (intersection) operator reads only where ranges cross.** `=SUM(A1:C3 B2:B5)` in C1 was reported as a circular reference, because both ranges were read whole. Tangle now reads just the crossing (B2:B3), or nothing when the ranges don't cross, as Excel does.
+- **A loop through an array formula's output, across files, is found.** When another workbook read the second or later cell an array formula fills (`{=[B.xlsx]S!B1:B2}` over A1:A2, read back as `[A.xlsx]S!A2`), the circular check only knew the formula's first cell and missed the loop.
 - **A span of sheets in another workbook links every sheet in it.** `SUM([Budget.xlsx]Jan:Dec!H5)` drew links from Jan and Dec only. Once Budget.xlsx is loaded, the graph now links all twelve months, in that workbook's sheet order.
 - **Statistics say which workbook a repeated sheet name belongs to.** With 24 "Trial Balance" sheets loaded, Most depended on read "Trial Balance (2)". Busiest sheet and Most depended on now add the workbook, as the graph does: "Trial Balance (2) · 01 UK Ltd", wrapping rather than cutting off.
 - **Statistics speak Access for databases.** With only Access files loaded, the tiles read Databases, Objects and Queries, and the Excel-only rows (Busiest sheet, Named ranges) are left out. With Excel and Access together they read Files, Sheets and Formulas, and Busiest sheet only considers Excel sheets.

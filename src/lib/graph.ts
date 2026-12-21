@@ -84,6 +84,59 @@ function registerWorkbookAlias(map: Map<string, WorkbookFile[]>, workbook: Workb
   }
 }
 
+/**
+ * The references of a sheet, plus the sheets inside external 3D spans
+ * ([Book.xlsx]Jan:Mar!A1 reads Feb too) whose workbook is loaded, in that
+ * workbook's own sheet order. A formula cell's references into a spanned
+ * workbook are kept per loaded copy (`only`), one per target sheet, so a sheet
+ * reached by a span and also named directly, or by two spans, gets one
+ * reference with all of its ranges. Names and tables stay as they are.
+ */
+function withSpanSheets(references: SheetReference[], loaded: Map<string, WorkbookFile[]>): Array<{ ref: SheetReference; only?: WorkbookFile }> {
+  if (!references.some((r) => r.spanThrough)) return references.map((ref) => ({ ref }));
+  // [Budget.xlsx] and [budget] are one workbook, as getMatchedWorkbooks reads them.
+  const cellBook = (r: SheetReference) => `${r.sourceCell}|${r.targetWorkbook ? normWb(r.targetWorkbook) : ''}`;
+  const spanned = new Set(references.filter((r) => r.spanThrough && r.targetWorkbook).map(cellBook));
+  const out: Array<{ ref: SheetReference; only?: WorkbookFile }> = [];
+  const pinned = new Map<string, { ref: SheetReference; only: WorkbookFile }>();
+  const pin = (base: SheetReference, target: WorkbookFile, written: string, cells: string[]) => {
+    // Node ids are case-sensitive: use the loaded workbook's own spelling of the sheet.
+    const sheet = target.sheets.find((s) => s.sheetName.toLowerCase() === written.toLowerCase())?.sheetName ?? written;
+    const key = `${target.name}|${sheet.toLowerCase()}|${base.sourceCell}`;
+    const entry = pinned.get(key);
+    if (entry) {
+      for (const c of cells) if (!entry.ref.cells.includes(c)) entry.ref.cells.push(c);
+    } else {
+      pinned.set(key, { ref: { ...base, targetSheet: sheet, cells: [...cells], spanThrough: undefined }, only: target });
+    }
+  };
+  // Names and tables keep their own references: they route through their node, and an
+  // external name's sheet is only found later, in the loaded workbook.
+  const plain = (r: SheetReference) => r.targetSheet !== '' && !r.namedRangeName && !r.tableName && !r.externalName && !r.remoteName;
+  for (const ref of references) {
+    const targets = ref.targetWorkbook && plain(ref) && spanned.has(cellBook(ref)) ? getMatchedWorkbooks(loaded, ref.targetWorkbook) : [];
+    if (targets.length === 0) {
+      out.push({ ref });
+      continue;
+    }
+    for (const target of targets) pin(ref, target, ref.targetSheet, ref.cells);
+  }
+  for (const ref of references) {
+    if (!ref.spanThrough || !ref.targetWorkbook) continue;
+    for (const target of getMatchedWorkbooks(loaded, ref.targetWorkbook)) {
+      const order = target.sheets.map((s) => s.sheetName);
+      const at = (name: string) => order.findIndex((s) => s.toLowerCase() === name.toLowerCase());
+      const start = at(ref.targetSheet);
+      for (const span of ref.spanThrough) {
+        const stop = at(span.sheet);
+        if (start === -1 || stop === -1) continue;
+        for (let i = Math.min(start, stop) + 1; i < Math.max(start, stop); i++) pin(ref, target, order[i], span.cells);
+      }
+    }
+  }
+  return [...out, ...pinned.values()];
+}
+
 function getMatchedWorkbooks(map: Map<string, WorkbookFile[]>, rawWorkbookName: string): WorkbookFile[] {
   return map.get(normWb(rawWorkbookName)) ?? [];
 }
@@ -175,11 +228,11 @@ export function buildGraph(
     for (const sheet of wb.sheets) {
       const consumerId = sheetNodeId(wb.name, sheet.sheetName);
 
-      for (const ref of sheet.references) {
-        const visibleTargets = ref.targetWorkbook
+      for (const { ref, only } of withSpanSheets(sheet.references, visibleWorkbookAliases)) {
+        const visibleTargets = only ? [only] : ref.targetWorkbook
           ? getMatchedWorkbooks(visibleWorkbookAliases, ref.targetWorkbook)
           : [wb];
-        const uploadedTargets = ref.targetWorkbook
+        const uploadedTargets = only ? [only] : ref.targetWorkbook
           ? getMatchedWorkbooks(uploadedWorkbookAliases, ref.targetWorkbook)
           : [wb];
         const edgeKind = edgeKindOf(ref, uploadedTargets.length > 0);

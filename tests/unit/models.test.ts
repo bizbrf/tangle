@@ -191,6 +191,12 @@ describe('annual budget', () => {
     );
   });
 
+  it('links an external 3D reference to every sheet of the span once that workbook is loaded', () => {
+    const { edges } = graph('annual-budget');
+    const reads = new Set(edges.filter((e) => e.target === 'Variance-Report.xlsx::YTD Variance' || e.source === 'Variance-Report.xlsx::YTD Variance').flatMap((e) => [e.source, e.target]));
+    for (const m of ['Jan', 'Feb', 'Mar', 'Jun', 'Sep', 'Nov', 'Dec']) expect(reads).toContain(`Budget-FY2026.xlsx::${m}`);
+  });
+
   it('ignores sheet references inside text', () => {
     expect(targets('annual-budget', 'Variance-Report.xlsx', 'Commentary')).toEqual(new Set(['!YTD Variance']));
   });

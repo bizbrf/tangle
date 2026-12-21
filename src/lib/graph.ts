@@ -1,7 +1,7 @@
 import Dagre from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { AccessObject, WorkbookFile, EdgeReference, SheetReference, SheetWorkload, NamedRange } from '../types';
-import { EXCEL_EXT_RE } from './parser';
+import { EXCEL_EXT_RE } from './fileKinds';
 import { islandsLayout } from './islands';
 import { distinguishingNames } from './names';
 

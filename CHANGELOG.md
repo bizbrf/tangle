@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Tangle opens faster.** The page's first download is about half the size (1.15 MB to 0.61 MB, 372 kB to 192 kB compressed): the Excel and Access readers now load only when a file is read.
 - **The Problems list reads right for Access.** A linked table or query that reads a missing file showed as `xlsExposure!linked table`, as if "linked table" were a cell; it now reads `xlsExposure (linked table)`, and the explanation speaks of formulas or queries reading a file.
 - **The rest of the screen speaks Access too.** With only databases loaded, the subtitle reads "2 databases, 34 objects", the filter bar and Statistics drop the empty Cross-sheet kind, loops are "Objects that read each other" ("object loops" on the loop button), and the circular reference rows that only make sense for formula cells are left out.
 - **Every sheet in a loop is listed.** The loop menu showed the loops a search happened to meet, which could leave sheets out: on the three-statement model it listed 5 loops through some of the 10 sheets that read each other. Sheets that read each other are now listed as a group, with all their sheets (picking it lights them all), followed by its loops.

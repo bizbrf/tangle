@@ -2,37 +2,12 @@
 // files that only look like workbooks.
 
 import type { WorkbookFile } from '../types';
-import { EXCEL_EXTENSIONS, parseWorkbookFromBuffer } from './parser';
-import { ACCESS_EXTENSIONS, isAccessFile, parseAccessFromBuffer } from './accessParser';
+import { parseWorkbookFromBuffer } from './parser';
+import { parseAccessFromBuffer } from './accessParser';
+import { isAccessFile, UnreadableFileError } from './fileKinds';
 
-/** Every extension Tangle can open: Excel workbooks and Access databases. */
-export const SUPPORTED_EXTENSIONS: readonly string[] = [...EXCEL_EXTENSIONS, ...ACCESS_EXTENSIONS];
+export { isLockFile, isSupportedFile, SUPPORTED_EXTENSIONS, UnreadableFileError } from './fileKinds';
 
-export function isSupportedFile(name: string): boolean {
-  const lower = name.toLowerCase();
-  return SUPPORTED_EXTENSIONS.some((ext) => lower.endsWith(ext));
-}
-
-/**
- * The owner file Excel keeps next to a workbook while it is open
- * (`~$Budget.xlsx`). It holds a user name, not a workbook.
- */
-export function isLockFile(name: string): boolean {
-  const base = name.slice(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
-  return base.startsWith('~$');
-}
-
-/** A file whose bytes aren't the workbook or database its extension promises. */
-export class UnreadableFileError extends Error {
-  readonly fileName: string;
-  readonly reason: string;
-  constructor(fileName: string, reason: string) {
-    super(`${fileName} ${reason}`);
-    this.name = 'UnreadableFileError';
-    this.fileName = fileName;
-    this.reason = reason;
-  }
-}
 
 const startsWith = (bytes: Uint8Array, magic: readonly number[]) => magic.every((b, i) => bytes[i] === b);
 const ZIP = [0x50, 0x4b];

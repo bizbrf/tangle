@@ -3,6 +3,7 @@ import type { LayoutAlgorithm, LayoutDirection } from '../../lib/graph';
 import { C } from './constants';
 import { useTheme } from '../../themes/useTheme';
 import { menuStyle, pressedStyle, toolbarButtonBaseStyle, toolbarGroupStyle, toolbarRowStyle } from './toolbarStyles';
+import type { statsWords } from './statsWords';
 
 /** Closes a dropdown on a click outside `ref` or on Escape. */
 function useDismiss(open: boolean, ref: RefObject<HTMLElement | null>, close: () => void) {
@@ -48,12 +49,18 @@ export interface LoopEntry {
   more?: number;
 }
 
+/** The loop words from `statsWords`. */
+type LoopWords = Pick<ReturnType<typeof statsWords>, 'loops' | 'loop' | 'cells'>;
+const SHEET_LOOP_WORDS: LoopWords = { loops: 'Sheets that read each other', loop: 'sheet loop', cells: true };
+
 function CycleWarningBadge({
   loops,
   unchecked = 0,
+  words,
   onSelectCycle,
   selectedCycleIndex,
 }: {
+  words: LoopWords;
   /** Circular references first, then sheet loops; the index selects one. */
   loops: LoopEntry[];
   /** Workbooks too big to check cell by cell. */
@@ -70,8 +77,8 @@ function CycleWarningBadge({
   const sheetLoops = loops.filter((l) => l.kind === 'sheets').length;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const summary = circular
-    ? `${plural(circular, 'circular reference')}${sheetLoops ? `, ${plural(sheetLoops, 'sheet loop')}` : ''}`
-    : `${plural(sheetLoops, 'sheet loop')}, ${unchecked ? 'circular references not fully checked' : 'no circular references'}`;
+    ? `${plural(circular, 'circular reference')}${sheetLoops ? `, ${plural(sheetLoops, words.loop)}` : ''}`
+    : `${plural(sheetLoops, words.loop)}${!words.cells ? '' : unchecked ? ', circular references not fully checked' : ', no circular references'}`;
   const uncheckedNote = unchecked ? ` ${plural(unchecked, 'file')} too big to check cell by cell, so a loop through ${unchecked === 1 ? 'it' : 'them'} may be missing.` : '';
 
   const section = (title: string, note: string) => (
@@ -118,7 +125,7 @@ function CycleWarningBadge({
             padding: 8,
           }}
         >
-          {section(
+          {words.cells && section(
             `Circular references (${circular})`,
             (circular ? 'A cell depends on itself. Excel warns about these.' : unchecked ? 'None found.' : 'None. No cell depends on itself.') + uncheckedNote,
           )}
@@ -129,8 +136,10 @@ function CycleWarningBadge({
             return (
               <div key={i} style={{ display: 'contents' }}>
                 {!isCircular && first && section(
-                  `Sheets that read each other (${sheetLoops})`,
-                  'Each sheet reads the next, but on different cells, so Excel calculates them normally.',
+                  `${words.loops} (${sheetLoops})`,
+                  words.cells
+                    ? 'Each sheet reads the next, but on different cells, so Excel calculates them normally.'
+                    : 'Each object reads the next: a query writes a table that another query reads, and so back to the first.',
                 )}
                 <button
                   type="button"
@@ -264,6 +273,7 @@ export function Toolbar({
   onExportCsv,
   loops = [],
   circularUnchecked = 0,
+  loopWords = SHEET_LOOP_WORDS,
   onSelectCycle,
   selectedCycleIndex = null,
 }: {
@@ -282,6 +292,8 @@ export function Toolbar({
   loops?: LoopEntry[];
   /** Workbooks too big to check for circular references cell by cell. */
   circularUnchecked?: number;
+  /** What loops: sheets, or Access objects (which have no cells to be circular). */
+  loopWords?: LoopWords;
   onSelectCycle?: (index: number | null) => void;
   selectedCycleIndex?: number | null;
 }) {
@@ -465,7 +477,7 @@ export function Toolbar({
       )}
 
       {graph && loops.length > 0 && onSelectCycle && (
-        <CycleWarningBadge loops={loops} unchecked={circularUnchecked} onSelectCycle={onSelectCycle} selectedCycleIndex={selectedCycleIndex ?? null} />
+        <CycleWarningBadge loops={loops} unchecked={circularUnchecked} words={loopWords} onSelectCycle={onSelectCycle} selectedCycleIndex={selectedCycleIndex ?? null} />
       )}
 
       <ToolbarBtn

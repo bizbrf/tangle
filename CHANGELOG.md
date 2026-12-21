@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - **Fit fills the screen.** On a laptop screen the fitted graph started well below the filter row, leaving an empty band, because fitting reserved a fixed number of pixels for the islands' titles and borders whatever the zoom. Fitting the whole graph now measures the islands themselves: the 26-file consolidation at 1280×720 is about a quarter bigger and starts just under the filters.
+- **Desktop app: security updates.** The Windows app builds with tauri 2.11.1, cookie 0.18.4, serde_with 3.22 and rand 0.8.8, which fix the advisories GitHub flagged for them.
 - **The space (intersection) operator reads only where ranges cross.** `=SUM(A1:C3 B2:B5)` in C1 was reported as a circular reference, because both ranges were read whole. Tangle now reads just the crossing (B2:B3), or nothing when the ranges don't cross, as Excel does.
 - **A loop through an array formula's output, across files, is found.** When another workbook read the second or later cell an array formula fills (`{=[B.xlsx]S!B1:B2}` over A1:A2, read back as `[A.xlsx]S!A2`), the circular check only knew the formula's first cell and missed the loop.
 - **A span of sheets in another workbook links every sheet in it.** `SUM([Budget.xlsx]Jan:Dec!H5)` drew links from Jan and Dec only. Once Budget.xlsx is loaded, the graph now links all twelve months, in that workbook's sheet order.

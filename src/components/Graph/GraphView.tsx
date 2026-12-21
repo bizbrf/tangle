@@ -211,7 +211,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   // The right-hand pane when nothing is selected
   const [pane, setPane] = useState<'stats' | 'problems' | null>('stats');
   const [layoutAlgorithm, setLayoutAlgorithm] = useState<LayoutAlgorithm>('islands');
-  const { getViewport, setViewport, getInternalNode, getNodes, getEdges, getNodesBounds } = useReactFlow();
+  const { getViewport, setViewport, getInternalNode, getNodes, getNodesBounds } = useReactFlow();
   const storeApi = useStoreApi();
   const nodesInitialized = useNodesInitialized();
   // Fits wait for a render: the nodes they fit may have just been set and not yet
@@ -269,8 +269,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     let top = px(request.padding.top), bottom = px(request.padding.bottom);
     let bounds = getNodesBounds(shown);
     if (!request.nodes && islandRoomRef.current.shown) {
-      const all = getNodes() as Node<NodeData>[];
-      const islands = islandBounds(all, getEdges() as Edge<EdgeData>[], (n) => ({ width: n.measured?.width ?? CAPSULE_W, height: n.measured?.height ?? CAPSULE_H }));
+      // The same nodes and (unfiltered) edges IslandLayer draws the islands from
+      const islands = islandBounds(nodes, edges, (n) => ({ width: n.measured?.width ?? CAPSULE_W, height: n.measured?.height ?? CAPSULE_H }));
       if (islands.length) {
         const x0 = Math.min(bounds.x, ...islands.map((i) => i.x));
         const y0 = Math.min(bounds.y, ...islands.map((i) => i.y));
@@ -290,7 +290,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
       Math.min(request.maxZoom ?? maxZoom, maxZoom),
     );
     setViewport(viewport, { duration: request.duration });
-  }, [fitTick, nodes, nodesInitialized, storeApi, getNodes, getEdges, getInternalNode, getNodesBounds, setViewport]);
+  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport]);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const reorganizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The algorithm drives the toolbar; the ref also holds the seed so a rebuilt

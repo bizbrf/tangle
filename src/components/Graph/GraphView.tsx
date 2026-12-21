@@ -248,6 +248,10 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }), [paneOpen, canvasLeft, islandTop, islandSide]);
   const paddingRef = useRef(viewPadding);
   useEffect(() => { paddingRef.current = viewPadding; }, [viewPadding]);
+  // A fit of the whole graph measures the islands themselves, so it needs no
+  // screen-sized room for them (which grew too big as the graph zoomed out).
+  const islandRoomRef = useRef({ shown: islandsShown, top: islandTop, side: islandSide });
+  useEffect(() => { islandRoomRef.current = { shown: islandsShown, top: islandTop, side: islandSide }; }, [islandsShown, islandTop, islandSide]);
 
   // Run a requested fit once its nodes are in React Flow and measured, centered
   // in the canvas the panels leave free (React Flow's fitView centers on the whole canvas).
@@ -262,17 +266,32 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     if (shown.length === 0 || shown.some((id) => !getInternalNode(id)?.measured.width)) return;
     pendingFitRef.current = null;
     const px = (value: Px) => parseFloat(value);
-    const { top, right, bottom, left } = request.padding;
+    const right = px(request.padding.right), left = px(request.padding.left);
+    let top = px(request.padding.top), bottom = px(request.padding.bottom);
+    let bounds = getNodesBounds(shown);
+    if (!request.nodes && islandRoomRef.current.shown) {
+      // The same nodes and (unfiltered) edges IslandLayer draws the islands from
+      const islands = islandBounds(nodes, edges, (n) => ({ width: n.measured?.width ?? CAPSULE_W, height: n.measured?.height ?? CAPSULE_H }));
+      if (islands.length) {
+        const x0 = Math.min(bounds.x, ...islands.map((i) => i.x));
+        const y0 = Math.min(bounds.y, ...islands.map((i) => i.y));
+        const x1 = Math.max(bounds.x + bounds.width, ...islands.map((i) => i.x + i.width));
+        const y1 = Math.max(bounds.y + bounds.height, ...islands.map((i) => i.y + i.height));
+        bounds = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+        const room = islandRoomRef.current;
+        top -= room.top; bottom -= room.side; // the sides keep their margin, clear of the zoom buttons
+      }
+    }
     const viewport = viewportForBounds(
-      getNodesBounds(shown),
+      bounds,
       width,
       height,
-      { top: px(top), right: px(right), bottom: px(bottom), left: px(left) },
+      { top, right, bottom, left },
       minZoom,
       Math.min(request.maxZoom ?? maxZoom, maxZoom),
     );
     setViewport(viewport, { duration: request.duration });
-  }, [fitTick, nodes, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport]);
+  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport]);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const reorganizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The algorithm drives the toolbar; the ref also holds the seed so a rebuilt

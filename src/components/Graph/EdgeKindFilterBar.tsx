@@ -1,26 +1,22 @@
 import type { EdgeKind } from '../../lib/graph';
 import { C } from './constants';
-import { EDGE_KINDS, EDGE_KIND_ORDER, edgeAccentColor, kindRecord } from './edge-helpers';
+import { EDGE_KINDS, edgeAccentColor, kindRecord, visibleEdgeKinds } from './edge-helpers';
 import { pressedStyle, toolbarButtonBaseStyle, toolbarDividerStyle, toolbarRowStyle } from './toolbarStyles';
 
 export type EdgeKindFilterState = Record<EdgeKind, boolean>;
 
-export function EdgeKindFilterBar({ filter, onFilterChange, showNamedRanges, showTables, counts }: {
+export function EdgeKindFilterBar({ filter, onFilterChange, showNamedRanges, showTables, counts, accessOnly }: {
   filter: EdgeKindFilterState;
   onFilterChange: (f: EdgeKindFilterState) => void;
   showNamedRanges?: boolean;
   showTables?: boolean;
   /** Links of each kind in the graph, shown beside its label. */
   counts?: Partial<Record<EdgeKind, number>>;
+  /** Only Access databases are loaded. */
+  accessOnly?: boolean;
 }) {
   const crossOnly = !filter.internal && filter['cross-file'] && !filter.external;
-  const visibleKinds = EDGE_KIND_ORDER.filter((kind) => {
-    if (kind === 'named-range' && !showNamedRanges) return false;
-    if (kind === 'table' && !showTables) return false;
-    // Query links only exist in Access databases: no chip for them in a set of workbooks.
-    if ((kind === 'query' || kind === 'writes') && counts && !counts[kind]) return false;
-    return true;
-  });
+  const visibleKinds = visibleEdgeKinds({ counts: counts ?? {}, showNamedRanges, showTables, accessOnly });
 
   function toggleKind(kind: EdgeKind) {
     onFilterChange({ ...filter, [kind]: !filter[kind] });

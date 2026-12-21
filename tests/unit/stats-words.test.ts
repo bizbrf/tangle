@@ -24,4 +24,16 @@ describe('Statistics words for what is loaded', () => {
   it('covers both when a front end loads with its workbooks', () => {
     expect(statsWords([access, excel])).toMatchObject({ excel: true, files: 'Files', sheets: 'Sheets', formulas: 'Formulas', hidden: 'Hidden files' })
   })
+
+  it('names loops by what loops: sheets in workbooks, objects in databases', () => {
+    expect(statsWords([excel])).toMatchObject({ loops: 'Sheets that read each other', loop: 'sheet loop', cells: true })
+    expect(statsWords([access])).toMatchObject({ loops: 'Objects that read each other', loop: 'object loop', cells: false })
+    expect(statsWords([access, excel])).toMatchObject({ loops: 'Sheets that read each other', loop: 'sheet loop', cells: true })
+  })
+
+  it('has nouns for the subtitle', () => {
+    expect(statsWords([excel])).toMatchObject({ file: 'workbook', sheet: 'sheet' })
+    expect(statsWords([access])).toMatchObject({ file: 'database', sheet: 'object' })
+    expect(statsWords([access, excel])).toMatchObject({ file: 'file', sheet: 'sheet' })
+  })
 })

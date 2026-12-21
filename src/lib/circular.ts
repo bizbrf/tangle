@@ -84,8 +84,8 @@ export function findCircularReferences(workbooks: readonly WorkbookFile[]): Circ
       const index = new CellIndex();
       const lists: number[][] = [];
       for (const [key, reads] of target.cellCheck!.externalReach) {
-        const [sheet, cell] = key.split('\u0000');
-        index.add(sheet, cell, lists.push(reads) - 1);
+        const [sheet, cells] = key.split('\u0000'); // a cell, or an array formula's output
+        index.add(sheet, cells, lists.push(reads) - 1);
       }
       index.sort();
       reachIndex.set(target, (entry = { index, lists }));

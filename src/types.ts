@@ -154,7 +154,7 @@ export interface CellCheck {
   /** Circular references inside the workbook: loops of cells, each reading the next and the last reading the first. */
   circular: CellRef[][];
   externalReads: ExternalRead[];
-  /** `sheet\u0000cell` (lower-case sheet, cell without $) → the externalReads that cell depends on, its own included. */
+  /** `sheet\u0000cell` (lower-case sheet, cell without $; an array formula's whole output range) → the externalReads that cell depends on, its own included. */
   externalReach: Map<string, number[]>;
   /** False when the workbook was too big to check cell by cell. */
   complete: boolean;

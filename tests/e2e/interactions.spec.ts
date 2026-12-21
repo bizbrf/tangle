@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { uploadFile, waitForNodes, waitForDetailPanel } from './helpers'
+import { uploadFile, uploadFiles, waitForNodes, waitForDetailPanel } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -130,4 +130,25 @@ test('E2E-66: a cell that depends on itself is listed as a circular reference', 
   await expect(panel).toContainText('Circular references (1)')
   await expect(page.getByTestId('cycle-item-0')).toHaveAttribute('data-kind', 'circular')
   await expect(page.getByTestId('cycle-item-0')).toContainText('Sheet1!A1 → Sheet2!A1 → Sheet1!A1')
+})
+
+// E2E-77: Sheets that read each other are listed as a group, with every sheet in it,
+// and picking the group lights all of them.
+test('E2E-77: a tangle of sheets is listed and lit as one group', async ({ page }) => {
+  const dir = 'models/three-statement/'
+  await uploadFiles(page, ['Board-Pack.xlsx', 'DCF-Valuation.xlsx', 'Drivers.xlsx', 'Operating-Model.xlsx'].map((f) => dir + f))
+  await waitForNodes(page)
+  await page.getByTestId('cycle-warning-badge').click()
+  const group = page.locator('[data-kind="group"]')
+  await expect(group).toHaveCount(1)
+  await expect(group).toContainText('10 read each other')
+  await group.click()
+  const bright = () => page.locator('.react-flow__node').evaluateAll((els) => els.filter((el) => (el as HTMLElement).style.opacity === '1').length)
+  await expect.poll(bright).toBe(10)
+
+  // With names drawn between the sheets, the group still counts its sheets only
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Named ranges/ }).click()
+  await page.getByTestId('cycle-warning-badge').click()
+  await expect(page.locator('[data-kind="group"]')).toContainText('10 read each other')
 })

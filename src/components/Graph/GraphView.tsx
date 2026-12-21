@@ -25,7 +25,7 @@ import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, islandBounds } from '../../
 import { CARD_H, CARD_W, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
 import { applyLayoutAlgorithm, buildGraph, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
-import { cycleLinkKeys, detectCycles, findAllPaths, type PathResult } from '../../lib/pathfinder';
+import { cycleLinkKeys, detectCycles, findAllPaths, loopGroups, type PathResult } from '../../lib/pathfinder';
 import { findCircularReferences, groupCircular, loopPathIds } from '../../lib/circular';
 import { C, alpha, displayName } from './constants';
 import { edgeStrokeWidth, edgeAccentColor, kindRecord } from './edge-helpers';
@@ -310,14 +310,39 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     const covered = new Set(circularGroups.map((g) => key(g.nodeIds)));
     return detectCycles(base.edges).filter((loop) => !covered.has(key(loop)));
   }, [base, circularGroups]);
-  const cycles = useMemo(() => [...circularGroups.map((g) => g.pathIds), ...sheetLoops], [circularGroups, sheetLoops]);
+  // The loops listed under the sheets they tangle: each group of sheets that read
+  // each other (every looping sheet, which a sample of loops can miss), then its loops.
+  // A group that is just the one loop listed under it gets no row of its own.
+  const sheetItems = useMemo(() => {
+    const items: Array<{ kind: 'group' | 'sheets'; ids: string[]; nested?: boolean }> = [];
+    for (const group of loopGroups(base.edges)) {
+      const members = new Set(group.ids);
+      const loops = sheetLoops.filter((loop) => members.has(loop[0]));
+      if (loops.length === 0) continue; // all of it is a circular reference, listed above
+      const nested = !(group.ring && loops.length === 1);
+      if (nested) items.push({ kind: 'group', ids: group.ids });
+      for (const loop of loops) items.push({ kind: 'sheets', ids: loop, nested });
+    }
+    return items;
+  }, [base, sheetLoops]);
+  const cycles = useMemo(() => [...circularGroups.map((g) => g.pathIds), ...sheetItems.map((item) => item.ids)], [circularGroups, sheetItems]);
   const loopEntries = useMemo<LoopEntry[]>(() => {
     const labelById = new Map(base.nodes.map((n) => [n.id, displayName(n.data)]));
+    const orderById = new Map(base.nodes.map((n, i) => [n.id, i]));
+    // Name and table nodes drawn between sheets light with the group but aren't sheets of it
+    const between = new Set(base.nodes.filter((n) => n.data.isNamedRange || n.data.isTable).map((n) => n.id));
+    const sheetsOf = (ids: string[]) => ids.filter((id) => !between.has(id));
+    const groupLabel = (ids: string[]) => {
+      const names = sheetsOf(ids).sort((a, b) => (orderById.get(a) ?? 0) - (orderById.get(b) ?? 0)).map((id) => labelById.get(id) ?? id);
+      return names.length <= 4 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+    };
     return [
       ...circularGroups.map((g) => ({ kind: 'circular' as const, label: g.label, more: g.more })),
-      ...sheetLoops.map((loop) => ({ kind: 'sheets' as const, label: [...loop, loop[0]].map((id) => labelById.get(id) ?? id).join(' → ') })),
+      ...sheetItems.map((item) => item.kind === 'group'
+        ? { kind: 'group' as const, label: groupLabel(item.ids), size: sheetsOf(item.ids).length }
+        : { kind: 'sheets' as const, nested: item.nested, label: [...item.ids, item.ids[0]].map((id) => labelById.get(id) ?? id).join(' → ') }),
     ];
-  }, [base, circularGroups, sheetLoops]);
+  }, [base, circularGroups, sheetItems]);
   const circularCount = circularGroups.reduce((sum, g) => sum + 1 + g.more, 0);
 
   // A new graph has new cycles — intentional synchronization
@@ -335,12 +360,12 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const cycleLinks = useMemo<Set<string> | null>(() => {
     if (selectedCycleIndex === null || !cycles[selectedCycleIndex]) return null;
     const loop = cycles[selectedCycleIndex];
-    // A sheet loop is an ordered ring: only its own links. A cell-level circular
-    // reference lists its sheets and the sheets between them, unordered: every link among them.
-    if (selectedCycleIndex >= circularGroups.length) return cycleLinkKeys(loop);
+    // A sheet loop is an ordered ring: only its own links. A cell-level circular reference
+    // and a group of sheets are unordered: every link among their sheets.
+    if (sheetItems[selectedCycleIndex - circularGroups.length]?.kind === 'sheets') return cycleLinkKeys(loop);
     const ids = new Set(loop);
     return new Set(base.edges.filter((e) => ids.has(e.source) && ids.has(e.target)).map((e) => `${e.source}|${e.target}`));
-  }, [selectedCycleIndex, cycles, circularGroups, base]);
+  }, [selectedCycleIndex, cycles, circularGroups, sheetItems, base]);
   const cycleEdgeIds = useMemo<Set<string> | null>(
     () => (cycleLinks ? new Set(base.edges.filter((e) => cycleLinks.has(`${e.source}|${e.target}`)).map((e) => e.id)) : null),
     [cycleLinks, base],

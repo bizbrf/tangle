@@ -302,6 +302,52 @@ export function cycleLinkKeys(cycle: string[]): Set<string> {
   return new Set(cycle.map((id, i) => `${id}|${cycle[(i + 1) % cycle.length]}`));
 }
 
+/** Sheets that read each other: a tangle where every sheet can reach every other. */
+export interface LoopGroup {
+  /** In loop order from the first by ID when `ring`; else sorted by ID. */
+  ids: string[];
+  /** One plain loop (each sheet reads exactly one other in the group), rather than a tangle of several. */
+  ring: boolean;
+}
+
+/**
+ * Every sheet that is in a loop, grouped by the sheets it loops with (the
+ * strongly connected components). Unlike `detectCycles`, which samples the
+ * loops a search meets, this lists every looping sheet exactly once, and the
+ * count stays small however many loops a tangle holds.
+ */
+export function loopGroups(edges: Pick<Edge, 'source' | 'target'>[]): LoopGroup[] {
+  const comp = stronglyConnected(edges);
+  const members = new Map<number, string[]>();
+  for (const [id, c] of comp) {
+    const list = members.get(c);
+    if (list) list.push(id);
+    else members.set(c, [id]);
+  }
+  // Each distinct link inside a component, as the next sheet of its source
+  const next = new Map<string, Set<string>>();
+  for (const { source, target } of edges) {
+    if (comp.get(source) !== comp.get(target)) continue;
+    const set = next.get(source);
+    if (set) set.add(target);
+    else next.set(source, new Set([target]));
+  }
+  const groups: LoopGroup[] = [];
+  for (const ids of members.values()) {
+    if (ids.length === 1 && !next.get(ids[0])?.has(ids[0])) continue;
+    ids.sort();
+    const ring = ids.every((id) => next.get(id)?.size === 1);
+    if (ring) {
+      const order = [ids[0]];
+      for (let id = [...next.get(ids[0])!][0]; id !== ids[0]; id = [...next.get(id)!][0]) order.push(id);
+      groups.push({ ids: order, ring });
+    } else {
+      groups.push({ ids, ring });
+    }
+  }
+  return groups.sort((a, b) => (a.ids[0] < b.ids[0] ? -1 : a.ids[0] > b.ids[0] ? 1 : 0));
+}
+
 /**
  * Strongly connected components (iterative Tarjan, O(nodes + links)). A link
  * A -> B is part of a circular reference exactly when B can reach back to A,

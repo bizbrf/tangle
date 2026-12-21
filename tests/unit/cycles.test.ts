@@ -2,7 +2,7 @@
 // Covers: cycle detection over the built graph's edges
 import { describe, it, expect } from 'vitest'
 import type { WorkbookFile, SheetReference, SheetWorkload } from '../../src/types'
-import { detectCycles } from '../../src/lib/pathfinder'
+import { detectCycles, loopGroups } from '../../src/lib/pathfinder'
 import { buildGraph } from '../../src/lib/graph'
 
 const zeroWorkload: SheetWorkload = {
@@ -127,5 +127,40 @@ describe('detectCycles on built graphs', () => {
       const shuffled = [...edges].sort(() => rand() - 0.5)
       expect(detectCycles(shuffled)).toEqual(expected)
     }
+  })
+})
+
+describe('loopGroups', () => {
+  it('lists a ring of sheets once, in its order', () => {
+    expect(loopGroups([e('B', 'C'), e('C', 'A'), e('A', 'B')])).toEqual([{ ids: ['A', 'B', 'C'], ring: true }])
+  })
+
+  it('groups sheets that loop in several ways, however many loops run through them', () => {
+    // A↔B, B↔C, A→C→A: many loops, one tangle
+    const edges = [e('A', 'B'), e('B', 'A'), e('B', 'C'), e('C', 'B'), e('A', 'C'), e('C', 'A')]
+    expect(loopGroups(edges)).toEqual([{ ids: ['A', 'B', 'C'], ring: false }])
+  })
+
+  it('keeps separate tangles apart and leaves sheets outside any loop out', () => {
+    const edges = [e('A', 'B'), e('B', 'A'), e('B', 'X'), e('X', 'Y'), e('Y', 'Z'), e('Z', 'X'), e('Q', 'A')]
+    expect(loopGroups(edges)).toEqual([{ ids: ['A', 'B'], ring: true }, { ids: ['X', 'Y', 'Z'], ring: true }])
+  })
+
+  it('counts two links between the same sheets as one', () => {
+    expect(loopGroups([e('A', 'B'), e('A', 'B'), e('B', 'A')])).toEqual([{ ids: ['A', 'B'], ring: true }])
+  })
+
+  it('finds every looping sheet whatever order the links come in', () => {
+    const edges = [e('A', 'B'), e('B', 'C'), e('C', 'A'), e('C', 'D'), e('D', 'C'), e('E', 'F')]
+    const forward = loopGroups(edges)
+    expect(loopGroups([...edges].reverse())).toEqual(forward)
+    expect(forward.flatMap((g) => g.ids).sort()).toEqual(['A', 'B', 'C', 'D'])
+  })
+
+  it('is fast on a 2,000-sheet ring', () => {
+    const edges = Array.from({ length: 2000 }, (_, i) => e(`S${i}`, `S${(i + 1) % 2000}`))
+    const start = performance.now()
+    expect(loopGroups(edges)).toHaveLength(1)
+    expect(performance.now() - start).toBeLessThan(200)
   })
 })

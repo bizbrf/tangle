@@ -54,6 +54,14 @@ function colLetters(n: number): string {
   return s;
 }
 
+/** A box as a range: B5, B2:B3, whole columns A:C or whole rows 5:5. */
+export function boxRange({ c1, c2, r1, r2 }: Box): string {
+  if (!Number.isFinite(c2)) return `${r1}:${r2}`;
+  if (!Number.isFinite(r2)) return `${colLetters(c1)}:${colLetters(c2)}`;
+  const first = `${colLetters(c1)}${r1}`;
+  return c1 === c2 && r1 === r2 ? first : `${first}:${colLetters(c2)}${r2}`;
+}
+
 /**
  * The cells a structured reference reads, for the cell-level check:
  * Sales[Amount] is that column's data (not its totals row), Sales[[#This Row],[Rate]] and
@@ -267,7 +275,7 @@ export function analyzeCells(formulas: FormulaDeps[]): CellCheck {
   if (reachComplete) {
     formulas.forEach((f, v) => {
       const list = reach[reachOf[v]];
-      if (list.length > 0) externalReach.set(cellKey(f.sheet, f.cell), list);
+      if (list.length > 0) externalReach.set(cellKey(f.sheet, f.output ?? f.cell), list);
     });
   }
   complete = reachComplete && !index.truncated;

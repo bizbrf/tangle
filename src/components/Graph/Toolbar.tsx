@@ -51,7 +51,6 @@ export interface LoopEntry {
 
 /** The loop words from `statsWords`. */
 type LoopWords = Pick<ReturnType<typeof statsWords>, 'loops' | 'loop' | 'cells'>;
-const SHEET_LOOP_WORDS: LoopWords = { loops: 'Sheets that read each other', loop: 'sheet loop', cells: true };
 
 function CycleWarningBadge({
   loops,
@@ -273,7 +272,7 @@ export function Toolbar({
   onExportCsv,
   loops = [],
   circularUnchecked = 0,
-  loopWords = SHEET_LOOP_WORDS,
+  loopWords,
   onSelectCycle,
   selectedCycleIndex = null,
 }: {
@@ -293,7 +292,7 @@ export function Toolbar({
   /** Workbooks too big to check for circular references cell by cell. */
   circularUnchecked?: number;
   /** What loops: sheets, or Access objects (which have no cells to be circular). */
-  loopWords?: LoopWords;
+  loopWords: LoopWords;
   onSelectCycle?: (index: number | null) => void;
   selectedCycleIndex?: number | null;
 }) {

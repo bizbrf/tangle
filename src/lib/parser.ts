@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { WorkbookFile, ParsedSheet, SheetReference, SheetWorkload, NamedRange, NamedRangeTarget, ExcelTable, CellIssue } from '../types';
-import { analyzeCells, rangeBox, structuredRanges, type FormulaDeps } from './cellGraph';
+import { analyzeCells, boxRange, rangeBox, structuredRanges, type FormulaDeps } from './cellGraph';
 
 export { structuredRanges };
 import {
@@ -86,6 +86,37 @@ function maskAddressOnly(formula: string): string {
   if (!/\b(?:ROWS?|COLUMNS?)\(/i.test(formula)) return formula;
   return formula.replace(/(\b(?:ROWS?|COLUMNS?)\()([^(),"]+)(?=\))/gi, (whole, fn: string, arg: string) =>
     ADDRESS_ONLY_RE.test(arg) ? fn + ' '.repeat(arg.length) : whole);
+}
+
+const REF_BODY = String.raw`\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?|\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d+:\$?\d+`;
+const REF_QUALIFIER = String.raw`(?:'(?:[^']|'')*'|[\p{L}\p{N}_.[\]]+)!`;
+// Two references with only whitespace between them: Excel's intersection operator
+const INTERSECTION_RE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_.$:!'\]])(${REF_QUALIFIER})?(${REF_BODY})\s+(${REF_QUALIFIER})?(${REF_BODY})(?![\p{L}\p{N}_.$:!(])`, 'gu');
+
+/**
+ * Excel's space operator reads only where two ranges cross: `SUM(A1:C3 B2:B5)`
+ * reads B2:B3. Each crossing of two ranges on the same sheet becomes that
+ * range, or `#NULL!` when they don't cross, so the cells it never reads
+ * don't make a loop. Ranges on different sheets are left as written.
+ */
+export function intersectRanges(formula: string): string {
+  if (!/[\dA-Z$]\s+['$\p{L}\p{N}_.[]/u.test(formula)) return formula;
+  let out = formula;
+  for (let before = ''; before !== out; ) {
+    before = out;
+    out = out.replace(INTERSECTION_RE, (whole, q1: string | undefined, r1: string, q2: string | undefined, r2: string, at: number, text: string) => {
+      // Words inside a quoted sheet name ('Data A1 B2'!C1) or a column header (Sales[Code A1 B2]) are not references
+      if (text.slice(0, at).split("'").length % 2 === 0 || insideBrackets(text, at)) return whole;
+      if (q1 !== q2 && !(q1 && q2 && q1.toLowerCase() === q2.toLowerCase())) return whole;
+      const a = rangeBox(r1), b = rangeBox(r2);
+      if (!a || !b) return whole;
+      const box = { c1: Math.max(a.c1, b.c1), c2: Math.min(a.c2, b.c2), r1: Math.max(a.r1, b.r1), r2: Math.min(a.r2, b.r2) };
+      if (box.c1 > box.c2 || box.r1 > box.r2) return '#NULL!';
+      return (q1 ?? '') + boxRange(box);
+    });
+  }
+  return out;
 }
 
 /** Whether `index` falls inside [...], such as a structured reference's column list. */
@@ -418,7 +449,7 @@ export function extractReferences(
     // from ref-like patterns inside "..." segments. Keep original for display.
     // The text address of an INDIRECT is a reference, so it is read too.
     const indirect = indirectAddresses(formula);
-    const maskedFormula = maskAddressOnly(maskStringLiterals(formula)) + indirect.text;
+    const maskedFormula = intersectRanges(maskAddressOnly(maskStringLiterals(formula))) + indirect.text;
     workload.indirectRefs += indirect.dynamic;
     const broken = maskedFormula.split('#REF!').length - 1;
     workload.brokenRefs += broken;

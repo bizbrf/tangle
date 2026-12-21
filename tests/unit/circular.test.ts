@@ -267,3 +267,48 @@ describe('names that point into a third workbook', () => {
     expect(loops(plan, hub, flat)).toEqual([]);
   });
 });
+
+describe('the space (intersection) operator', () => {
+  it('reads only where two ranges cross, not both ranges whole', () => {
+    // C1 sits in A1:C3 but not in its crossing with B2:B5 (B2:B3)
+    const b = new Book('Grid.xlsx');
+    b.sheet('S').set('B2', 1).set('B3', 2).set('C1', '=SUM(A1:C3 B2:B5)');
+    expect(loops(b)).toEqual([]);
+  });
+
+  it('still finds a loop through the crossing', () => {
+    const b = new Book('Grid.xlsx');
+    b.sheet('S').set('B3', 2).set('B2', '=SUM(A1:C3 B2:B5)');
+    expect(loops(b)).toEqual(['S!B2']);
+  });
+
+  it('crosses a whole column with a whole row, on another sheet', () => {
+    const b = new Book('Grid.xlsx');
+    b.sheet('Data').set('B5', 1).set('A1', '=Out!A1');
+    b.sheet('Out').set('A1', '=Data!A:A Data!5:5');
+    // A5 is the crossing: Data!A1 is not read, so no loop, though the sheets read each other
+    expect(loops(b)).toEqual([]);
+    expect(sheetLoops(b)).toBe(1);
+  });
+
+  it('reads nothing where the ranges do not cross', () => {
+    const b = new Book('Grid.xlsx');
+    b.sheet('S').set('A1', '=SUM(A1:A3 C1:C3)');
+    expect(loops(b)).toEqual([]);
+  });
+});
+
+describe('intersectRanges', () => {
+  it('rewrites only references that cross', async () => {
+    const { intersectRanges } = await import('../../src/lib/parser');
+    expect(intersectRanges('SUM(A1:C3 B2:B5)')).toBe('SUM(B2:B3)');
+    expect(intersectRanges("'My Data'!A:A 'my data'!5:5")).toBe("'My Data'!A5");
+    expect(intersectRanges('A:C B:D')).toBe('B:C');
+    expect(intersectRanges('1:3 2:9')).toBe('2:3');
+    expect(intersectRanges('A1:C9 B:B 4:6')).toBe('B4:B6');
+    expect(intersectRanges('A1:A3 C1:C3')).toBe('#NULL!');
+    // Not an intersection: operators, argument lists, different sheets, functions
+    for (const f of ['A1 + B1', 'SUM(A1, B1)', 'Jan!A1:C3 Feb!B2', 'A1:C3 Feb!B2', 'IF(A1 >0, B1)', 'LOG10 (A1)', 'A1 &" "& B1'])
+      expect(intersectRanges(f)).toBe(f);
+  });
+});

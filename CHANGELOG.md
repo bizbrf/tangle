@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - **The Problems list reads right for Access.** A linked table or query that reads a missing file showed as `xlsExposure!linked table`, as if "linked table" were a cell; it now reads `xlsExposure (linked table)`, and the explanation speaks of formulas or queries reading a file.
+- **Desktop app: security updates.** The Windows app builds with tauri 2.11.1, cookie 0.18.4, serde_with 3.22 and rand 0.8.8, which fix the advisories GitHub flagged for them.
 - **The space (intersection) operator reads only where ranges cross.** `=SUM(A1:C3 B2:B5)` in C1 was reported as a circular reference, because both ranges were read whole. Tangle now reads just the crossing (B2:B3), or nothing when the ranges don't cross, as Excel does.
 - **A loop through an array formula's output, across files, is found.** When another workbook read the second or later cell an array formula fills (`{=[B.xlsx]S!B1:B2}` over A1:A2, read back as `[A.xlsx]S!A2`), the circular check only knew the formula's first cell and missed the loop.
 - **A span of sheets in another workbook links every sheet in it.** `SUM([Budget.xlsx]Jan:Dec!H5)` drew links from Jan and Dec only. Once Budget.xlsx is loaded, the graph now links all twelve months, in that workbook's sheet order.

@@ -3,7 +3,7 @@
 // a page that refuses them) it parses on the main thread instead.
 
 import type { WorkbookFile } from '../types';
-import { parseFileFromBuffer, UnreadableFileError } from './importFile';
+import { UnreadableFileError } from './fileKinds';
 
 export type ParseRequest = { buffer: ArrayBuffer; fileName: string; id: string };
 export type ParseResponse =
@@ -36,13 +36,19 @@ function errorFrom(response: Extract<ParseResponse, { ok: false }>): Error {
     : new Error(response.message);
 }
 
+/** Parse on this thread. The parser loads only now, so the page starts without SheetJS and mdb-reader. */
+async function parseHere({ buffer, fileName, id }: ParseRequest): Promise<WorkbookFile> {
+  const { parseFileFromBuffer } = await import('./importFile');
+  return parseFileFromBuffer(buffer, fileName, id);
+}
+
 function parseInWorker(request: ParseRequest): Promise<WorkbookFile> {
   return new Promise((resolve, reject) => {
     let worker: Worker;
     try {
       worker = new Worker(new URL('./parseWorker.ts', import.meta.url), { type: 'module' });
     } catch {
-      resolve(parseFileFromBuffer(request.buffer, request.fileName, request.id));
+      resolve(parseHere(request));
       return;
     }
     worker.onmessage = (event: MessageEvent<ParseResponse>) => {
@@ -55,11 +61,7 @@ function parseInWorker(request: ParseRequest): Promise<WorkbookFile> {
     worker.onerror = (event) => {
       event.preventDefault();
       worker.terminate();
-      try {
-        resolve(parseFileFromBuffer(request.buffer, request.fileName, request.id));
-      } catch (err) {
-        reject(err);
-      }
+      resolve(parseHere(request));
     };
     // Copied, not transferred: the caller still saves these bytes.
     worker.postMessage(request);
@@ -69,7 +71,7 @@ function parseInWorker(request: ParseRequest): Promise<WorkbookFile> {
 /** Parse one imported file. Same result and errors as parseFileFromBuffer. */
 export function parseFileAsync(buffer: ArrayBuffer, fileName: string, id: string): Promise<WorkbookFile> {
   if (typeof Worker === 'undefined') {
-    return new Promise((resolve) => resolve(parseFileFromBuffer(buffer, fileName, id)));
+    return parseHere({ buffer, fileName, id });
   }
   return slot(() => parseInWorker({ buffer, fileName, id }));
 }

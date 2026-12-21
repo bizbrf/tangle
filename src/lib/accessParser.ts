@@ -16,12 +16,6 @@ import type {
   AccessObject, AccessQueryType, ParsedSheet, SheetReference, SheetWorkload, WorkbookFile,
 } from '../types';
 
-export const ACCESS_EXTENSIONS = ['.accdb', '.mdb'] as const;
-export const ACCESS_EXT_RE = /\.(accdb|mdb)$/i;
-
-export function isAccessFile(name: string): boolean {
-  return ACCESS_EXT_RE.test(name);
-}
 
 // ── MSysObjects and MSysQueries ──────────────────────────────────────────────
 

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { uploadFiles, waitForNodes } from './helpers'
+import { fixturePath, uploadFiles, waitForNodes } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -158,4 +158,23 @@ test('E2E-74: the first graph after Clear all is fitted even with auto-fit off',
   expect(island.x).toBeGreaterThan(0)
   expect(island.y).toBeGreaterThan(60)
   expect(island.x + island.width).toBeLessThan(pane.x)
+})
+
+// E2E-76: Fitting a big set of islands on a laptop screen fills the free canvas,
+// with no wide empty band under the filter row.
+test('E2E-76: a fitted graph starts just below the filter row', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const fs = await import('node:fs')
+  const dir = 'models/group-consolidation/'
+  const files = fs.readdirSync(fixturePath(dir)).filter((f) => f.endsWith('.xlsx')).map((f) => dir + f)
+  await uploadFiles(page, files)
+  await waitForNodes(page)
+  // With the sidebar closed the graph is short for the canvas, so it fits to the height
+  const sidebar = page.getByTestId('sidebar-toggle')
+  if ((await sidebar.getAttribute('aria-expanded')) === 'true') await sidebar.click()
+  await page.waitForTimeout(1500)
+  const filterBottom = await page.getByRole('group', { name: 'Link kinds' }).evaluate((el) => el.getBoundingClientRect().bottom)
+  const top = Math.min(...await page.getByTestId('island').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top)))
+  expect(top).toBeGreaterThan(filterBottom)
+  expect(top - filterBottom).toBeLessThan(48)
 })

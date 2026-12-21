@@ -21,6 +21,25 @@ export const EDGE_KINDS: Record<EdgeKind, { label: string; color: string }> = {
 
 export const EDGE_KIND_ORDER = Object.keys(EDGE_KINDS) as EdgeKind[];
 
+/** The link kinds that get a filter chip, in order. */
+export function visibleEdgeKinds({ counts, showNamedRanges, showTables, accessOnly }: {
+  /** Links of each kind in the graph. */
+  counts: Partial<Record<EdgeKind, number>>;
+  showNamedRanges?: boolean;
+  showTables?: boolean;
+  /** Only Access databases are loaded: they have no sheets to link across. */
+  accessOnly?: boolean;
+}): EdgeKind[] {
+  return EDGE_KIND_ORDER.filter((kind) => {
+    if (kind === 'named-range') return !!showNamedRanges;
+    if (kind === 'table') return !!showTables;
+    // Query links only exist in Access databases: no chip for them in a set of workbooks.
+    if (kind === 'query' || kind === 'writes') return !!counts[kind];
+    if (kind === 'internal' && accessOnly) return !!counts.internal;
+    return true;
+  });
+}
+
 /** A record with the same value for every edge kind. */
 export function kindRecord<T>(value: T): Record<EdgeKind, T> {
   return Object.fromEntries(EDGE_KIND_ORDER.map((k) => [k, value])) as Record<EdgeKind, T>;

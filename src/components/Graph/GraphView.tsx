@@ -33,6 +33,7 @@ import { WeightedEdge } from './WeightedEdge';
 import { SheetNode } from './SheetNode';
 import { DetailPanel } from './DetailPanel';
 import { Toolbar, ViewTabs, type LoopEntry, type ViewMode } from './Toolbar';
+import { statsWords } from './statsWords';
 import { EdgeKindFilterBar, type EdgeKindFilterState } from './EdgeKindFilterBar';
 import { Legend } from './Legend';
 import { FocusChain } from './FocusChain';
@@ -247,6 +248,10 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }), [paneOpen, canvasLeft, islandTop, islandSide]);
   const paddingRef = useRef(viewPadding);
   useEffect(() => { paddingRef.current = viewPadding; }, [viewPadding]);
+  // A fit of the whole graph measures the islands themselves, so it needs no
+  // screen-sized room for them (which grew too big as the graph zoomed out).
+  const islandRoomRef = useRef({ shown: islandsShown, top: islandTop, side: islandSide });
+  useEffect(() => { islandRoomRef.current = { shown: islandsShown, top: islandTop, side: islandSide }; }, [islandsShown, islandTop, islandSide]);
 
   // Run a requested fit once its nodes are in React Flow and measured, centered
   // in the canvas the panels leave free (React Flow's fitView centers on the whole canvas).
@@ -261,17 +266,32 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     if (shown.length === 0 || shown.some((id) => !getInternalNode(id)?.measured.width)) return;
     pendingFitRef.current = null;
     const px = (value: Px) => parseFloat(value);
-    const { top, right, bottom, left } = request.padding;
+    const right = px(request.padding.right), left = px(request.padding.left);
+    let top = px(request.padding.top), bottom = px(request.padding.bottom);
+    let bounds = getNodesBounds(shown);
+    if (!request.nodes && islandRoomRef.current.shown) {
+      // The same nodes and (unfiltered) edges IslandLayer draws the islands from
+      const islands = islandBounds(nodes, edges, (n) => ({ width: n.measured?.width ?? CAPSULE_W, height: n.measured?.height ?? CAPSULE_H }));
+      if (islands.length) {
+        const x0 = Math.min(bounds.x, ...islands.map((i) => i.x));
+        const y0 = Math.min(bounds.y, ...islands.map((i) => i.y));
+        const x1 = Math.max(bounds.x + bounds.width, ...islands.map((i) => i.x + i.width));
+        const y1 = Math.max(bounds.y + bounds.height, ...islands.map((i) => i.y + i.height));
+        bounds = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+        const room = islandRoomRef.current;
+        top -= room.top; bottom -= room.side; // the sides keep their margin, clear of the zoom buttons
+      }
+    }
     const viewport = viewportForBounds(
-      getNodesBounds(shown),
+      bounds,
       width,
       height,
-      { top: px(top), right: px(right), bottom: px(bottom), left: px(left) },
+      { top, right, bottom, left },
       minZoom,
       Math.min(request.maxZoom ?? maxZoom, maxZoom),
     );
     setViewport(viewport, { duration: request.duration });
-  }, [fitTick, nodes, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport]);
+  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport]);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const reorganizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The algorithm drives the toolbar; the ref also holds the seed so a rebuilt
@@ -926,6 +946,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     if (dx !== 0 || dy !== 0) setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 300 });
   }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft]);
 
+  const fileWords = useMemo(() => statsWords(workbooks), [workbooks]);
+
   const kindCounts = useMemo(() => {
     const counts: Partial<Record<EdgeData['edgeKind'], number>> = {};
     for (const edge of edges) {
@@ -954,7 +976,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const visibleBooks = workbooks.filter((wb) => !hiddenFiles?.has(wb.name));
   const shownWorkbooks = visibleBooks.length;
   const sheetCount = visibleBooks.reduce((sum, wb) => sum + wb.sheets.length, 0);
-  const subtitle = `${shownWorkbooks} workbook${shownWorkbooks === 1 ? '' : 's'}, ${sheetCount} sheet${sheetCount === 1 ? '' : 's'}, ${styledEdges.length} of ${edges.length} links shown`;
+  const subtitle = `${shownWorkbooks} ${fileWords.file}${shownWorkbooks === 1 ? '' : 's'}, ${sheetCount} ${fileWords.sheet}${sheetCount === 1 ? '' : 's'}, ${styledEdges.length} of ${edges.length} links shown`;
   const headerLeft = sidebarOpen ? SIDEBAR_EDGE : SIDEBAR_BUTTON_EDGE;
   const slide = 'left 0.35s cubic-bezier(0.2,0.8,0.2,1)';
   const hasSelection = selectedNodes.length > 0 || selectedEdge !== null;
@@ -1059,6 +1081,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           onExportCsv={handleExportCsv}
           loops={loopEntries}
           circularUnchecked={circularUnchecked.length}
+          loopWords={fileWords}
           onSelectCycle={handleSelectCycle}
           selectedCycleIndex={selectedCycleIndex}
         />
@@ -1124,7 +1147,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
       {/* Link kinds, and the named range and table toggles */}
       {/* Stops short of the right-hand pane and wraps, so the pane never covers a filter. */}
       <div ref={filterRowRef} style={{ position: 'absolute', left: canvasLeft, right: paneOpen ? PANE_WIDTH + 16 : 8, top: 66, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8, zIndex: 30, pointerEvents: 'none', transition: slide }}>
-        <EdgeKindFilterBar filter={edgeKindFilter} onFilterChange={setEdgeKindFilter} showNamedRanges={showNamedRanges} showTables={showTables} counts={kindCounts} />
+        <EdgeKindFilterBar filter={edgeKindFilter} onFilterChange={setEdgeKindFilter} showNamedRanges={showNamedRanges} showTables={showTables} counts={kindCounts} accessOnly={!fileWords.excel} />
         {(hasNamedRanges || hasTables) && (
           <div role="group" aria-label="Show as nodes" style={toolbarRowStyle}>
             {hasNamedRanges && nodeToggle(showNamedRanges, C.emerald, 'Named ranges', () => setShowNamedRanges((v) => !v))}

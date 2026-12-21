@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import type { WorkbookFile } from '../../types';
-import { isLockFile, isSupportedFile, SUPPORTED_EXTENSIONS, UnreadableFileError } from '../../lib/importFile';
+import { isLockFile, isSupportedFile, SUPPORTED_EXTENSIONS, UnreadableFileError } from '../../lib/fileKinds';
 import { parseFileAsync } from '../../lib/parseAsync';
 import { formatImportNotice, type ImportedFile, type ImportPlan } from './importUtils';
 import { C, alpha } from '../Graph/constants';

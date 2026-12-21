@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import type { Node, Edge } from '@xyflow/react';
 import type { EdgeReference } from '../../types';
-import type { NodeData, EdgeData } from '../../lib/graph';
+import type { NodeData, EdgeData, EdgeKind } from '../../lib/graph';
+import { accessSections } from './neighbourSections';
 import { C, accessColor, accessLabel, alpha, nodeAccent, tileCount } from './constants';
 import { EDGE_KINDS } from './edge-helpers';
 import { LinkFacts, Row, Tile } from './StatsPanel';
@@ -57,6 +58,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
         count: data?.refCount ?? 1,
         color: EDGE_KINDS[kind].color,
         kind: EDGE_KINDS[kind].label,
+        edgeKind: kind,
       };
     };
     const reads: Neighbour[] = [];
@@ -362,8 +364,8 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
             {/* Headline numbers */}
             <div style={{ display: 'grid', gridTemplateColumns: `repeat(${node.data.workload && !node.data.access ? 3 : 2}, minmax(0, 1fr))`, gap: 6 }}>
               {node.data.workload && !node.data.access && <Tile value={tileCount(node.data.workload.totalFormulas)} title={`${node.data.workload.totalFormulas.toLocaleString()} formulas`} label="Formulas" />}
-              <Tile value={node.data.outgoingCount} label="Feeds" />
-              <Tile value={node.data.incomingCount} label="Reads from" />
+              <Tile value={node.data.outgoingCount} label={node.data.access ? 'Links out' : 'Feeds'} />
+              <Tile value={node.data.incomingCount} label={node.data.access ? 'Links in' : 'Reads from'} />
             </div>
 
             {/* Access object: what it is, where a link points, a query's SQL */}
@@ -407,7 +409,17 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
             )}
 
             {/* The sheets it reads from and the ones it feeds, each a link to that sheet */}
-            {neighbours && !node.data.isNamedRange && !node.data.isTable && (
+            {/* An Access object's lists say what each link does: written by, reads, writes to, read by */}
+            {neighbours && node.data.access && accessSections(neighbours.reads, neighbours.feeds).map((section) => (
+              <NeighbourList
+                key={section.title}
+                title={`${section.title} (${section.items.length})`}
+                items={section.items}
+                empty={section.empty}
+                onPick={onNavigateToNode}
+              />
+            ))}
+            {neighbours && !node.data.access && !node.data.isNamedRange && !node.data.isTable && (
               <>
                 <NeighbourList
                   title={`Reads from (${neighbours.reads.length})`}
@@ -447,7 +459,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
                         <path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
                       </svg>
                     )}
-                    {isHidden ? 'Show workbook' : 'Hide workbook'}
+                    {`${isHidden ? 'Show' : 'Hide'} ${node.data.access ? 'database' : 'workbook'}`}
                   </button>
                 );
               })()}
@@ -581,6 +593,7 @@ interface Neighbour {
   count: number;
   color: string;
   kind: string;
+  edgeKind: EdgeKind;
 }
 
 /** A titled card of linked sheets; each row selects that sheet. */

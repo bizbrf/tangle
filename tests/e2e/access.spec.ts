@@ -20,4 +20,10 @@ test('E2E-ACC-01: Access databases show tables, queries and their SQL', async ({
   await expect(query.getByTestId('access-chip')).toHaveText('Update query')
   await expect(page.getByTestId('detail-panel-title')).toContainText('Update query')
   await expect(page.getByTestId('access-sql')).toContainText('UPDATE tblReserve INNER JOIN tmpClaimSummary')
+
+  // An update query writes the table it changes: listed as Writes to, not as what it feeds
+  const panel = page.getByTestId('detail-panel')
+  await expect(panel).toContainText('Writes to (1)')
+  await expect(panel).toContainText('Reads (')
+  await expect(panel).not.toContainText('Feeds (')
 })

@@ -13,7 +13,7 @@ interface StatsPanelProps {
   edges: Edge<EdgeData>[];
   /** Circular references found, for the count. */
   cycleCount?: number;
-  /** Sheets that read each other on different cells. */
+  /** Sheets (or Access objects) that read each other. */
   sheetLoopCount?: number;
   /** Workbooks too big to check for circular references cell by cell. */
   circularUnchecked?: string[];
@@ -117,7 +117,7 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
   const { words } = stats;
 
   const totalEdges = Object.values(stats.edgeCounts).reduce((a, b) => a + b, 0);
-  const kinds = EDGE_KIND_ORDER.filter((kind) => stats.edgeCounts[kind] > 0 || kind === 'internal' || kind === 'cross-file' || kind === 'external');
+  const kinds = EDGE_KIND_ORDER.filter((kind) => stats.edgeCounts[kind] > 0 || (kind === 'internal' && words.excel) || kind === 'cross-file' || kind === 'external');
   const go = (n: Node<NodeData> | null) => (n && onNavigateToNode ? () => onNavigateToNode(n.id) : undefined);
 
   return (
@@ -186,9 +186,9 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
         {stats.indirect.count > 0 && (
           <Row label="INDIRECT, not followed" value={stats.indirect.count.toLocaleString()} onClick={go(stats.indirect.first)} />
         )}
-        <Row label="Circular references" value={cycleCount ? cycleCount.toLocaleString() : circularUnchecked.length ? 'None found' : 'None'} valueColor={cycleCount ? C.edgeCrossSheet : undefined} />
+        {words.cells && <Row label="Circular references" value={cycleCount ? cycleCount.toLocaleString() : circularUnchecked.length ? 'None found' : 'None'} valueColor={cycleCount ? C.edgeCrossSheet : undefined} />}
         {circularUnchecked.length > 0 && <Row label="Too big to check cell by cell" value={circularUnchecked.join(', ')} />}
-        {sheetLoopCount > 0 && <Row label="Sheets that read each other" value={`${sheetLoopCount} loop${sheetLoopCount === 1 ? '' : 's'}`} />}
+        {sheetLoopCount > 0 && <Row label={words.loops} value={`${sheetLoopCount} loop${sheetLoopCount === 1 ? '' : 's'}`} />}
         <Row label={words.hidden} value={hiddenCount || 'None'} />
       </div>
 

@@ -5,6 +5,12 @@ All notable changes to Tangle will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Access words in the Matrix and on hover, and no cut-off facts.** The Matrix speaks of databases, tables and queries when only databases are loaded, and an object's hover card counts links in and out, since a query can write as well as read. In Statistics, one workbook reads "1 Workbook", and long names in Too big to check, Heaviest link and Read by nothing wrap instead of being cut off.
+
 ## [3.0.0] - 2026-12-22
 
 ### Added

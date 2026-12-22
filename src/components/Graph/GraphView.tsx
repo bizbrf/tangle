@@ -1057,6 +1057,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
             selectedEdgeId={selectedEdge?.id ?? null}
             onSelectEdge={selectEdgeById}
             emphasis={emphasis}
+            words={fileWords}
             style={{
               position: 'absolute', top: Math.max(HEADER_BOTTOM, filterRowBottom + 8), bottom: 16, left: canvasLeft,
               right: paneOpen ? PANE_WIDTH + 32 : 16, transition: slide,

@@ -5,13 +5,10 @@ import { buildMatrix, cellKey, type MatrixSort } from '../../lib/matrix';
 import { C, displayName } from './constants';
 import { EDGE_KINDS, edgeAccentColor } from './edge-helpers';
 import { isEdgeEmphasized, type Emphasis } from './emphasis';
+import type { StatsWords } from './statsWords';
 import { glassStyle, pressedStyle, toolbarButtonBaseStyle, toolbarRowStyle } from './toolbarStyles';
 
-const SORTS: { sort: MatrixSort; label: string }[] = [
-  { sort: 'workbook', label: 'Workbook' },
-  { sort: 'links', label: 'Most links' },
-  { sort: 'depth', label: 'Depth' },
-];
+const SORTS: MatrixSort[] = ['workbook', 'links', 'depth'];
 
 const ROW_HEAD = 190;
 const COL_HEAD = 112;
@@ -25,6 +22,8 @@ interface MatrixViewProps {
   onSelectEdge: (edgeId: string) => void;
   /** The graph's active highlight (path, search, cycle or focus); what it leaves out fades. */
   emphasis: Emphasis | null;
+  /** What the loaded files are made of: sheets in workbooks, or objects in databases. */
+  words: Pick<StatsWords, 'excel' | 'file' | 'sheet' | 'loop'>;
   style: CSSProperties;
 }
 
@@ -34,11 +33,12 @@ function relation(kind: EdgeData['edgeKind'] | undefined, row: string, col: stri
 }
 
 /** Who reads whom: one row and one column per sheet; a filled cell means the row reads from the column. */
-export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasis, style }: MatrixViewProps) {
+export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasis, words, style }: MatrixViewProps) {
   const [sort, setSort] = useState<MatrixSort>('workbook');
   const [hoverAt, setHover] = useState<{ row: number; col: number } | null>(null);
   const matrix = useMemo(() => buildMatrix(nodes, edges, sort), [nodes, edges, sort]);
   const { order, cells, bands, reads, readBy } = matrix;
+  const sortLabel: Record<MatrixSort, string> = { workbook: words.file[0].toUpperCase() + words.file.slice(1), links: 'Most links', depth: 'Depth' };
   const n = order.length;
   // A hover kept from a larger matrix (a filter just removed sheets) is dropped, not looked up.
   const hover = hoverAt && hoverAt.row < n && hoverAt.col < n ? hoverAt : null;
@@ -100,26 +100,28 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
           <div style={{ flex: '1 1 320px', minWidth: 0 }}>
             <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: '-0.01em', color: C.textPrimary }}>Who reads whom</h2>
             <p style={{ margin: '4px 0 0', fontSize: 12, color: C.textSecondary }}>
-              Each row is a sheet. A filled cell means that row's formulas read from the column's sheet.
+              {words.excel
+                ? "Each row is a sheet. A filled cell means that row's formulas read from the column's sheet."
+                : "Each row is a table or query. A filled cell means it reads from the column's, or that the column's query writes to it."}
             </p>
           </div>
           <div role="group" aria-label="Sort rows" style={{ ...toolbarRowStyle, padding: 3 }}>
             {SORTS.map((s) => (
               <button
                 type="button"
-                key={s.sort}
-                aria-pressed={sort === s.sort}
-                onClick={() => setSort(s.sort)}
-                style={{ ...toolbarButtonBaseStyle, ...(sort === s.sort ? pressedStyle : { background: 'transparent', color: C.textSecondary }) }}
+                key={s}
+                aria-pressed={sort === s}
+                onClick={() => setSort(s)}
+                style={{ ...toolbarButtonBaseStyle, ...(sort === s ? pressedStyle : { background: 'transparent', color: C.textSecondary }) }}
               >
-                {s.label}
+                {sortLabel[s]}
               </button>
             ))}
           </div>
         </div>
       </div>
 
-      <div style={{ position: 'relative', margin: '8px 24px 24px', width: left + gridW + 56, height: COL_HEAD + n * S + 28 }}>
+      <div style={{ position: 'relative', margin: '8px 24px 24px', width: left + gridW + 88, height: COL_HEAD + n * S + 28 }}>
         {/* Workbook bands */}
         {bands.map((b, i) => (
           <div key={b.workbookName}>
@@ -139,7 +141,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
                 textTransform: 'uppercase', color: b.external ? C.amber : C.textMuted,
               }}
             >
-              {b.workbookName.replace(/\.xls[xmb]?$/i, '')}
+              {b.workbookName.replace(/\.(xls[xmb]?|accdb|mdb)$/i, '')}
             </div>
           </div>
         ))}
@@ -236,15 +238,15 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
             </span>
             <span style={{ fontSize: 11, color: C.textSecondary }}>
               {hoverCell
-                ? `${hoverCell.refCount} reference${hoverCell.refCount === 1 ? '' : 's'} · ${EDGE_KINDS[hoverCell.kind].label}${hoverCell.circular ? ' · sheet loop' : ''}`
-                : hover.row === hover.col ? 'Same sheet' : 'No link'}
+                ? `${hoverCell.refCount} reference${hoverCell.refCount === 1 ? '' : 's'} · ${EDGE_KINDS[hoverCell.kind].label}${hoverCell.circular ? ` · ${words.loop}` : ''}`
+                : hover.row === hover.col ? `Same ${words.sheet}` : 'No link'}
             </span>
           </div>
         )}
       </div>
 
       <p style={{ margin: '0 24px 20px', fontSize: 12, color: C.textMuted }}>
-        Hover a cell to trace its row and column. Click a filled cell to see its formulas. Dashed rings mark sheets that read each other in a loop.
+        Hover a cell to trace its row and column. {words.excel ? 'Click a filled cell to see its formulas.' : 'Click a filled cell for its details.'} Dashed rings mark {words.sheet}s that read each other in a loop.
       </p>
     </div>
   );

@@ -26,6 +26,8 @@ export type NodeData = {
   tableRef?: string;
   tableColumns?: string[];
   sheetCount?: number;
+  /** A loaded sheet's place among its workbook's tabs. Absent on names, tables and files. */
+  tabIndex?: number;
   outgoingCount: number;
   incomingCount: number;
   workload: SheetWorkload | null;
@@ -188,14 +190,16 @@ export function buildGraph(
   // Build workload lookup from all workbooks (including hidden, for resolution)
   const workloadMap = new Map<string, SheetWorkload>();
   const accessMap = new Map<string, AccessObject>();
+  const tabMap = new Map<string, number>();
   for (const wb of workbooks) {
-    for (const sheet of wb.sheets) {
+    for (const [tab, sheet] of wb.sheets.entries()) {
+      tabMap.set(sheetNodeId(wb.name, sheet.sheetName), tab);
       workloadMap.set(sheetNodeId(wb.name, sheet.sheetName), sheet.workload);
       if (sheet.access) accessMap.set(sheetNodeId(wb.name, sheet.sheetName), sheet.access);
     }
   }
   const sheetNode = (id: string, workbookName: string, sheetName: string) =>
-    makeSheetNode(id, workbookName, sheetName, workloadMap.get(id) ?? null, accessMap.get(id));
+    makeSheetNode(id, workbookName, sheetName, workloadMap.get(id) ?? null, tabMap.get(id), accessMap.get(id));
 
   // Build lookup maps for named range scope and table columns
   const namedRangeMap = new Map<string, NamedRange>();
@@ -584,14 +588,14 @@ function finalize(
   return { nodes, edges };
 }
 
-function makeSheetNode(id: string, workbookName: string, sheetName: string, workload: SheetWorkload | null, access?: AccessObject): Node<NodeData> {
+function makeSheetNode(id: string, workbookName: string, sheetName: string, workload: SheetWorkload | null, tabIndex?: number, access?: AccessObject): Node<NodeData> {
   return {
     id,
     type: 'sheet',
     position: { x: 0, y: 0 },
     data: {
       label: sheetName, workbookName, sheetName, isExternal: false, isFileNode: false, isNamedRange: false, isTable: false,
-      outgoingCount: 0, incomingCount: 0, workload, ...(access ? { access } : {}),
+      outgoingCount: 0, incomingCount: 0, workload, tabIndex, ...(access ? { access } : {}),
     },
   };
 }

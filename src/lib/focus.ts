@@ -1,6 +1,7 @@
 import type { Node, Edge } from '@xyflow/react';
 import type { EdgeData, NodeData } from './graph';
 import { CAPSULE_H, CAPSULE_W, forwardEdges, layoutScore, pushTo } from './islands';
+import { compareSheets } from './sheetOrder';
 
 /** How far from the focused sheet to follow links: one step, two, or all the way. */
 export type FocusDepth = 1 | 2 | 'all';
@@ -47,7 +48,7 @@ function steps(start: string, edges: Edge<EdgeData>[], downstream: boolean, limi
  * Orders the sheets in each focus column so links cross as little as possible:
  * each sheet moves towards the average row of the sheets it links to in other
  * columns (the barycenter heuristic), sweeping out from the focused sheet and
- * back, keeping the arrangement with the fewest crossings. Columns start in id
+ * back, keeping the arrangement with the fewest crossings. Columns start in tab
  * order, so the result is the same every time.
  */
 function orderColumns(columns: Map<number, string[]>, edges: Edge<EdgeData>[], focusId: string): void {
@@ -121,9 +122,10 @@ export function focusLayout(
   const midY = focusY + FOCUS_CARD_H / 2;
 
   const columns = new Map<number, string[]>();
-  for (const id of [...level.keys()].sort()) {
-    const l = level.get(id)!;
-    if (l !== 0) pushTo(columns, l, id);
+  const sorted = [...nodes].sort(compareSheets);
+  for (const { id } of sorted) {
+    const l = level.get(id);
+    if (l) pushTo(columns, l, id);
   }
 
   orderColumns(columns, edges, focusId);
@@ -150,7 +152,7 @@ export function focusLayout(
   const parkedY = maxY + 90;
   let px = 0;
   let py = parkedY;
-  for (const n of [...nodes].sort((a, b) => a.id.localeCompare(b.id))) {
+  for (const n of sorted) {
     if (level.has(n.id)) continue;
     if (px > 0 && px + CAPSULE_W > rowWidth) {
       px = 0;
@@ -178,10 +180,12 @@ export function focusLayout(
  * The longest run of links through a sheet, from the first input that feeds
  * into it to the last sheet that reads from it, as node ids in flow order.
  * Links that close a cycle are left out, so the chain always ends. Ties go to
- * the sheet whose id sorts first, so the same graph gives the same chain.
+ * the sheet whose tab comes first, so the same graph gives the same chain.
  */
 export function longestChainThrough(nodes: Node<NodeData>[], edges: Edge<EdgeData>[], id: string): string[] {
-  const ids = nodes.map((n) => n.id).sort();
+  const ids = [...nodes].sort(compareSheets).map((n) => n.id);
+  const rank = new Map(ids.map((n, i) => [n, i]));
+  const byRank = (a: string, b: string) => rank.get(a)! - rank.get(b)!;
   if (!ids.includes(id)) return [];
   const present = new Set(ids);
   const flow = forwardEdges(nodes, edges).filter((e) => present.has(e.source) && present.has(e.target));
@@ -191,8 +195,8 @@ export function longestChainThrough(nodes: Node<NodeData>[], edges: Edge<EdgeDat
     out.get(e.source)!.push(e.target);
     indeg.set(e.target, indeg.get(e.target)! + 1);
   }
-  for (const list of out.values()) list.sort();
-  // Kahn's order, smallest id first.
+  for (const list of out.values()) list.sort(byRank);
+  // Kahn's order, first tab first.
   const order: string[] = [];
   const ready = ids.filter((n) => indeg.get(n) === 0);
   while (ready.length) {
@@ -202,7 +206,7 @@ export function longestChainThrough(nodes: Node<NodeData>[], edges: Edge<EdgeDat
       indeg.set(t, indeg.get(t)! - 1);
       if (indeg.get(t) === 0) {
         ready.push(t);
-        ready.sort();
+        ready.sort(byRank);
       }
     }
   }

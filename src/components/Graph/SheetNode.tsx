@@ -25,7 +25,8 @@ function describe(data: NodeData) {
       return { title: data.label, badge: String(data.sheetCount ?? ''), where: data.workbookName, meta: `${plural(data.sheetCount ?? 0, 'sheet')} · ${links}` };
     default: {
       if (data.access) {
-        return { title: data.sheetName, badge: '', where: data.workbookName, meta: links };
+        // A query can also write, so counted the way its details count them, not as reads and feeds
+        return { title: data.sheetName, badge: '', where: data.workbookName, meta: `${plural(data.incomingCount, 'link')} in · ${data.outgoingCount} out` };
       }
       const formulas = data.workload?.totalFormulas ?? 0;
       return {

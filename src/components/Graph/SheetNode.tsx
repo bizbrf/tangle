@@ -56,7 +56,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
       <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: kind === 'table' || kind === 'named-range' ? 2 : '50%', flexShrink: 0, background: accent }} />
       <span title={data.nameHint ? `${title} · ${data.workbookName}` : title} style={{ flex: 1, minWidth: 0, display: 'flex', gap: 5, alignItems: 'baseline', whiteSpace: 'nowrap', overflow: 'hidden' }}>
         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 13, fontWeight: 600, color: C.textPrimary }}>{title}</span>
-        {data.nameHint && (
+        {data.nameHint && !card.onIslands && (
           <span data-testid="name-hint" style={{ minWidth: 24, flexShrink: 3, overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 11, fontWeight: 500, color: C.textMuted }}>{data.nameHint}</span>
         )}
       </span>

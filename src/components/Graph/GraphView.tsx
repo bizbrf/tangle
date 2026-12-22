@@ -137,6 +137,7 @@ function IslandLayer({ nodes, edges, dimmed }: { nodes: Node<NodeData>[]; edges:
     () => islandBounds(nodes, edges, (n) => ({ width: n.measured?.width ?? CAPSULE_W, height: n.measured?.height ?? CAPSULE_H })),
     [nodes, edges],
   );
+  const fade = (workbookName: string): CSSProperties => ({ opacity: dimmed?.has(workbookName) ? 0.45 : 1, transition: 'opacity 0.25s' });
   return (
     <ViewportPortal>
       {islands.map((island) => (
@@ -144,17 +145,20 @@ function IslandLayer({ nodes, edges, dimmed }: { nodes: Node<NodeData>[]; edges:
           key={island.workbookName}
           data-testid="island"
           aria-label={island.workbookName}
-          style={{
-            position: 'absolute', left: island.x, top: island.y, width: island.width, height: island.height, zIndex: -1,
-            boxSizing: 'border-box', borderRadius: 30, pointerEvents: 'none',
-            background: 'var(--tg-island)',
-            border: island.external ? `1.5px dashed ${alpha(C.amber, 50)}` : `1px solid ${C.border}`,
-            boxShadow: '0 20px 50px rgba(0,0,0,0.05)',
-            opacity: dimmed && dimmed.has(island.workbookName) ? 0.45 : 1,
-            transition: 'opacity 0.25s',
-          }}
+          style={{ position: 'absolute', left: island.x, top: island.y, width: island.width, height: island.height, pointerEvents: 'none' }}
         >
-          <div style={{ position: 'absolute', left: ISLAND_TITLE.left, right: 14, top: 15, display: 'flex', alignItems: 'center', gap: ISLAND_TITLE.gap, fontSize: ISLAND_TITLE.fontSize, fontWeight: 600, color: C.textSecondary, whiteSpace: 'nowrap' }}>
+          {/* The island lies under the links and its title over them, so each fades on its own */}
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute', inset: 0, zIndex: -1, boxSizing: 'border-box', borderRadius: 30,
+              background: 'var(--tg-island)',
+              border: island.external ? `1.5px dashed ${alpha(C.amber, 50)}` : `1px solid ${C.border}`,
+              boxShadow: '0 20px 50px rgba(0,0,0,0.05)',
+              ...fade(island.workbookName),
+            }}
+          />
+          <div style={{ position: 'absolute', left: ISLAND_TITLE.left - 5, maxWidth: island.width - ISLAND_TITLE.left - 4, boxSizing: 'border-box', padding: '1px 5px', borderRadius: 6, top: 14, background: 'linear-gradient(var(--tg-island), var(--tg-island)), var(--tg-bg)', ...fade(island.workbookName), display: 'flex', alignItems: 'center', gap: ISLAND_TITLE.gap, fontSize: ISLAND_TITLE.fontSize, fontWeight: 600, color: C.textSecondary, whiteSpace: 'nowrap' }}>
             <svg width={ISLAND_TITLE.icon} height={ISLAND_TITLE.icon} viewBox="0 0 24 24" style={{ flexShrink: 0 }} fill="none" stroke={island.external ? C.amber : C.accent} strokeWidth={1.7} strokeLinejoin="round" aria-hidden="true">
               <path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5" />
             </svg>

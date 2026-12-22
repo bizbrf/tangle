@@ -262,3 +262,18 @@ test('E2E-80: island titles fit inside their islands', async ({ page }) => {
     expect(t.room, `${t.name} runs past its island`).toBeGreaterThan(0)
   }
 })
+
+// E2E-86: Links arriving from an island above pass under the title, not through its letters.
+test('E2E-86: links run under island titles', async ({ page }) => {
+  await uploadFiles(page, ['Actuals-FY2026', 'Budget-FY2026', 'Variance-Report'].map((f) => `models/annual-budget/${f}.xlsx`))
+  await waitForNodes(page)
+  await page.addStyleTag({ content: '.react-flow__viewport * { pointer-events: all !important }' }) // so elementFromPoint sees what is drawn on top
+  const title = page.getByTestId('island').filter({ hasText: 'Variance-Report.xlsx' }).getByTestId('island-name')
+  const covered = await title.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    const hits = []
+    for (let x = box.left + 1; x < box.right; x++) hits.push(document.elementFromPoint(x, box.top + box.height / 2))
+    return hits.filter((hit) => hit !== el).length
+  })
+  expect(covered).toBe(0)
+})

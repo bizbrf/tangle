@@ -270,6 +270,7 @@ export function Toolbar({
   viewMode,
   layoutDirection, onDirectionChange,
   fitEnabled, onFitToggle,
+  hubsFaded, onHubsToggle,
   layoutAlgorithm,
   onApplyLayoutAlgorithm,
   onResetLayout,
@@ -287,6 +288,8 @@ export function Toolbar({
   onDirectionChange: (d: LayoutDirection) => void;
   fitEnabled: boolean;
   onFitToggle: () => void;
+  hubsFaded: boolean;
+  onHubsToggle: () => void;
   layoutAlgorithm: LayoutAlgorithm;
   onApplyLayoutAlgorithm?: (algorithm: LayoutAlgorithm) => void;
   onResetLayout?: () => void;
@@ -406,6 +409,16 @@ export function Toolbar({
                     style={menuItemStyle}
                   >
                     Fit to window on changes{tick(fitEnabled)}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="hubs-toggle"
+                    aria-pressed={hubsFaded}
+                    onClick={onHubsToggle}
+                    title="On a busy graph, a sheet with 12 or more links on one side shows their count and fades the links until you hover or select it"
+                    style={menuItemStyle}
+                  >
+                    Count links of hubs{tick(hubsFaded)}
                   </button>
                   {onExportPng && (
                     <button

@@ -2,6 +2,7 @@ import { memo, useContext, useState, type CSSProperties, type MouseEvent } from 
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { NodeData } from '../../lib/graph';
 import { CAPSULE_H, CAPSULE_W } from '../../lib/islands';
+import { hubLabel } from '../../lib/hubs';
 import { C, accessColor, accessLabel, compactCount, nodeAccent, nodeKind } from './constants';
 import { CARD_W, SheetCardContext } from './sheetCard';
 
@@ -39,6 +40,25 @@ function describe(data: NodeData) {
   }
 }
 
+/** Stands on a hub's side for its fan of faded links: "38 →" for a sheet 38 others read. */
+function HubChip({ side, count, access }: { side: 'feeds' | 'reads'; count: number; access: boolean }) {
+  const what = hubLabel(side, count, access);
+  return (
+    <span
+      data-testid="hub-chip"
+      title={`${what}. Hover or select to light the links.`}
+      aria-label={what}
+      style={{
+        position: 'absolute', top: '50%', transform: 'translateY(-50%)', ...(side === 'feeds' ? { left: 'calc(100% - 7px)' } : { right: 'calc(100% - 7px)' }),
+        height: 18, padding: '0 6px', boxSizing: 'border-box', borderRadius: 9, display: 'flex', alignItems: 'center',
+        background: C.textSecondary, color: C.surface, fontSize: 10, fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
+      }}
+    >
+      {side === 'feeds' ? `${count}\u2192` : `\u2192${count}`}
+    </span>
+  );
+}
+
 const hiddenHandle: CSSProperties = { opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0, pointerEvents: 'none' };
 
 /** A sheet as a capsule. Hovering peeks at its details; selecting it alone opens a compact card. */
@@ -51,6 +71,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const open = card.cardNodeId === id;
   const peek = hovered && !open;
   const focused = card.focusNodeId === id;
+  const hub = card.hubs.get(id);
 
   const row = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: CAPSULE_H, padding: '0 14px', boxSizing: 'border-box' }}>
@@ -89,6 +110,8 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
       <Handle type="target" position={Position.Left} style={hiddenHandle} />
       {row}
       <Handle type="source" position={Position.Right} style={hiddenHandle} />
+      {hub?.reads !== undefined && <HubChip side="reads" count={hub.reads} access={!!data.access} />}
+      {hub?.feeds !== undefined && <HubChip side="feeds" count={hub.feeds} access={!!data.access} />}
 
       {(peek || open) && (
         <div

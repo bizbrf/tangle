@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { HubCount } from '../../lib/hubs';
 
 /** Size of a sheet's opened card in flow units; it overflows the capsule's measured box. */
 export const CARD_W = 236;
@@ -12,6 +13,8 @@ export interface SheetCardContextValue {
   /** Focus on this sheet; while focused, focusing another one remembers the last for Back. */
   onFocus: (nodeId: string) => void;
   onClose: () => void;
+  /** Hubs whose resting links are faded to a count chip. */
+  hubs: Map<string, HubCount>;
 }
 
 export const SheetCardContext = createContext<SheetCardContextValue>({
@@ -19,4 +22,5 @@ export const SheetCardContext = createContext<SheetCardContextValue>({
   focusNodeId: null,
   onFocus: () => {},
   onClose: () => {},
+  hubs: new Map(),
 });

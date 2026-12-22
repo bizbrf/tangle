@@ -44,6 +44,7 @@ import { MatrixView } from './MatrixView';
 import { glassStyle, pressedStyle, toolbarButtonBaseStyle, toolbarRowStyle } from './toolbarStyles';
 import { parseUrlState, withUrlState } from './urlState';
 import { emphasisFor, isEdgeEmphasized } from './emphasis';
+import { findHubs, type HubCount } from '../../lib/hubs';
 import { linksToCsv } from '../../lib/linksCsv';
 import { findProblems, problemsToCsv } from '../../lib/problems';
 import { EDGE_KINDS } from './edge-helpers';
@@ -95,6 +96,9 @@ const FIT_MAX_ZOOM = 1.25;
 const BUSY_LINKS = 24;
 const BUSY_REST_WIDTH = 1.3;
 const BUSY_REST_OPACITY = 0.7;
+/** A hub's links at rest on a busy graph: just enough to see where they lead. Its chip has the count. */
+const HUB_REST_OPACITY = 0.24;
+const NO_HUBS: Map<string, HubCount> = new Map();
 
 type Px = `${number}px`;
 
@@ -194,6 +198,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const [layoutDirection, setLayoutDirection] = useState<LayoutDirection>(initialParams.dir);
   const [fitEnabled, setFitEnabled] = useState<boolean>(initialParams.fit);
   const toggleFit = useCallback(() => setFitEnabled((f) => !f), []);
+  const [hubsFaded, setHubsFaded] = useState<boolean>(initialParams.hubs);
+  const toggleHubs = useCallback(() => setHubsFaded((on) => !on), []);
 
   const [edgeKindFilter, setEdgeKindFilter] = useState<EdgeKindFilterState>(() => kindRecord(true));
   const [showNamedRanges, setShowNamedRanges] = useState(false);
@@ -550,9 +556,9 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }, [base, layoutDirection, setNodes, setEdges, fitView]);
 
   useEffect(() => {
-    const search = withUrlState(window.location.search, { viewMode, dir: layoutDirection, fit: fitEnabled });
+    const search = withUrlState(window.location.search, { viewMode, dir: layoutDirection, fit: fitEnabled, hubs: hubsFaded });
     window.history.replaceState(null, '', `${window.location.pathname}?${search}${window.location.hash}`);
-  }, [viewMode, layoutDirection, fitEnabled]);
+  }, [viewMode, layoutDirection, fitEnabled, hubsFaded]);
 
   // Locating a file shows it on the canvas, so leave Matrix for it.
   useEffect(() => {
@@ -826,6 +832,13 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   );
   const softEmphasis = emphasis !== null && (emphasis.nodeIds === focusNeighborIds || emphasis.nodeIds === selectionNeighborIds);
 
+  // On a busy graph a hub's fan of links fades behind a count chip. Counted from the kinds
+  // shown; Focus lays a sheet's links out in columns, so it draws them all.
+  const hubs = useMemo(() => {
+    if (!hubsFaded || focus || edges.length <= BUSY_LINKS) return null;
+    return findHubs(edges.filter((e) => edgeKindFilter[e.data?.edgeKind ?? 'internal']));
+  }, [hubsFaded, focus, edges, edgeKindFilter]);
+
   // Apply edge filter + styles
   const styledEdges = useMemo(() => {
     const hasSelection = selectedNodeIds.size > 0 || selectedEdge !== null;
@@ -871,7 +884,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         style: {
           stroke: inPath ? edgeAccentColor(kind) : inCycle ? C.amber : strokeColor,
           strokeWidth: inPath ? baseWidth + 1.5 : inCycle ? baseWidth + 1.5 : highlight ? baseWidth + 1 : baseWidth,
-          opacity: dimmed ? (softEmphasis ? 0.2 : 0.06) : dimmedBySelection ? (busy ? 0.12 : 0.2) : resting ? BUSY_REST_OPACITY : 1,
+          opacity: dimmed ? (softEmphasis ? 0.2 : 0.06) : dimmedBySelection ? (busy ? 0.12 : 0.2) : resting ? (hubs?.linkIds.has(edge.id) ? HUB_REST_OPACITY : BUSY_REST_OPACITY) : 1,
           filter: inPath ? `drop-shadow(0 0 ${baseWidth + 3}px ${alpha(glowColor, 53)})` : inCycle ? `drop-shadow(0 0 ${baseWidth + 3}px ${C.amberGlow})` : 'none',
           transition: 'stroke 0.2s, stroke-width 0.2s, opacity 0.2s, filter 0.2s',
         },
@@ -886,7 +899,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         },
       };
     });
-  }, [edges, selectedNodeIds, selectedEdge, edgeKindFilter, emphasis, softEmphasis, cycleLinks, pathResult, focus, searchMatchIds, hoveredNodeId]);
+  }, [edges, selectedNodeIds, selectedEdge, edgeKindFilter, emphasis, softEmphasis, cycleLinks, pathResult, focus, searchMatchIds, hoveredNodeId, hubs]);
 
   // Dim nodes outside the active emphasis
   const styledNodes = useMemo((): Node<NodeData>[] => {
@@ -973,7 +986,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     focusNodeId,
     onFocus: focusOn,
     onClose: clearSelection,
-  }), [selectedNodes, focusNodeId, clearSelection, focusOn]);
+    hubs: hubs?.counts ?? NO_HUBS,
+  }), [selectedNodes, focusNodeId, clearSelection, focusOn, hubs]);
 
   // Islands whose sheets are all dimmed fade with them.
   const dimmedIslands = useMemo(() => {
@@ -1085,6 +1099,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           onDirectionChange={setLayoutDirection}
           fitEnabled={fitEnabled}
           onFitToggle={toggleFit}
+          hubsFaded={hubsFaded}
+          onHubsToggle={toggleHubs}
           layoutAlgorithm={layoutAlgorithm}
           onApplyLayoutAlgorithm={handleApplyLayoutAlgorithm}
           onResetLayout={handleResetLayout}

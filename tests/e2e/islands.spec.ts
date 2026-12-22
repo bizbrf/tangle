@@ -197,3 +197,40 @@ test('E2E-82: hub sheets wear a count chip until their links are wanted', async 
   await expect(link).toHaveCSS('opacity', '0.7')
   await expect(page).toHaveURL(/hubs=false/)
 })
+
+// E2E-81: Focus fits its columns between the focus bar and the longest-chain strip.
+test('E2E-81: a focused sheet with many readers keeps them clear of the bars', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await uploadFiles(page, ['models/annual-budget/Actuals-FY2026.xlsx'])
+  await waitForNodes(page)
+  await page.getByTestId('sheet-node').filter({ hasText: 'GL Export' }).click()
+  await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
+  await expect(page.getByTestId('focus-chain')).toBeVisible()
+  await page.waitForTimeout(1200) // the columns slide into place, then the canvas fits them
+  const bar = (await page.getByTestId('focus-panel').boundingBox())!
+  const strip = (await page.getByTestId('focus-chain').boundingBox())!
+  const heading = (await page.getByTestId('focus-label').filter({ hasText: 'Reads from it' }).boundingBox())!
+  expect(heading.y).toBeGreaterThan(bar.y + bar.height)
+  const bottoms = await page.getByTestId('sheet-node').filter({ hasText: /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/ })
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().bottom))
+  expect(bottoms).toHaveLength(12)
+  expect(Math.max(...bottoms)).toBeLessThan(strip.y)
+})
+
+// E2E-80: A file with a single column of sheets still shows its whole name inside its island.
+test('E2E-80: island titles fit inside their islands', async ({ page }) => {
+  const dir = 'real-world/cash-value-split/'
+  const fs = await import('node:fs')
+  await uploadFiles(page, fs.readdirSync(fixturePath(dir)).filter((f) => f.endsWith('.xlsx')).map((f) => dir + f))
+  await waitForNodes(page)
+  const titles = await page.getByTestId('island').evaluateAll((els) => els.map((el) => {
+    const name = el.querySelector('[data-testid="island-name"]')!
+    const note = el.querySelector('[data-testid="island-note"]')!.getBoundingClientRect()
+    return { name: name.textContent, cut: name.scrollWidth > name.clientWidth, room: el.getBoundingClientRect().right - note.right }
+  }))
+  expect(titles).toHaveLength(3)
+  for (const t of titles) {
+    expect(t.cut, `${t.name} is cut off`).toBe(false)
+    expect(t.room, `${t.name} runs past its island`).toBeGreaterThan(0)
+  }
+})

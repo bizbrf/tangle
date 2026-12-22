@@ -7,14 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixed
-
-- **The Matrix keeps its headings in view.** On a model with more sheets than fit, scrolling took the row and column names with it, leaving cells with no names. They now stay at the left and top while the cells scroll.
-- **Access words in the Matrix and on hover, and no cut-off facts.** The Matrix speaks of databases, tables and queries when only databases are loaded, and an object's hover card counts links in and out, since a query can write as well as read. In Statistics, one workbook reads "1 Workbook", and long names in Too big to check, Heaviest link and Read by nothing wrap instead of being cut off.
-
 ### Added
 
 - **Hub sheets show a count.** On a busy graph, a sheet with 12 or more links on one side (assumptions every month reads, a summary that reads every entity) wears a chip with their number, and its links fade back so the rest of the flow can be read. Hover or select it, or a sheet it links with, to light them. **Count links of hubs** in View options turns this off.
+
+### Fixed
+
+- **Sheet names have room on their islands.** When workbooks share sheet names, each capsule repeated part of its file's name, which cut "Trial Balance" to "Trial Bal..." right under the island's title. On islands the capsule now shows the sheet's name alone; Focus and the older layouts, which have no islands, still add the file.
+- **The Matrix keeps its headings in view.** On a model with more sheets than fit, scrolling took the row and column names with it, leaving cells with no names. They now stay at the left and top while the cells scroll.
+- **Access words in the Matrix and on hover, and no cut-off facts.** The Matrix speaks of databases, tables and queries when only databases are loaded, and an object's hover card counts links in and out, since a query can write as well as read. In Statistics, one workbook reads "1 Workbook", and long names in Too big to check, Heaviest link and Read by nothing wrap instead of being cut off.
 
 ## [3.0.0] - 2026-12-22
 

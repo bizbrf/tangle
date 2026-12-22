@@ -179,6 +179,16 @@ test('E2E-76: a fitted graph starts just below the filter row', async ({ page })
   expect(top - filterBottom).toBeLessThan(48)
 })
 
+// E2E-83: The island already names the workbook, so capsules on it show the sheet's name alone; Focus has no islands and tells repeats apart.
+test('E2E-83: repeated sheet names say their file in Focus, not on islands', async ({ page }) => {
+  await uploadFiles(page, ['Actuals-FY2026', 'Budget-FY2026', 'Variance-Report'].map((f) => `models/annual-budget/${f}.xlsx`))
+  await waitForNodes(page)
+  await expect(page.getByTestId('name-hint')).toHaveCount(0)
+  await page.getByTestId('sheet-node').filter({ hasText: 'GL Export' }).click()
+  await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
+  await expect(page.getByTestId('name-hint').filter({ hasText: 'Actuals' }).first()).toBeVisible()
+})
+
 // E2E-82: On a busy graph a hub's fan of links fades behind a count, and lights up on hover.
 test('E2E-82: hub sheets wear a count chip until their links are wanted', async ({ page }) => {
   await uploadFiles(page, ['Actuals-FY2026', 'Budget-FY2026', 'Variance-Report'].map((f) => `models/annual-budget/${f}.xlsx`))

@@ -10,6 +10,8 @@ export interface SheetCardContextValue {
   /** The one selected node, which shows its card; null with no or several selected. */
   cardNodeId: string | null;
   focusNodeId: string | null;
+  /** Sheets sit on islands that carry their workbook's name, so capsules needn't repeat it. */
+  onIslands: boolean;
   /** Focus on this sheet; while focused, focusing another one remembers the last for Back. */
   onFocus: (nodeId: string) => void;
   onClose: () => void;
@@ -20,6 +22,7 @@ export interface SheetCardContextValue {
 export const SheetCardContext = createContext<SheetCardContextValue>({
   cardNodeId: null,
   focusNodeId: null,
+  onIslands: false,
   onFocus: () => {},
   onClose: () => {},
   hubs: new Map(),

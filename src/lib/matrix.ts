@@ -2,6 +2,7 @@ import type { Node, Edge } from '@xyflow/react';
 import type { EdgeData, EdgeKind, NodeData } from './graph';
 import { flowDepths } from './islands';
 import { stronglyConnected } from './pathfinder';
+import { compareSheets } from './sheetOrder';
 
 /** How the matrix orders its rows (and, the same way, its columns). */
 export type MatrixSort = 'workbook' | 'links' | 'depth';
@@ -38,9 +39,6 @@ export interface Matrix {
 
 export const cellKey = (reader: string, source: string) => `${reader}|${source}`;
 
-const byLabel = (a: Node<NodeData>, b: Node<NodeData>) =>
-  a.data.label.localeCompare(b.data.label) || a.id.localeCompare(b.id);
-
 /** Builds the who-reads-whom matrix for the sheets on the canvas. */
 export function buildMatrix(nodes: Node<NodeData>[], edges: Edge<EdgeData>[], sort: MatrixSort): Matrix {
   const ids = new Set(nodes.map((n) => n.id));
@@ -69,12 +67,12 @@ export function buildMatrix(nodes: Node<NodeData>[], edges: Edge<EdgeData>[], so
   }
 
   const depth = flowDepths(nodes, links);
-  const byDepth = (a: Node<NodeData>, b: Node<NodeData>) => depth.get(a.id)! - depth.get(b.id)! || byLabel(a, b);
+  const byDepth = (a: Node<NodeData>, b: Node<NodeData>) => depth.get(a.id)! - depth.get(b.id)! || compareSheets(a, b);
   let order: Node<NodeData>[];
   const bands: MatrixBand[] = [];
   if (sort === 'links') {
     const degree = (n: Node<NodeData>) => (reads.get(n.id) ?? 0) + (readBy.get(n.id) ?? 0);
-    order = [...nodes].sort((a, b) => degree(b) - degree(a) || byLabel(a, b));
+    order = [...nodes].sort((a, b) => degree(b) - degree(a) || compareSheets(a, b));
   } else if (sort === 'depth') {
     order = [...nodes].sort(byDepth);
   } else {

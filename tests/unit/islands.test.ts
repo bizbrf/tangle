@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest'
 import type { SheetReference, WorkbookFile } from '../../src/types'
 import { applyLayoutAlgorithm, buildGraph } from '../../src/lib/graph'
 import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, flowDepths, forwardEdges, islandBounds, islandsLayout, layoutScore, packRows } from '../../src/lib/islands'
+import { compareSheets } from '../../src/lib/sheetOrder'
 
 function ref(targetWorkbook: string | null, targetSheet: string): SheetReference {
   return { targetWorkbook, targetSheet, cells: ['A1'], formula: `${targetSheet}!A1`, sourceCell: 'B1' }
@@ -44,7 +45,8 @@ describe('islandsLayout', () => {
     expect(islands.map((i) => i.workbookName)).toEqual(['Drivers.xlsx', 'Market.xlsx', 'Model.xlsx', 'Report.xlsx'])
     expect(islands.find((i) => i.workbookName === 'Market.xlsx')!.external).toBe(true)
     expect(islands.find((i) => i.workbookName === 'Model.xlsx')!.external).toBe(false)
-    expect(islands.find((i) => i.workbookName === 'Model.xlsx')!.sheetCount).toBe(4)
+    expect(islands.find((i) => i.workbookName === 'Model.xlsx')!.note).toBe('4 sheets')
+    expect(islands.find((i) => i.workbookName === 'Market.xlsx')!.note).toBe('not loaded')
   })
 
   it('ISL-02: islands never overlap', () => {
@@ -221,6 +223,57 @@ describe('islandsLayout', () => {
     const placed = islandsLayout(nodes, edges)
     const position = new Map(placed.map((n) => [n.id, n.position]))
     expect(layoutScore(position, edges)).toBe(0)
+  })
+})
+
+describe('island titles', () => {
+  const lay = (books: WorkbookFile[]) => {
+    const { nodes, edges } = buildGraph(books)
+    return islandBounds(islandsLayout(nodes, edges), edges, size)
+  }
+
+  it('ISL-27: a one-sheet island is wide enough for its file name, and still overlaps nothing', () => {
+    const names = ['CashValue-Assumptions-FY2026.xlsx', 'CashValue-Economic-Scenarios.xlsx', 'B.xlsx']
+    const islands = lay(names.map((n) => workbook(n, { Sheet1: [] })))
+    const width = (n: string) => islands.find((i) => i.workbookName === n)!.width
+    expect(width(names[0])).toBeGreaterThan(280)
+    expect(width('B.xlsx')).toBe(CAPSULE_W + ISLAND_PAD.x * 2)
+    for (const a of islands) for (const b of islands) {
+      if (a !== b) expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true)
+    }
+  })
+
+  it('ISL-28: a very long file name does not stretch its island without limit', () => {
+    expect(lay([workbook(`${'Very long name '.repeat(15)}.xlsx`, { Sheet1: [] })])[0].width).toBeLessThan(400)
+  })
+
+  it('ISL-29: an Access database counts objects, not sheets', () => {
+    const db = workbook('Claims.accdb', { tblClaim: [], tblPolicy: [] })
+    db.format = 'access'
+    for (const s of db.sheets) s.access = { kind: 'table' }
+    expect(lay([db])[0].note).toBe('2 objects')
+  })
+})
+
+describe('islands in tab order', () => {
+  const column = (sheets: Record<string, SheetReference[]>, reverse = false) => {
+    const { nodes, edges } = buildGraph([workbook('Book.xlsx', sheets)])
+    const laid = islandsLayout(reverse ? [...nodes].reverse() : nodes, edges)
+    return laid.filter((n) => n.data.sheetName !== 'Ledger').sort((a, b) => a.position.y - b.position.y).map((n) => n.data.sheetName)
+  }
+
+  it('ISL-25: months at the same step run in tab order, not by name', () => {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Aug', 'Dec']
+    const sheets = { Ledger: [], ...Object.fromEntries(months.map((m) => [m, [ref(null, 'Ledger')]])) }
+    expect(column(sheets)).toEqual(months)
+    expect(column(sheets, true)).toEqual(months)
+  })
+})
+
+describe('sheets without a tab', () => {
+  it('ISL-26: files not loaded sort by name with numbers in number order, after the tabs', () => {
+    const { nodes } = buildGraph([workbook('Book.xlsx', { B: [ref('Data 10.xlsx', 'S'), ref('Data 2.xlsx', 'S')], A: [] })])
+    expect([...nodes].sort(compareSheets).map((n) => n.data.label)).toEqual(['B', 'A', 'Data 2', 'Data 10'])
   })
 })
 

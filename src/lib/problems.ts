@@ -20,6 +20,8 @@ export interface Problem {
   cell: string;
   /** What is wrong, in plain words. */
   detail: string;
+  /** What the pane's row says in place of `detail`, where the heading above it already says the rest. */
+  note?: string;
   formula?: string;
 }
 
@@ -29,7 +31,7 @@ export const PROBLEM_KINDS: Record<ProblemKind, { label: string; about: string }
   broken: { label: 'Broken references (#REF!)', about: 'A formula or name points at cells that were deleted.' },
   'missing-file': { label: 'Links to files not loaded', about: 'Formulas or queries read a file you haven’t added, so what it feeds can’t be checked.' },
   indirect: { label: 'INDIRECT not followed', about: 'The address is built when Excel calculates, so Tangle can’t tell what it reads.' },
-  'hidden-sheet': { label: 'Sheets hidden in Excel', about: 'Easy to miss when reviewing the workbook in Excel.' },
+  'hidden-sheet': { label: 'Sheets hidden in Excel', about: 'Easy to miss when reviewing the workbook. Home › Format › Unhide Sheet shows a hidden sheet; only VBA can show a very hidden one.' },
   'unlinked-file': { label: 'Files linked to nothing', about: 'No formula links this file to the other loaded files.' },
   unchecked: { label: 'Not checked for circular references', about: 'Too big to check cell by cell, so a circular reference through it may be missed.' },
 };
@@ -81,6 +83,7 @@ export function findProblems(workbooks: readonly WorkbookFile[], circular: Circu
         out[issue.kind].push({
           kind: issue.kind, workbook: wb.name, sheet: sheet.sheetName, cell: issue.cell, formula: issue.formula,
           detail: issue.kind === 'broken' ? 'The formula has a #REF! error' : 'INDIRECT reads an address built from other cells',
+          note: `=${issue.formula}`,
         });
       }
       // Cells past the per-sheet limit are counted, not listed
@@ -93,6 +96,7 @@ export function findProblems(workbooks: readonly WorkbookFile[], circular: Circu
         out['hidden-sheet'].push({
           kind: 'hidden-sheet', workbook: wb.name, sheet: sheet.sheetName, cell: '',
           detail: sheet.hidden === 'very' ? 'Very hidden: Excel’s Unhide doesn’t list it; only VBA can show it' : 'Hidden: Home › Format › Unhide Sheet shows it',
+          note: sheet.hidden === 'very' ? 'Very hidden' : 'Hidden',
         });
       }
 

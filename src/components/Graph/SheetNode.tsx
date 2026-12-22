@@ -38,6 +38,25 @@ function describe(data: NodeData) {
   }
 }
 
+/** Stands on a hub's side for its fan of faded links: "38 →" for a sheet 38 others read. */
+function HubChip({ side, count }: { side: 'feeds' | 'reads'; count: number }) {
+  const what = side === 'feeds' ? `Feeds ${count} others` : `Reads ${count} others`;
+  return (
+    <span
+      data-testid="hub-chip"
+      title={`${what}. Hover or select to light the links.`}
+      aria-label={what}
+      style={{
+        position: 'absolute', top: '50%', transform: 'translateY(-50%)', ...(side === 'feeds' ? { left: 'calc(100% - 7px)' } : { right: 'calc(100% - 7px)' }),
+        height: 18, padding: '0 6px', boxSizing: 'border-box', borderRadius: 9, display: 'flex', alignItems: 'center',
+        background: C.textSecondary, color: C.surface, fontSize: 10, fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
+      }}
+    >
+      {side === 'feeds' ? `${count}\u2192` : `\u2192${count}`}
+    </span>
+  );
+}
+
 const hiddenHandle: CSSProperties = { opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0, pointerEvents: 'none' };
 
 /** A sheet as a capsule. Hovering peeks at its details; selecting it alone opens a compact card. */
@@ -50,6 +69,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const open = card.cardNodeId === id;
   const peek = hovered && !open;
   const focused = card.focusNodeId === id;
+  const hub = card.hubs.get(id);
 
   const row = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: CAPSULE_H, padding: '0 14px', boxSizing: 'border-box' }}>
@@ -88,6 +108,8 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
       <Handle type="target" position={Position.Left} style={hiddenHandle} />
       {row}
       <Handle type="source" position={Position.Right} style={hiddenHandle} />
+      {hub?.reads !== undefined && <HubChip side="reads" count={hub.reads} />}
+      {hub?.feeds !== undefined && <HubChip side="feeds" count={hub.feeds} />}
 
       {(peek || open) && (
         <div

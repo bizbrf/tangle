@@ -39,6 +39,7 @@ src/lib/              the core: plain TypeScript, no React
   graph.ts            WorkbookFile[] → React Flow nodes and edges, and the Classic, Layered, force and Radial layouts
   islands.ts          the default layout: one island per workbook, sheets in flow order
   focus.ts            focus columns around one sheet, and the longest chain through it
+  hubs.ts             sheets with so many links that a count chip stands for them
   matrix.ts           the who-reads-whom grid
   pathfinder.ts       paths between two nodes; sheet loops, and the groups of sheets they run through, in the built edges
   cellGraph.ts        cell-level dependencies of one workbook, built while parsing

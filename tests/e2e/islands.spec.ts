@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { fixturePath, uploadFiles, waitForNodes } from './helpers'
+import { fixturePath, openViewOptions, uploadFiles, waitForNodes } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -177,4 +177,23 @@ test('E2E-76: a fitted graph starts just below the filter row', async ({ page })
   const top = Math.min(...await page.getByTestId('island').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top)))
   expect(top).toBeGreaterThan(filterBottom)
   expect(top - filterBottom).toBeLessThan(48)
+})
+
+// E2E-82: On a busy graph a hub's fan of links fades behind a count, and lights up on hover.
+test('E2E-82: hub sheets wear a count chip until their links are wanted', async ({ page }) => {
+  await uploadFiles(page, ['Actuals-FY2026', 'Budget-FY2026', 'Variance-Report'].map((f) => `models/annual-budget/${f}.xlsx`))
+  await waitForNodes(page)
+  const ledger = page.getByTestId('sheet-node').filter({ hasText: 'GL Export' })
+  await expect(ledger.getByTestId('hub-chip')).toHaveAttribute('aria-label', 'Feeds 14 others')
+  const link = page.locator('path.react-flow__edge-path[id="Actuals-FY2026.xlsx::GL Export->Actuals-FY2026.xlsx::Jan"]')
+  await expect(link).toHaveCSS('opacity', '0.24')
+  await ledger.hover()
+  await expect(link).toHaveCSS('opacity', '1')
+  await page.mouse.move(5, 400)
+  await expect(link).toHaveCSS('opacity', '0.24')
+  await openViewOptions(page)
+  await page.getByTestId('hubs-toggle').click()
+  await expect(page.getByTestId('hub-chip')).toHaveCount(0)
+  await expect(link).toHaveCSS('opacity', '0.7')
+  await expect(page).toHaveURL(/hubs=false/)
 })

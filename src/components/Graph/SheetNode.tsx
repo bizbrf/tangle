@@ -2,6 +2,7 @@ import { memo, useContext, useState, type CSSProperties, type MouseEvent } from 
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { NodeData } from '../../lib/graph';
 import { CAPSULE_H, CAPSULE_W } from '../../lib/islands';
+import { hubLabel } from '../../lib/hubs';
 import { C, accessColor, accessLabel, compactCount, nodeAccent, nodeKind } from './constants';
 import { CARD_W, SheetCardContext } from './sheetCard';
 
@@ -25,7 +26,8 @@ function describe(data: NodeData) {
       return { title: data.label, badge: String(data.sheetCount ?? ''), where: data.workbookName, meta: `${plural(data.sheetCount ?? 0, 'sheet')} · ${links}` };
     default: {
       if (data.access) {
-        return { title: data.sheetName, badge: '', where: data.workbookName, meta: links };
+        // A query can also write, so counted the way its details count them, not as reads and feeds
+        return { title: data.sheetName, badge: '', where: data.workbookName, meta: `${plural(data.incomingCount, 'link')} in · ${data.outgoingCount} out` };
       }
       const formulas = data.workload?.totalFormulas ?? 0;
       return {
@@ -36,6 +38,25 @@ function describe(data: NodeData) {
       };
     }
   }
+}
+
+/** Stands on a hub's side for its fan of faded links: "38 →" for a sheet 38 others read. */
+function HubChip({ side, count, access }: { side: 'feeds' | 'reads'; count: number; access: boolean }) {
+  const what = hubLabel(side, count, access);
+  return (
+    <span
+      data-testid="hub-chip"
+      title={`${what}. Hover or select to light the links.`}
+      aria-label={what}
+      style={{
+        position: 'absolute', top: '50%', transform: 'translateY(-50%)', ...(side === 'feeds' ? { left: 'calc(100% - 7px)' } : { right: 'calc(100% - 7px)' }),
+        height: 18, padding: '0 6px', boxSizing: 'border-box', borderRadius: 9, display: 'flex', alignItems: 'center',
+        background: C.textSecondary, color: C.surface, fontSize: 10, fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
+      }}
+    >
+      {side === 'feeds' ? `${count}\u2192` : `\u2192${count}`}
+    </span>
+  );
 }
 
 const hiddenHandle: CSSProperties = { opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0, pointerEvents: 'none' };
@@ -50,13 +71,14 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const open = card.cardNodeId === id;
   const peek = hovered && !open;
   const focused = card.focusNodeId === id;
+  const hub = card.hubs.get(id);
 
   const row = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: CAPSULE_H, padding: '0 14px', boxSizing: 'border-box' }}>
       <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: kind === 'table' || kind === 'named-range' ? 2 : '50%', flexShrink: 0, background: accent }} />
       <span title={data.nameHint ? `${title} · ${data.workbookName}` : title} style={{ flex: 1, minWidth: 0, display: 'flex', gap: 5, alignItems: 'baseline', whiteSpace: 'nowrap', overflow: 'hidden' }}>
         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 13, fontWeight: 600, color: C.textPrimary }}>{title}</span>
-        {data.nameHint && (
+        {data.nameHint && !card.onIslands && (
           <span data-testid="name-hint" style={{ minWidth: 24, flexShrink: 3, overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 11, fontWeight: 500, color: C.textMuted }}>{data.nameHint}</span>
         )}
       </span>
@@ -88,6 +110,8 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
       <Handle type="target" position={Position.Left} style={hiddenHandle} />
       {row}
       <Handle type="source" position={Position.Right} style={hiddenHandle} />
+      {hub?.reads !== undefined && <HubChip side="reads" count={hub.reads} access={!!data.access} />}
+      {hub?.feeds !== undefined && <HubChip side="feeds" count={hub.feeds} access={!!data.access} />}
 
       {(peek || open) && (
         <div

@@ -61,8 +61,8 @@ describe('CTRL-02: layout stays deterministic', () => {
 
 describe('CTRL-03: legacy grouping URL state is ignored', () => {
   it('ignores old by-type/by-table values when restoring control state', () => {
-    expect(parseUrlState('?group=by-type')).toEqual({ viewMode: 'graph', dir: 'LR', fit: true })
-    expect(parseUrlState('?group=by-table&view=matrix&dir=TB&fit=false')).toEqual({ viewMode: 'matrix', dir: 'TB', fit: false })
+    expect(parseUrlState('?group=by-type')).toEqual({ viewMode: 'graph', dir: 'LR', fit: true, hubs: true })
+    expect(parseUrlState('?group=by-table&view=matrix&dir=TB&fit=false&hubs=false')).toEqual({ viewMode: 'matrix', dir: 'TB', fit: false, hubs: false })
   })
 
   it('opens the retired Overview view as Graph', () => {
@@ -70,7 +70,7 @@ describe('CTRL-03: legacy grouping URL state is ignored', () => {
   })
 
   it('removes stale group params when persisting URL state', () => {
-    const params = new URLSearchParams(withUrlState('?group=by-type&view=overview&x=1', { viewMode: 'graph', dir: 'TB', fit: true }))
+    const params = new URLSearchParams(withUrlState('?group=by-type&view=overview&x=1', { viewMode: 'graph', dir: 'TB', fit: true, hubs: true }))
     expect(params.get('view')).toBe('graph')
     expect(params.get('dir')).toBe('TB')
     expect(params.get('fit')).toBe('true')

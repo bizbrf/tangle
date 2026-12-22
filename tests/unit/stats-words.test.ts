@@ -14,6 +14,10 @@ describe('Statistics words for what is loaded', () => {
     expect(statsWords([access, access]).files).toBe('Databases')
   })
 
+  it('counts one workbook in the singular', () => {
+    expect(statsWords([excel]).files).toBe('Workbook')
+  })
+
   it('keeps every tile label on one line', () => {
     for (const set of [[excel], [access], [access, access], [access, excel]]) {
       const w = statsWords(set)

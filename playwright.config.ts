@@ -5,15 +5,16 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 2 : undefined,
+  workers: process.env.CI ? 4 : undefined, // GitHub's Linux runners have four cores
   reporter: [
     ['html', { open: 'never' }],
     ['list'],
   ],
   use: {
     baseURL: 'http://localhost:5173',
-    trace: 'retain-on-failure',
-    video: 'retain-on-failure',
+    // Recording every test slows the whole run, so CI records the retry of a failed one
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
+    video: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
     screenshot: 'only-on-failure',
     actionTimeout: 15000,
     navigationTimeout: 30000,

@@ -23,6 +23,8 @@ export const toolbarRowStyle: CSSProperties = {
 /** A dropdown that opens below a toolbar button. */
 export const menuStyle: CSSProperties = {
   ...glassStyle,
+  // Inside the header's own glass a menu can't blur what is behind it, so it is nearly solid instead.
+  background: 'var(--tg-menu)',
   position: 'absolute',
   top: 'calc(100% + 8px)',
   right: 0,

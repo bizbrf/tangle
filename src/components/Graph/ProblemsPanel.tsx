@@ -12,6 +12,13 @@ const pillStyle: CSSProperties = {
   fontSize: 11, fontWeight: 600, cursor: 'pointer',
 };
 
+const noteStyle: CSSProperties = { fontSize: 11, color: C.textSecondary, marginTop: 2, overflowWrap: 'anywhere', lineHeight: 1.4 };
+
+/** A formula is cut after two lines; hovering the row shows all of it. */
+const formulaStyle: CSSProperties = {
+  fontFamily: 'var(--tg-font-mono)', overflow: 'hidden', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2,
+};
+
 /**
  * Everything in the loaded workbooks that needs a look, grouped by kind, with
  * a CSV export. Clicking a row with a sheet selects that sheet on the graph.
@@ -70,7 +77,9 @@ export function ProblemsPanel({ problems, hiddenCount = 0, onClose, onExport, on
                   }}
                 >
                   <div style={{ fontSize: 12, color: p.sheet ? C.accent : C.textPrimary, overflowWrap: 'anywhere' }}>{problemPlace(p)}</div>
-                  {kind !== 'unchecked' && <div style={{ fontSize: 11, color: C.textSecondary, marginTop: 2, overflowWrap: 'anywhere', lineHeight: 1.4 }}>{p.detail}</div>}
+                  {kind !== 'unchecked' && (
+                    <div style={{ ...noteStyle, ...(p.note?.startsWith('=') ? formulaStyle : {}) }}>{p.note ?? p.detail}</div>
+                  )}
                 </button>
               ))}
             </div>

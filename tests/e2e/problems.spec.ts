@@ -29,3 +29,13 @@ test('E2E-71: the Problems pane lists a link to a file not loaded, opens its she
   await expect(panel).toBeHidden()
   await expect(page.getByRole('complementary', { name: 'Selection details' })).toBeVisible()
 })
+
+// E2E-85: The heading explains INDIRECT once; each row shows its own formula.
+test('E2E-85: rows of the Problems pane show their formulas, not the same sentence', async ({ page }) => {
+  await uploadFile(page, 'models/annual-budget/Variance-Report.xlsx')
+  await waitForNodes(page)
+  await page.getByTestId('problems-toggle').click()
+  const group = page.getByTestId('problems-indirect')
+  await expect(group.getByRole('button').first()).toContainText('INDIRECT(')
+  await expect(group.getByText('INDIRECT reads an address built from other cells')).toHaveCount(0)
+})

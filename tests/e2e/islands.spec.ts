@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { fixturePath, uploadFiles, waitForNodes } from './helpers'
+import { fixturePath, openViewOptions, uploadFiles, waitForNodes } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -179,6 +179,35 @@ test('E2E-76: a fitted graph starts just below the filter row', async ({ page })
   expect(top - filterBottom).toBeLessThan(48)
 })
 
+// E2E-83: The island already names the workbook, so capsules on it show the sheet's name alone; Focus has no islands and tells repeats apart.
+test('E2E-83: repeated sheet names say their file in Focus, not on islands', async ({ page }) => {
+  await uploadFiles(page, ['Actuals-FY2026', 'Budget-FY2026', 'Variance-Report'].map((f) => `models/annual-budget/${f}.xlsx`))
+  await waitForNodes(page)
+  await expect(page.getByTestId('name-hint')).toHaveCount(0)
+  await page.getByTestId('sheet-node').filter({ hasText: 'GL Export' }).click()
+  await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
+  await expect(page.getByTestId('name-hint').filter({ hasText: 'Actuals' }).first()).toBeVisible()
+})
+
+// E2E-82: On a busy graph a hub's fan of links fades behind a count, and lights up on hover.
+test('E2E-82: hub sheets wear a count chip until their links are wanted', async ({ page }) => {
+  await uploadFiles(page, ['Actuals-FY2026', 'Budget-FY2026', 'Variance-Report'].map((f) => `models/annual-budget/${f}.xlsx`))
+  await waitForNodes(page)
+  const ledger = page.getByTestId('sheet-node').filter({ hasText: 'GL Export' })
+  await expect(ledger.getByTestId('hub-chip')).toHaveAttribute('aria-label', 'Feeds 14 others')
+  const link = page.locator('path.react-flow__edge-path[id="Actuals-FY2026.xlsx::GL Export->Actuals-FY2026.xlsx::Jan"]')
+  await expect(link).toHaveCSS('opacity', '0.24')
+  await ledger.hover()
+  await expect(link).toHaveCSS('opacity', '1')
+  await page.mouse.move(5, 400)
+  await expect(link).toHaveCSS('opacity', '0.24')
+  await openViewOptions(page)
+  await page.getByTestId('hubs-toggle').click()
+  await expect(page.getByTestId('hub-chip')).toHaveCount(0)
+  await expect(link).toHaveCSS('opacity', '0.7')
+  await expect(page).toHaveURL(/hubs=false/)
+})
+
 // E2E-81: Focus fits its columns between the focus bar and the longest-chain strip.
 test('E2E-81: a focused sheet with many readers keeps them clear of the bars', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
@@ -196,6 +225,24 @@ test('E2E-81: a focused sheet with many readers keeps them clear of the bars', a
     .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().bottom))
   expect(bottoms).toHaveLength(12)
   expect(Math.max(...bottoms)).toBeLessThan(strip.y)
+})
+
+// E2E-84: Scrolling a matrix bigger than the window keeps the row and column names in view.
+test('E2E-84: matrix headings stay in view while the cells scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const fs = await import('node:fs')
+  const dir = 'models/group-consolidation/'
+  await uploadFiles(page, fs.readdirSync(fixturePath(dir)).filter((f) => f.endsWith('.xlsx')).map((f) => dir + f))
+  await waitForNodes(page)
+  await page.getByTestId('view-matrix').click()
+  const view = page.getByTestId('matrix-view')
+  await view.evaluate((el) => el.scrollTo(400, 600))
+  const panel = (await view.boundingBox())!
+  const heads = (await page.getByTestId('matrix-heads').boundingBox())!
+  expect(Math.abs(heads.y - panel.y)).toBeLessThan(4)
+  const row = (await page.getByTestId('matrix-row').nth(40).boundingBox())!
+  expect(row.x).toBeGreaterThanOrEqual(panel.x)
+  expect(row.x).toBeLessThan(panel.x + 60)
 })
 
 // E2E-80: A file with a single column of sheets still shows its whole name inside its island.

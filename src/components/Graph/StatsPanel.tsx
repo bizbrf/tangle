@@ -3,7 +3,7 @@ import type { Node, Edge } from '@xyflow/react';
 import type { NodeData, EdgeData, EdgeKind } from '../../lib/graph';
 import type { ParsedSheet, WorkbookFile } from '../../types';
 import { maskStringLiterals } from '../../lib/formulaText';
-import { C, tileCount } from './constants';
+import { C, displayName, tileCount } from './constants';
 import { EDGE_KINDS, EDGE_KIND_ORDER, kindRecord } from './edge-helpers';
 import { statsWords } from './statsWords';
 
@@ -39,14 +39,14 @@ export function Tile({ value, label, title }: { value: ReactNode; label: string;
   );
 }
 
-/** One line of a rows card: a label on the left, its value on the right; a link when it has onClick. */
 /** A sheet and its count, then the workbook hint when another workbook has a sheet of that name: "Trial Balance (2) · 01 UK Ltd". */
 function sheetWithCount(data: NodeData, count: string): string {
   // Non-breaking spaces keep the hint whole when the row wraps.
   return `${data.label} (${count})${data.nameHint ? ` ·\u00a0${data.nameHint.replace(/ /g, '\u00a0')}` : ''}`;
 }
 
-export function Row({ label, value, first, onClick, valueColor, wrap }: { label: string; value: ReactNode; first?: boolean; onClick?: () => void; valueColor?: string; wrap?: boolean }) {
+/** One line of a rows card: a label on the left, its value on the right; a link when it has onClick. */
+export function Row({ label, value, first, onClick, valueColor, wrap, title }: { title?: string; label: string; value: ReactNode; first?: boolean; onClick?: () => void; valueColor?: string; wrap?: boolean }) {
   const style: CSSProperties = {
     display: 'flex', width: '100%', justifyContent: 'space-between', gap: 10, padding: '9px 0',
     borderTop: first ? 'none' : `1px solid ${C.border}`, fontSize: 12, color: C.textPrimary, textAlign: 'left',
@@ -59,7 +59,7 @@ export function Row({ label, value, first, onClick, valueColor, wrap }: { label:
       </button>
     );
   }
-  return <div style={style}><span style={{ flexShrink: 0 }}>{label}</span>{shown}</div>;
+  return <div style={style} title={title}><span style={{ flexShrink: 0 }}>{label}</span>{shown}</div>;
 }
 
 export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopCount = 0, circularUnchecked = [], hiddenCount = 0, onClose, onNavigateToNode, showLinkFacts = false }: StatsPanelProps) {
@@ -187,12 +187,12 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
           <Row label="INDIRECT, not followed" value={stats.indirect.count.toLocaleString()} onClick={go(stats.indirect.first)} />
         )}
         {words.cells && <Row label="Circular references" value={cycleCount ? cycleCount.toLocaleString() : circularUnchecked.length ? 'None found' : 'None'} valueColor={cycleCount ? C.edgeCrossSheet : undefined} />}
-        {circularUnchecked.length > 0 && <Row label="Too big to check cell by cell" value={circularUnchecked.join(', ')} />}
+        {circularUnchecked.length > 0 && <Row label="Too big to check" wrap title="Too many linked formulas to check cell by cell for circular references" value={circularUnchecked.join(', ')} />}
         {sheetLoopCount > 0 && <Row label={words.loops} value={`${sheetLoopCount} loop${sheetLoopCount === 1 ? '' : 's'}`} />}
         <Row label={words.hidden} value={hiddenCount || 'None'} />
       </div>
 
-      {showLinkFacts && <LinkFacts nodes={nodes} edges={edges} onNavigateToNode={onNavigateToNode} />}
+      {showLinkFacts && <LinkFacts nodes={nodes} edges={edges} onNavigateToNode={onNavigateToNode} sheetWord={words.sheet} />}
     </div>
   );
 }
@@ -208,7 +208,7 @@ function linkPhrase(edge: Edge<EdgeData>, name: (id: string) => string): string 
  * Facts about the links as a whole: the sheet that reads the most others, the
  * link with the most references, and the sheets nothing reads.
  */
-export function LinkFacts({ nodes, edges, onNavigateToNode }: { nodes: Node<NodeData>[]; edges: Edge<EdgeData>[]; onNavigateToNode?: (nodeId: string) => void }) {
+export function LinkFacts({ nodes, edges, onNavigateToNode, sheetWord = 'sheet' }: { sheetWord?: string; nodes: Node<NodeData>[]; edges: Edge<EdgeData>[]; onNavigateToNode?: (nodeId: string) => void }) {
   const facts = useMemo(() => {
     const byId = new Map(nodes.map((n) => [n.id, n]));
     const sources = new Map<string, Set<string>>();
@@ -235,7 +235,10 @@ export function LinkFacts({ nodes, edges, onNavigateToNode }: { nodes: Node<Node
     return { byId, readsMost, heaviest, unread };
   }, [nodes, edges]);
 
-  const name = (id: string) => facts.byId.get(id)?.data.sheetName ?? id;
+  const name = (id: string) => {
+    const node = facts.byId.get(id);
+    return node ? displayName(node.data) : id;
+  };
   const go = (id: string | undefined) => (id && onNavigateToNode ? () => onNavigateToNode(id) : undefined);
   const { readsMost, heaviest, unread } = facts;
   return (
@@ -245,15 +248,17 @@ export function LinkFacts({ nodes, edges, onNavigateToNode }: { nodes: Node<Node
         <Row
           first
           label="Reads the most"
-          value={readsMost ? `${name(readsMost.id)}, ${readsMost.count} sheet${readsMost.count === 1 ? '' : 's'}` : 'None'}
+          wrap
+          value={readsMost ? `${name(readsMost.id)}, ${readsMost.count} ${sheetWord}${readsMost.count === 1 ? '' : 's'}` : 'None'}
           onClick={go(readsMost?.id)}
         />
         <Row
           label="Heaviest link"
+          wrap
           value={heaviest ? `${linkPhrase(heaviest, name)}, ${heaviest.data?.refCount ?? 0}` : 'None'}
           onClick={go(heaviest?.target)}
         />
-        <Row label="Read by nothing" value={unread.length === 0 ? 'None' : unread.length <= 2 ? unread.join(', ') : `${unread.slice(0, 2).join(', ')} +${unread.length - 2}`} />
+        <Row label="Read by nothing" wrap value={unread.length === 0 ? 'None' : unread.length <= 2 ? unread.join(', ') : `${unread.slice(0, 2).join(', ')} +${unread.length - 2}`} />
       </div>
     </div>
   );

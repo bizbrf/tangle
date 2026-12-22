@@ -109,6 +109,21 @@ describe('many flagged cells', () => {
   });
 });
 
+describe('what a row says', () => {
+  it('shows the formula, or how a sheet is hidden, and leaves the shared explanation to the heading', () => {
+    const b = new Book('Book.xlsx');
+    b.sheet('S').set('A1', '=INDIRECT(B1)').set('A2', '=#REF!*2');
+    b.sheet('Old').set('A1', 1).hidden = 1;
+    b.sheet('Macro').set('A1', 1).hidden = 2;
+    const list = problems(parse(b));
+    expect(list.map((p) => `${p.kind}: ${p.note}`)).toEqual([
+      'broken: =#REF!*2', 'indirect: =INDIRECT(B1)', 'hidden-sheet: Hidden', 'hidden-sheet: Very hidden',
+    ]);
+    // The CSV has no headings, so its rows keep the whole explanation
+    expect(problemsToCsv(list)).toContain('INDIRECT reads an address built from other cells');
+  });
+});
+
 describe('where a problem is', () => {
   it('names an Excel cell as Sheet!B3', () => {
     expect(problemPlace({ workbook: 'Book.xlsx', sheet: 'Data', cell: 'B3' })).toBe('Book.xlsx › Data!B3')

@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { Edge, Node } from '@xyflow/react';
 import type { EdgeData, NodeData } from '../../src/lib/graph';
 import { MatrixView } from '../../src/components/Graph/MatrixView';
+import { statsWords } from '../../src/components/Graph/statsWords';
 import type { Emphasis } from '../../src/components/Graph/emphasis';
 
 function sheet(id: string): Node<NodeData> {
@@ -26,9 +27,9 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); root = null; host = null; });
 
-function render(nodes: Node<NodeData>[], edges: Edge<EdgeData>[], emphasis: Emphasis | null = null) {
+function render(nodes: Node<NodeData>[], edges: Edge<EdgeData>[], emphasis: Emphasis | null = null, format?: 'access') {
   act(() => root!.render(
-    <MatrixView nodes={nodes} edges={edges} selectedEdgeId={null} onSelectEdge={() => {}} emphasis={emphasis} style={{}} />,
+    <MatrixView nodes={nodes} edges={edges} selectedEdgeId={null} onSelectEdge={() => {}} emphasis={emphasis} words={statsWords([{ format }])} style={{}} />,
   ));
 }
 
@@ -53,6 +54,19 @@ describe('MatrixView', () => {
     render([sheet('qdel_Old'), sheet('tblClaims')], [link('qdel_Old', 'tblClaims', 'writes')]);
     const cell = host.querySelector('[data-testid="matrix-cell"]')!;
     expect(cell.getAttribute('aria-label')).toMatch(/^qdel_Old writes tblClaims/);
+  });
+
+  it('MAT-09: with only databases loaded it speaks of tables, queries and objects', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    render([sheet('tblClaims'), sheet('qryOpen')], [link('tblClaims', 'qryOpen', 'query')], null, 'access');
+    expect(host.textContent).toContain('Each row is a table or query');
+    expect(host.textContent).toContain('mark objects that read each other');
+    expect(host.querySelector('[aria-label="Sort rows"]')!.textContent).toBe('DatabaseMost linksDepth');
+    expect(host.textContent).not.toMatch(/sheet|formula|workbook/i);
+    render([sheet('A')], []);
+    expect(host.querySelector('[aria-label="Sort rows"]')!.textContent).toBe('WorkbookMost linksDepth');
   });
 
   it('MAT-08: cells dim like graph links: both ends must be emphasized', () => {

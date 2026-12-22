@@ -5,7 +5,21 @@ All notable changes to Tangle will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.0.1] - Unreleased
+## [Unreleased]
+
+### Added
+
+- **Hub sheets show a count.** On a busy graph, a sheet with 12 or more links on one side (assumptions every month reads, a summary that reads every entity) wears a chip with their number, and its links fade back so the rest of the flow can be read. Hover or select it, or a sheet it links with, to light them. **Count links of hubs** in View options turns this off.
+
+### Fixed
+
+- **File names stay readable under many links.** Links coming down from another island ran through the letters of the island's title; they now pass under it.
+- **Problems rows say something new.** Every INDIRECT, `#REF!` and hidden-sheet row repeated the sentence its heading already said. The heading now says it once, and each row shows its own formula, or whether the sheet is hidden or very hidden. The CSV is unchanged.
+- **Sheet names have room on their islands.** When workbooks share sheet names, each capsule repeated part of its file's name, which cut "Trial Balance" to "Trial Bal..." right under the island's title. On islands the capsule now shows the sheet's name alone; Focus and the older layouts, which have no islands, still add the file.
+- **The Matrix keeps its headings in view.** On a model with more sheets than fit, scrolling took the row and column names with it, leaving cells with no names. They now stay at the left and top while the cells scroll.
+- **Access words in the Matrix and on hover, and no cut-off facts.** The Matrix speaks of databases, tables and queries when only databases are loaded, and an object's hover card counts links in and out, since a query can write as well as read. In Statistics, one workbook reads "1 Workbook", and long names in Too big to check, Heaviest link and Read by nothing wrap instead of being cut off.
+
+## [3.0.0] - 2026-12-22
 
 ### Added
 
@@ -41,7 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **File names stay readable under many links.** Links coming down from another island ran through the letters of the island's title; they now pass under it.
 - **An Access object's details say what each link does.** A table listed the queries that write it under "Reads from". Its details now list Written by, Reads, Writes to and Read by, with "Links in" and "Links out" on the tiles and Hide database on the button.
 - **Fit fills the screen.** On a laptop screen the fitted graph started well below the filter row, leaving an empty band, because fitting reserved a fixed number of pixels for the islands' titles and borders whatever the zoom. Fitting the whole graph now measures the islands themselves: the 26-file consolidation at 1280×720 is about a quarter bigger and starts just under the filters.
 - **Big databases are readable.** A database of a few hundred tables and queries was drawn as one tall sliver that ran off the screen. Long columns on an island now split into columns side by side, so the island takes the window's shape and fits it.
@@ -72,12 +85,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - `#REF!B4` is no longer drawn as a sheet called REF. Broken references are counted on the sheet and in Statistics.
   - "Refs within the sheet" counts plain references such as `SUM(B3:B5)`, not only `Sheet!A1` written out.
 - **Circular references mean what they mean in Excel.** The warning lists cells that depend on themselves, on one sheet, across sheets or across loaded workbooks, as a chain of cells (`'Debt Schedule'!E6 → E9 → E8 → E6`). Sheets that only read each other on different cells are listed apart as sheet loops, with a neutral badge when there is nothing else. Before, every sheet loop was called a circular reference, and a loop of cells on one sheet was missed.
-- **Files restore after reload in development builds too.** Under React StrictMode the restore was always skipped.
-- **Removing or clearing files is reliable.** A stale file list could delete saved files you hadn't removed, and an upload made while files were restoring could be overwritten.
-- **Storage problems are shown, not swallowed.** If a file can't be saved, removed or restored (for example, storage is full), the file panel says which one. One unreadable saved file no longer blocks the others.
-- **Clicking a node keeps your zoom.** Auto-fit used to rerun on every selection, snapping the view back to fit-all and moving nodes under the pointer. This was also the root cause of the intermittent E2E-31/32 failures.
-- **No more user-drawn edges.** Dragging between node handles could add an edge with no reference behind it.
-- **Reference counts are no longer inflated.** Structured table references (`Table[[#Headers],[Col]]`) and spill references (`Sheet!A1#`) were each counted twice per formula; a 3D reference and a plain reference to the same sheet were counted separately.
 - **3D references include every sheet in the range.** `SUM(Jan:Dec!B5)` now links to each sheet from `Jan` to `Dec` in workbook order, not only the first and last.
 - **Excel tables are read.** Structured references like `GL[Amount]` now link to the table's sheet.
 - **Sheets named like cells (`Q1`, `M01`, `FY24`) stay themselves.** Filled formulas such as `SUM(Q1:Q4!C12)` no longer turn into references to invented sheets `R1`, `S1`... With monthly sheets `M01` to `M36` that flood of invented sheets made the graph take minutes to build.
@@ -87,6 +94,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Names defined by formulas link to the sheets they read.** A name like `OFFSET(Ledger!$B$2,0,0,COUNTA(Ledger!$A:$A)-1,1)` no longer becomes a sheet called `OFFSET(Ledger`; it links to `Ledger`, and to every sheet a formula such as `'Balance Sheet'!$I$14+Debt!$B$3` reads. A constant name (`0.035`) adds no reference and no empty sheet node.
 - **Sheet-scoped names resolve to their own sheet.** When several sheets each define `MonthNum`, a formula uses its own sheet's definition, and `Jan!MonthNum` from another sheet uses Jan's. Each scope gets its own name node, labelled like `Jan!MonthNum`.
 - **Every external link is read,** not only the first 20.
+
+### Changed
+
+- The desktop app reports the same version as the web app (it said 1.2.0).
+- Releases are published when the owner pushes a version tag, not on every push to `main`. The release adds `SHA256SUMS.txt` next to the installers. CI runs on Node 24.
+- `AGENTS.md` is the one guide for contributors, people and agents alike. Tests now enforce its rules on layers, versions and graph output (`tests/golden/graph.txt`).
+
+### Removed
+
+- **The Refined, Dense and Cinematic themes.** The glass Light and Dark themes replace them. A saved choice of one of them falls back to Light or Dark to match the system.
+- Docs that described removed code or past plans: `CONTRIBUTING.md` (folded into the README and `AGENTS.md`), `docs/architecture.md`, `docs/system-design-review.md`, the pull request template and the separate Copilot and Gemini instruction files.
+
+## [2.0.1] - 2026-12-12
+
+### Added
+
+- **Dense theme chrome** — the design-handoff details that didn't make v2.0.0:
+  - **Ruler gutter strips** on the canvas top + left edges, mono-spaced tick labels at 100px intervals.
+  - **Bottom hotkey strip** pinned to the canvas bottom listing the active keyboard shortcuts (`G`/`L`/`F`/`Ctrl+F`/`Shift+click`/`Ctrl+\`/`Esc`).
+  - Both render only when `theme.chrome.gutter` / `theme.chrome.statusStrip` are true (Dense only); Refined and Cinematic are unchanged.
+
+### Fixed
+
+- **Files restore after reload in development builds too.** Under React StrictMode the restore was always skipped.
+- **Removing or clearing files is reliable.** A stale file list could delete saved files you hadn't removed, and an upload made while files were restoring could be overwritten.
+- **Storage problems are shown, not swallowed.** If a file can't be saved, removed or restored (for example, storage is full), the file panel says which one. One unreadable saved file no longer blocks the others.
+- **Clicking a node keeps your zoom.** Auto-fit used to rerun on every selection, snapping the view back to fit-all and moving nodes under the pointer. This was also the root cause of the intermittent E2E-31/32 failures.
+- **No more user-drawn edges.** Dragging between node handles could add an edge with no reference behind it.
+- **Reference counts are no longer inflated.** Structured table references (`Table[[#Headers],[Col]]`) and spill references (`Sheet!A1#`) were each counted twice per formula; a 3D reference and a plain reference to the same sheet were counted separately.
 - **Circular references across files are found when a formula spells the file name differently** (case, or no extension). Cycles now follow the graph as shown, including hidden files and the overview.
 - **Choosing a layout keeps your selection.** Picking another layout used to rebuild the graph, snapping nodes into place and clearing the selected node.
 - **Highlights agree.** With search and a cycle both active, edges could stay lit while their nodes were dimmed.
@@ -98,9 +134,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - A second copy of a file is labelled `Budget (2)` in the graph instead of `Budget_a1b2c3`.
 - Edge kinds use one set of names everywhere: the same-workbook kind is "Cross-sheet" (was "Internal" in some places and "Same workbook" in others).
-- The desktop app reports the same version as the web app (it said 1.2.0).
-- Releases are published when the owner pushes a version tag, not on every push to `main`. The release adds `SHA256SUMS.txt` next to the installers. CI runs on Node 24.
-- `AGENTS.md` is the one guide for contributors, people and agents alike. Tests now enforce its rules on layers, versions and graph output (`tests/golden/graph.txt`).
 
 ### Security
 
@@ -109,10 +142,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
-- **The Refined, Dense and Cinematic themes.** The glass Light and Dark themes replace them. A saved choice of one of them falls back to Light or Dark to match the system.
 - Unused code paths with no UI: the grouped/by-table layouts and cluster nodes, layout reorganize/randomize helpers, the standalone structured-reference resolver, rename and topological-sort helpers. The README no longer mentions a "Grouped" layout.
 - The filename sanitizer. Names are never written to disk, so it only served to make duplicate names unique.
-- Docs that described removed code or past plans: `CONTRIBUTING.md` (folded into the README and `AGENTS.md`), `docs/architecture.md`, `docs/system-design-review.md`, the pull request template and the separate Copilot and Gemini instruction files.
 
 ## [2.0.0] - 2026-04-25
 
@@ -262,7 +293,8 @@ If you have a fork that relied on the v1 color helpers:
 - Detail panel for node and edge inspection
 - Tauri v2 desktop app (Windows)
 
-[2.0.1]: https://github.com/bizbrf/tangle/compare/v2.0.0...HEAD
+[3.0.0]: https://github.com/bizbrf/tangle/compare/v2.0.1...v3.0.0
+[2.0.1]: https://github.com/bizbrf/tangle/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/bizbrf/tangle/compare/v1.2.0...v2.0.0
 [1.2.0]: https://github.com/bizbrf/tangle/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/bizbrf/tangle/compare/v1.0.2...v1.1.0

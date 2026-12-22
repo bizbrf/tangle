@@ -247,6 +247,47 @@ describe('sheets without a tab', () => {
   })
 })
 
+describe('islands with long columns', () => {
+  const box = (sheets: Record<string, SheetReference[]>, direction: 'LR' | 'TB' = 'LR') => {
+    const { nodes, edges } = buildGraph([workbook('Big.xlsx', sheets)])
+    const laid = islandsLayout(nodes, edges, direction)
+    const spots = new Set(laid.map((n) => `${n.position.x},${n.position.y}`))
+    expect(spots.size).toBe(nodes.length)
+    return { laid, island: islandBounds(laid, edges, size)[0] }
+  }
+  const pad = (i: number) => String(i).padStart(3, '0')
+
+  it.each(['LR', 'TB'] as const)('ISL-21: hundreds of tables make an island shaped like the canvas, not a strip (%s)', (direction) => {
+    const sheets: Record<string, SheetReference[]> = {}
+    for (let i = 0; i < 40; i++) sheets[`T${pad(i)}`] = []
+    for (let i = 0; i < 300; i++) sheets[`Q${pad(i)}`] = [ref(null, i < 200 ? `T${pad(i % 40)}` : `Q${pad(i - 200)}`)]
+    const { island } = box(sheets, direction)
+    const shape = island.width / island.height
+    expect(shape).toBeGreaterThan(0.8)
+    expect(shape).toBeLessThan(2.6)
+  })
+
+  it('ISL-22: sheets with no links at all wrap too', () => {
+    const { island } = box(Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`S${pad(i)}`, []])))
+    expect(island.width / island.height).toBeGreaterThan(0.8)
+  })
+
+  it('ISL-23: a split column still sits right of every sheet it reads in the same band', () => {
+    const sheets: Record<string, SheetReference[]> = { Input: [] }
+    for (let i = 0; i < 40; i++) sheets[`M${pad(i)}`] = [ref(null, 'Input')]
+    const { laid } = box(sheets)
+    const x = (label: string) => laid.find((n) => n.data.sheetName === label)!.position.x
+    for (let i = 0; i < 40; i++) expect(x(`M${pad(i)}`)).toBeGreaterThan(x('Input'))
+  })
+
+  it('ISL-24: twelve months stay in one column', () => {
+    const sheets: Record<string, SheetReference[]> = { Ledger: [] }
+    for (let i = 1; i <= 12; i++) sheets[`M${pad(i)}`] = [ref(null, 'Ledger')]
+    const { laid } = box(sheets)
+    expect(new Set(laid.filter((n) => n.data.sheetName.startsWith('M')).map((n) => n.position.x)).size).toBe(1)
+  })
+})
+
 describe('packRows', () => {
   it('ISL-10: islands go side by side when one tall stack would be drawn smaller', () => {
     const boxes = [{ width: 400, height: 200 }, { width: 700, height: 150 }, { width: 400, height: 120 }, { width: 900, height: 300 }]

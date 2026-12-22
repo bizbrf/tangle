@@ -21,7 +21,7 @@ import '@xyflow/react/dist/style.css';
 import { toPng } from 'html-to-image';
 
 import type { WorkbookFile } from '../../types';
-import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, islandBounds } from '../../lib/islands';
+import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, islandBounds } from '../../lib/islands';
 import { CARD_H, CARD_W, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
 import { applyLayoutAlgorithm, buildGraph, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
@@ -150,14 +150,12 @@ function IslandLayer({ nodes, edges, dimmed }: { nodes: Node<NodeData>[]; edges:
             transition: 'opacity 0.25s',
           }}
         >
-          <div style={{ position: 'absolute', left: 20, top: 15, display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: C.textSecondary, whiteSpace: 'nowrap' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={island.external ? C.amber : C.accent} strokeWidth={1.7} strokeLinejoin="round" aria-hidden="true">
+          <div style={{ position: 'absolute', left: ISLAND_TITLE.left, right: 14, top: 15, display: 'flex', alignItems: 'center', gap: ISLAND_TITLE.gap, fontSize: ISLAND_TITLE.fontSize, fontWeight: 600, color: C.textSecondary, whiteSpace: 'nowrap' }}>
+            <svg width={ISLAND_TITLE.icon} height={ISLAND_TITLE.icon} viewBox="0 0 24 24" style={{ flexShrink: 0 }} fill="none" stroke={island.external ? C.amber : C.accent} strokeWidth={1.7} strokeLinejoin="round" aria-hidden="true">
               <path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5" />
             </svg>
-            {island.workbookName}
-            <span style={{ fontWeight: 400, color: C.textMuted }}>
-              {island.external ? 'not loaded' : `${island.sheetCount} sheet${island.sheetCount === 1 ? '' : 's'}`}
-            </span>
+            <span data-testid="island-name" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{island.workbookName}</span>
+            <span data-testid="island-note" style={{ flexShrink: 0, fontWeight: 400, color: C.textMuted }}>{island.note}</span>
           </div>
         </section>
       ))}

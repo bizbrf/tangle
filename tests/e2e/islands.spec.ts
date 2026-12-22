@@ -178,3 +178,21 @@ test('E2E-76: a fitted graph starts just below the filter row', async ({ page })
   expect(top).toBeGreaterThan(filterBottom)
   expect(top - filterBottom).toBeLessThan(48)
 })
+
+// E2E-80: A file with a single column of sheets still shows its whole name inside its island.
+test('E2E-80: island titles fit inside their islands', async ({ page }) => {
+  const dir = 'real-world/cash-value-split/'
+  const fs = await import('node:fs')
+  await uploadFiles(page, fs.readdirSync(fixturePath(dir)).filter((f) => f.endsWith('.xlsx')).map((f) => dir + f))
+  await waitForNodes(page)
+  const titles = await page.getByTestId('island').evaluateAll((els) => els.map((el) => {
+    const name = el.querySelector('[data-testid="island-name"]')!
+    const note = el.querySelector('[data-testid="island-note"]')!.getBoundingClientRect()
+    return { name: name.textContent, cut: name.scrollWidth > name.clientWidth, room: el.getBoundingClientRect().right - note.right }
+  }))
+  expect(titles).toHaveLength(3)
+  for (const t of titles) {
+    expect(t.cut, `${t.name} is cut off`).toBe(false)
+    expect(t.room, `${t.name} runs past its island`).toBeGreaterThan(0)
+  }
+})

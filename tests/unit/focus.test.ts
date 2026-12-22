@@ -34,6 +34,26 @@ const model = [
 const { nodes, edges } = buildGraph(model)
 const id = (sheet: string) => nodes.find((n) => n.data.sheetName === sheet)!.id
 
+describe('focus in tab order', () => {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const book = workbook('Actuals.xlsx', {
+    Ledger: [],
+    ...Object.fromEntries(months.map((m) => [m, [ref(null, 'Ledger')]])),
+    YTD: months.map((m) => ref(null, m)),
+  })
+  const g = buildGraph([book])
+
+  it('FOC-TAB-01: the months in a focus column run January to December', () => {
+    const f = focusLayout(g.nodes, g.edges, 'Actuals.xlsx::Ledger', 1)
+    const column = f.nodes.filter((n) => f.level.get(n.id) === 1).sort((a, b) => a.position.y - b.position.y)
+    expect(column.map((n) => n.data.sheetName)).toEqual(months)
+  })
+
+  it('FOC-TAB-02: among equally long chains, the first tab wins', () => {
+    expect(longestChainThrough(g.nodes, g.edges, 'Actuals.xlsx::Ledger')).toEqual(['Ledger', 'Jan', 'YTD'].map((s) => `Actuals.xlsx::${s}`))
+  })
+})
+
 describe('focusLayout', () => {
   it('FOC-01: puts sheets that feed the focused one on the left and sheets that read from it on the right', () => {
     const f = focusLayout(nodes, edges, id('Inputs'), 1)
@@ -86,12 +106,12 @@ describe('longestChainThrough', () => {
   const names = (ids: string[]) => ids.map((i) => nodes.find((n) => n.id === i)!.data.sheetName)
 
   it('FOC-06: runs from the first input to the last output through the sheet, in flow order', () => {
-    expect(names(longestChainThrough(nodes, edges, id('Inputs')))).toEqual(['Market', 'Macro', 'Inputs', 'Costs', 'Summary', 'Dashboard'])
+    expect(names(longestChainThrough(nodes, edges, id('Inputs')))).toEqual(['Market', 'Macro', 'Inputs', 'Revenue', 'Summary', 'Dashboard'])
   })
 
   it('FOC-07: a sheet at either end still gets the whole chain', () => {
-    expect(names(longestChainThrough(nodes, edges, id('Dashboard')))).toEqual(['Market', 'Macro', 'Inputs', 'Costs', 'Summary', 'Dashboard'])
-    expect(names(longestChainThrough(nodes, edges, id('FX')))).toEqual(['FX', 'Inputs', 'Costs', 'Summary', 'Dashboard'])
+    expect(names(longestChainThrough(nodes, edges, id('Dashboard')))).toEqual(['Market', 'Macro', 'Inputs', 'Revenue', 'Summary', 'Dashboard'])
+    expect(names(longestChainThrough(nodes, edges, id('FX')))).toEqual(['FX', 'Inputs', 'Revenue', 'Summary', 'Dashboard'])
   })
 
   it('FOC-08: an unlinked sheet is a chain of one, and an unknown id gives none', () => {

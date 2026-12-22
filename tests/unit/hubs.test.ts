@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Edge } from '@xyflow/react'
 import type { EdgeData } from '../../src/lib/graph'
-import { HUB_LINKS, findHubs } from '../../src/lib/hubs'
+import { HUB_LINKS, findHubs, hubLabel } from '../../src/lib/hubs'
 
 const link = (source: string, target: string, edgeKind: EdgeData['edgeKind'] = 'internal'): Edge<EdgeData> =>
   ({ id: `${source}->${target}#${edgeKind}`, source, target, data: { references: [], refCount: 1, edgeKind } })
@@ -33,5 +33,10 @@ describe('findHubs', () => {
 
   it('HUB-04: no links, no hubs', () => {
     expect(findHubs([]).counts.size).toBe(0)
+  })
+
+  it('HUB-05: an Access object counts links in and out, since a link into a table can be a write', () => {
+    expect([hubLabel('feeds', 14, false), hubLabel('reads', 12, false)]).toEqual(['Feeds 14 others', 'Reads 12 others'])
+    expect([hubLabel('feeds', 14, true), hubLabel('reads', 12, true)]).toEqual(['14 links out', '12 links in'])
   })
 })

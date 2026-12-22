@@ -34,3 +34,9 @@ export function findHubs(edges: Edge<EdgeData>[]): Hubs {
     .map((e) => e.id));
   return { counts, linkIds };
 }
+
+/** What a chip counts, in words. A link into an Access table can be a query writing to it, so those say in and out. */
+export function hubLabel(side: 'feeds' | 'reads', count: number, access: boolean): string {
+  if (access) return side === 'feeds' ? `${count} links out` : `${count} links in`;
+  return side === 'feeds' ? `Feeds ${count} others` : `Reads ${count} others`;
+}

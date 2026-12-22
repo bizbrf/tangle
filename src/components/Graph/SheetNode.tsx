@@ -2,6 +2,7 @@ import { memo, useContext, useState, type CSSProperties, type MouseEvent } from 
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { NodeData } from '../../lib/graph';
 import { CAPSULE_H, CAPSULE_W } from '../../lib/islands';
+import { hubLabel } from '../../lib/hubs';
 import { C, accessColor, accessLabel, compactCount, nodeAccent, nodeKind } from './constants';
 import { CARD_W, SheetCardContext } from './sheetCard';
 
@@ -40,8 +41,8 @@ function describe(data: NodeData) {
 }
 
 /** Stands on a hub's side for its fan of faded links: "38 →" for a sheet 38 others read. */
-function HubChip({ side, count }: { side: 'feeds' | 'reads'; count: number }) {
-  const what = side === 'feeds' ? `Feeds ${count} others` : `Reads ${count} others`;
+function HubChip({ side, count, access }: { side: 'feeds' | 'reads'; count: number; access: boolean }) {
+  const what = hubLabel(side, count, access);
   return (
     <span
       data-testid="hub-chip"
@@ -109,8 +110,8 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
       <Handle type="target" position={Position.Left} style={hiddenHandle} />
       {row}
       <Handle type="source" position={Position.Right} style={hiddenHandle} />
-      {hub?.reads !== undefined && <HubChip side="reads" count={hub.reads} />}
-      {hub?.feeds !== undefined && <HubChip side="feeds" count={hub.feeds} />}
+      {hub?.reads !== undefined && <HubChip side="reads" count={hub.reads} access={!!data.access} />}
+      {hub?.feeds !== undefined && <HubChip side="feeds" count={hub.feeds} access={!!data.access} />}
 
       {(peek || open) && (
         <div

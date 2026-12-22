@@ -418,7 +418,7 @@ export function Toolbar({
                     title="On a busy graph, a sheet with 12 or more links on one side shows their count and fades the links until you hover or select it"
                     style={menuItemStyle}
                   >
-                    Count links of hub sheets{tick(hubsFaded)}
+                    Count links of hubs{tick(hubsFaded)}
                   </button>
                   {onExportPng && (
                     <button

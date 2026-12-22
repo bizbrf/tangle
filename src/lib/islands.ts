@@ -1,6 +1,7 @@
 import type { Node, Edge } from '@xyflow/react';
 import type { EdgeData, LayoutDirection, NodeData } from './graph';
 import { stronglyConnected } from './pathfinder';
+import { compareSheets } from './sheetOrder';
 
 /** Appends to a map's list in place, so building lists stays linear for busy sheets. */
 export function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V): void {
@@ -402,7 +403,7 @@ export function islandsLayout(
   const globalDepth = depths(nodes.map((n) => n.id), edges, back, edgeIndex);
 
   const groups = new Map<string, Node<NodeData>[]>();
-  for (const n of [...nodes].sort((a, b) => a.id.localeCompare(b.id))) {
+  for (const n of [...nodes].sort(compareSheets)) {
     const list = groups.get(n.data.workbookName) ?? [];
     list.push(n);
     groups.set(n.data.workbookName, list);
@@ -414,7 +415,7 @@ export function islandsLayout(
   const cross: 'x' | 'y' = tb ? 'x' : 'y';
 
   // Each island's sheets in columns by how far down the workbook's own chain they
-  // are, wrapped into bands of MAX_COLS columns. Inside a column, id order to start.
+  // are, wrapped into bands of MAX_COLS columns. Inside a column, tab order to start.
   const islands = [...groups.entries()].map(([name, members]) => {
     const ids = members.map((n) => n.id);
     const depth = depths(ids, edges, back, edgeIndex);

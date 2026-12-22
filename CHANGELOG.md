@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **File names stay readable under many links.** Links coming down from another island ran through the letters of the island's title; they now pass under it.
 - **An Access object's details say what each link does.** A table listed the queries that write it under "Reads from". Its details now list Written by, Reads, Writes to and Read by, with "Links in" and "Links out" on the tiles and Hide database on the button.
 - **Fit fills the screen.** On a laptop screen the fitted graph started well below the filter row, leaving an empty band, because fitting reserved a fixed number of pixels for the islands' titles and borders whatever the zoom. Fitting the whole graph now measures the islands themselves: the 26-file consolidation at 1280×720 is about a quarter bigger and starts just under the filters.
 - **Big databases are readable.** A database of a few hundred tables and queries was drawn as one tall sliver that ran off the screen. Long columns on an island now split into columns side by side, so the island takes the window's shape and fits it.

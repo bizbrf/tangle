@@ -103,15 +103,33 @@ test('PERSIST-05: a corrupt saved file does not block restoring the others', asy
 // PERSIST-06: Uploading a file again while last session's copy is still being restored
 // leaves one copy, not the saved one plus "(2)".
 test('PERSIST-06: re-uploading during the restore keeps one copy', async ({ page }) => {
-  await uploadFile(page, 'real-world/PolicyData.xlsx')
+  await uploadFile(page, 'cross-sheet.xlsx')
   await waitForNodes(page)
   await expect.poll(() => savedCount(page)).toBe(1)
 
+  // After the reload, the first file sent to a worker is the saved copy: hold it there,
+  // so the upload always lands during the restore, on fast and slow machines alike.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 4 }) // room for two workers
+    const w = window as unknown as Window & { parsed: number; releaseRestore?: () => void }
+    w.parsed = 0
+    const post = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (this: Worker, message: unknown) {
+      this.addEventListener('message', () => { w.parsed++ })
+      if (w.releaseRestore) post.call(this, message)
+      else w.releaseRestore = () => post.call(this, message)
+    }
+  })
+  const held = () => page.evaluate(() => typeof (window as unknown as { releaseRestore?: unknown }).releaseRestore)
+  const parsed = () => page.evaluate(() => (window as unknown as { parsed: number }).parsed)
   await page.reload()
-  // PolicyData takes seconds to parse: this upload lands while it is restoring.
-  await uploadFile(page, 'real-world/PolicyData.xlsx')
-  await waitForNodes(page)
-  await expect(page.getByTestId('reading-progress')).toHaveCount(0, { timeout: 30000 })
+  await expect.poll(held).toBe('function')
+  await uploadFile(page, 'cross-sheet.xlsx')
+  await expect.poll(parsed).toBe(1)
+  await page.evaluate(() => (window as unknown as { releaseRestore: () => void }).releaseRestore())
+
+  await expect.poll(parsed).toBe(2)
+  await expect(page.getByTestId('reading-progress')).toHaveCount(0)
   await expect(fileItems(page)).toHaveCount(1)
   await expect.poll(() => savedCount(page)).toBe(1)
 })

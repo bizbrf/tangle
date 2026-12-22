@@ -178,3 +178,22 @@ test('E2E-76: a fitted graph starts just below the filter row', async ({ page })
   expect(top).toBeGreaterThan(filterBottom)
   expect(top - filterBottom).toBeLessThan(48)
 })
+
+// E2E-81: Focus fits its columns between the focus bar and the longest-chain strip.
+test('E2E-81: a focused sheet with many readers keeps them clear of the bars', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await uploadFiles(page, ['models/annual-budget/Actuals-FY2026.xlsx'])
+  await waitForNodes(page)
+  await page.getByTestId('sheet-node').filter({ hasText: 'GL Export' }).click()
+  await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
+  await expect(page.getByTestId('focus-chain')).toBeVisible()
+  await page.waitForTimeout(1200) // the columns slide into place, then the canvas fits them
+  const bar = (await page.getByTestId('focus-panel').boundingBox())!
+  const strip = (await page.getByTestId('focus-chain').boundingBox())!
+  const heading = (await page.getByTestId('focus-label').filter({ hasText: 'Reads from it' }).boundingBox())!
+  expect(heading.y).toBeGreaterThan(bar.y + bar.height)
+  const bottoms = await page.getByTestId('sheet-node').filter({ hasText: /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/ })
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().bottom))
+  expect(bottoms).toHaveLength(12)
+  expect(Math.max(...bottoms)).toBeLessThan(strip.y)
+})

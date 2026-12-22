@@ -180,7 +180,7 @@ function FocusLabels({ labels }: { labels: FocusLayout['labels'] }) {
 }
 
 type ViewPadding = { top: Px; right: Px; bottom: Px; left: Px };
-type FitRequest = { nodes?: { id: string }[]; padding: ViewPadding; maxZoom?: number; duration?: number };
+type FitRequest = { nodes?: { id: string }[]; padding: ViewPadding; maxZoom?: number; duration?: number; /** Canvas y of a heading above the nodes, to keep in view too. */ headingY?: number };
 
 function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFiles, onToggleHidden, sidebarOpen = false }: GraphViewProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<NodeData>>([]);
@@ -226,7 +226,15 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const canvasRef = useRef<HTMLDivElement>(null);
   // The filter row wraps on a narrow window; the matrix starts below wherever it ends.
   const [filterRowBottom, setFilterRowBottom] = useState(HEADER_BOTTOM);
+  const filterRowElRef = useRef<HTMLDivElement | null>(null);
+  const focusChainRef = useRef<HTMLDivElement>(null);
+  /** How far down the header and the filter rows reach right now: they wrap, and Focus adds a row. */
+  const chromeBottom = useCallback(() => {
+    const row = filterRowElRef.current;
+    return Math.max(HEADER_BOTTOM, row ? row.offsetTop + row.offsetHeight : 0);
+  }, []);
   const filterRowRef = useCallback((row: HTMLDivElement | null) => {
+    filterRowElRef.current = row;
     if (!row || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => setFilterRowBottom(row.offsetTop + row.offsetHeight));
     observer.observe(row);
@@ -267,8 +275,13 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     pendingFitRef.current = null;
     const px = (value: Px) => parseFloat(value);
     const right = px(request.padding.right), left = px(request.padding.left);
-    let top = px(request.padding.top), bottom = px(request.padding.bottom);
+    // Measured as the fit runs: the filter row may have wrapped, and Focus just added its row and the chain strip
+    let top = px(request.padding.top) + chromeBottom() - HEADER_BOTTOM;
+    let bottom = Math.max(px(request.padding.bottom), (focusChainRef.current?.offsetHeight ?? 0) + 32);
     let bounds = getNodesBounds(shown);
+    if (request.headingY !== undefined && request.headingY < bounds.y) {
+      bounds = { ...bounds, y: request.headingY, height: bounds.y + bounds.height - request.headingY };
+    }
     if (!request.nodes && islandRoomRef.current.shown) {
       // The same nodes and (unfiltered) edges IslandLayer draws the islands from
       const islands = islandBounds(nodes, edges, (n) => ({ width: n.measured?.width ?? CAPSULE_W, height: n.measured?.height ?? CAPSULE_H }));
@@ -291,7 +304,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
       Math.min(request.maxZoom ?? maxZoom, maxZoom),
     );
     setViewport(viewport, { duration: request.duration });
-  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport]);
+  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom]);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const reorganizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The algorithm drives the toolbar; the ref also holds the seed so a rebuilt
@@ -658,7 +671,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }, [closeSearch, searchMatchIds, fitView, getViewport]);
 
 
-  const animateLayoutUpdate = useCallback((nextNodes: Node<NodeData>[], fitIds?: string[]) => {
+  const animateLayoutUpdate = useCallback((nextNodes: Node<NodeData>[], fitTo?: { ids: string[]; headingY: number }) => {
     setNodes((current) => {
       const nextById = new Map(nextNodes.map((node) => [node.id, node]));
       return current.map((node) => {
@@ -672,7 +685,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     });
     clearTimeout(reorganizeTimerRef.current);
     reorganizeTimerRef.current = setTimeout(() => {
-      fitView({ nodes: fitIds?.map((id) => ({ id })), padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 350 });
+      fitView({ nodes: fitTo?.ids.map((id) => ({ id })), headingY: fitTo?.headingY, padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 350 });
       setNodes((current) =>
         current.map((n) => {
           const s = { ...(n.style ?? {}) } as Record<string, unknown>;
@@ -752,7 +765,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   useEffect(() => {
     if (focus) {
       wasFocusedRef.current = true;
-      animateLayoutUpdate(focus.nodes, [...focus.level.keys()]);
+      animateLayoutUpdate(focus.nodes, { ids: [...focus.level.keys()], headingY: focus.labels.top });
     } else if (wasFocusedRef.current) {
       wasFocusedRef.current = false;
       const { algorithm, seed } = layoutRef.current;
@@ -940,11 +953,11 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     const x1 = x0 + Math.max(node.measured.width ?? 0, CARD_W) * vp.zoom;
     const y1 = y0 + Math.max(node.measured.height ?? 0, CARD_H) * vp.zoom;
     const left = canvasLeft + 8, right = box.width - PANE_WIDTH - 24;
-    const top = HEADER_BOTTOM + 8, bottom = box.height - 56;
+    const top = chromeBottom() + 8, bottom = box.height - 56;
     const dx = x1 > right ? right - x1 : x0 < left ? left - x0 : 0;
     const dy = y1 > bottom ? bottom - y1 : y0 < top ? top - y0 : 0;
     if (dx !== 0 || dy !== 0) setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 300 });
-  }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft]);
+  }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom]);
 
   const fileWords = useMemo(() => statsWords(workbooks), [workbooks]);
 
@@ -1198,6 +1211,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
 
       {viewMode === 'graph' && (focus && focusNodeId ? (
         <FocusChain
+          ref={focusChainRef}
           steps={focusChain}
           currentId={focusNodeId}
           focusName={focusChain.find((s) => s.id === focusNodeId)?.label ?? focusNodeId}

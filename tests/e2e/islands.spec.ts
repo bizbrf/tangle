@@ -217,6 +217,24 @@ test('E2E-81: a focused sheet with many readers keeps them clear of the bars', a
   expect(Math.max(...bottoms)).toBeLessThan(strip.y)
 })
 
+// E2E-84: Scrolling a matrix bigger than the window keeps the row and column names in view.
+test('E2E-84: matrix headings stay in view while the cells scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const fs = await import('node:fs')
+  const dir = 'models/group-consolidation/'
+  await uploadFiles(page, fs.readdirSync(fixturePath(dir)).filter((f) => f.endsWith('.xlsx')).map((f) => dir + f))
+  await waitForNodes(page)
+  await page.getByTestId('view-matrix').click()
+  const view = page.getByTestId('matrix-view')
+  await view.evaluate((el) => el.scrollTo(400, 600))
+  const panel = (await view.boundingBox())!
+  const heads = (await page.getByTestId('matrix-heads').boundingBox())!
+  expect(Math.abs(heads.y - panel.y)).toBeLessThan(4)
+  const row = (await page.getByTestId('matrix-row').nth(40).boundingBox())!
+  expect(row.x).toBeGreaterThanOrEqual(panel.x)
+  expect(row.x).toBeLessThan(panel.x + 60)
+})
+
 // E2E-80: A file with a single column of sheets still shows its whole name inside its island.
 test('E2E-80: island titles fit inside their islands', async ({ page }) => {
   const dir = 'real-world/cash-value-split/'

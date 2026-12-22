@@ -33,12 +33,12 @@ export const ISLAND_TITLE = { left: 20, icon: 14, gap: 7, fontSize: 12 };
 /** A title never makes an island wider than this; a longer file name is cut with an ellipsis. */
 const MAX_TITLE_W = 380;
 
-/** Room an island needs for its title, estimated a little generously from the text: fonts differ between systems. */
+/** Room an island needs for its title, estimated from the text for the widest font systems fall back to (DejaVu Sans). */
 function titleWidth(workbookName: string, note: string): number {
   let ems = 0;
   for (const ch of `${workbookName}${note}`) {
     ems += /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uff00-\uff60]|\p{Extended_Pictographic}/u.test(ch) ? 1.05
-      : /[MW@%]/.test(ch) ? 0.95 : /[\p{Lu}\d_]/u.test(ch) ? 0.7 : /[ijlt.,'()[\] -]/.test(ch) ? 0.38 : 0.6;
+      : /[MW@%]/.test(ch) ? 0.95 : /[\p{Lu}\d_]/u.test(ch) ? 0.7 : /[ijlt.,'()[\] -]/.test(ch) ? 0.42 : 0.67;
   }
   const { left, icon, gap, fontSize } = ISLAND_TITLE;
   return Math.min(MAX_TITLE_W, Math.ceil(left + icon + gap * 2 + ems * fontSize + 16));

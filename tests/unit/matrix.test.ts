@@ -36,6 +36,14 @@ const id = (sheet: string) => nodes.find((n) => n.data.sheetName === sheet)!.id
 const names = (order: typeof nodes) => order.map((n) => n.data.sheetName)
 
 describe('buildMatrix', () => {
+  it('MAT-TAB-01: sheets at the same depth keep their tab order in every row order', () => {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Aug', 'Dec']
+    const g = buildGraph([workbook('Actuals.xlsx', { Ledger: [], ...Object.fromEntries(months.map((m) => [m, [ref(null, 'Ledger')]])) })])
+    for (const sort of ['workbook', 'links', 'depth'] as const) {
+      expect(names(buildMatrix(g.nodes, g.edges, sort).order)).toEqual(['Ledger', ...months])
+    }
+  })
+
   it('MAT-01: a cell means the row reads from the column, with its reference count and kind', () => {
     const m = buildMatrix(nodes, edges, 'workbook')
     const revenue = m.cells.get(cellKey(id('Revenue'), id('Inputs')))!

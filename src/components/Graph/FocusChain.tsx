@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, type Ref } from 'react';
 import { C } from './constants';
 import { glassStyle } from './toolbarStyles';
 
@@ -12,7 +12,8 @@ export interface ChainStep {
  * chain of links that runs through it, from first input to last output.
  * Clicking a step focuses that sheet.
  */
-export function FocusChain({ steps, currentId, focusName, left, right, onJump }: {
+export function FocusChain({ steps, currentId, focusName, left, right, onJump, ref }: {
+  ref?: Ref<HTMLDivElement>;
   steps: ChainStep[];
   currentId: string;
   focusName: string;
@@ -23,6 +24,7 @@ export function FocusChain({ steps, currentId, focusName, left, right, onJump }:
   const hops = steps.length - 1;
   return (
     <div
+      ref={ref}
       data-testid="focus-chain"
       role="navigation"
       aria-label="Longest chain"

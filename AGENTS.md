@@ -35,10 +35,12 @@ src/lib/              the core: plain TypeScript, no React
   formulaText.ts      masks the string literals in a formula
   importFile.ts       picks the Excel or Access reader by extension; refuses bytes that aren't a workbook
   parseAsync.ts       parses imports in Web Workers (parseWorker.ts), a few at a time; on the page where workers can't run
+  sheetOrder.ts       the order sheets are listed in: by workbook, then Excel's tab order
   names.ts            short names that tell apart sheets of the same name in different workbooks
   graph.ts            WorkbookFile[] → React Flow nodes and edges, and the Classic, Layered, force and Radial layouts
   islands.ts          the default layout: one island per workbook, sheets in flow order
   focus.ts            focus columns around one sheet, and the longest chain through it
+  hubs.ts             sheets with so many links that a count chip stands for them
   matrix.ts           the who-reads-whom grid
   pathfinder.ts       paths between two nodes; sheet loops, and the groups of sheets they run through, in the built edges
   cellGraph.ts        cell-level dependencies of one workbook, built while parsing

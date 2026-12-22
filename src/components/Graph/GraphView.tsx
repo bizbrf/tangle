@@ -21,7 +21,7 @@ import '@xyflow/react/dist/style.css';
 import { toPng } from 'html-to-image';
 
 import type { WorkbookFile } from '../../types';
-import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, islandBounds } from '../../lib/islands';
+import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, islandBounds } from '../../lib/islands';
 import { CARD_H, CARD_W, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
 import { applyLayoutAlgorithm, buildGraph, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
@@ -44,6 +44,7 @@ import { MatrixView } from './MatrixView';
 import { glassStyle, pressedStyle, toolbarButtonBaseStyle, toolbarRowStyle } from './toolbarStyles';
 import { parseUrlState, withUrlState } from './urlState';
 import { emphasisFor, isEdgeEmphasized } from './emphasis';
+import { findHubs, type HubCount } from '../../lib/hubs';
 import { linksToCsv } from '../../lib/linksCsv';
 import { findProblems, problemsToCsv } from '../../lib/problems';
 import { EDGE_KINDS } from './edge-helpers';
@@ -95,6 +96,9 @@ const FIT_MAX_ZOOM = 1.25;
 const BUSY_LINKS = 24;
 const BUSY_REST_WIDTH = 1.3;
 const BUSY_REST_OPACITY = 0.7;
+/** A hub's links at rest on a busy graph: just enough to see where they lead. Its chip has the count. */
+const HUB_REST_OPACITY = 0.24;
+const NO_HUBS: Map<string, HubCount> = new Map();
 
 type Px = `${number}px`;
 
@@ -150,14 +154,12 @@ function IslandLayer({ nodes, edges, dimmed }: { nodes: Node<NodeData>[]; edges:
             transition: 'opacity 0.25s',
           }}
         >
-          <div style={{ position: 'absolute', left: 20, top: 15, display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: C.textSecondary, whiteSpace: 'nowrap' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={island.external ? C.amber : C.accent} strokeWidth={1.7} strokeLinejoin="round" aria-hidden="true">
+          <div style={{ position: 'absolute', left: ISLAND_TITLE.left, right: 14, top: 15, display: 'flex', alignItems: 'center', gap: ISLAND_TITLE.gap, fontSize: ISLAND_TITLE.fontSize, fontWeight: 600, color: C.textSecondary, whiteSpace: 'nowrap' }}>
+            <svg width={ISLAND_TITLE.icon} height={ISLAND_TITLE.icon} viewBox="0 0 24 24" style={{ flexShrink: 0 }} fill="none" stroke={island.external ? C.amber : C.accent} strokeWidth={1.7} strokeLinejoin="round" aria-hidden="true">
               <path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5" />
             </svg>
-            {island.workbookName}
-            <span style={{ fontWeight: 400, color: C.textMuted }}>
-              {island.external ? 'not loaded' : `${island.sheetCount} sheet${island.sheetCount === 1 ? '' : 's'}`}
-            </span>
+            <span data-testid="island-name" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{island.workbookName}</span>
+            <span data-testid="island-note" style={{ flexShrink: 0, fontWeight: 400, color: C.textMuted }}>{island.note}</span>
           </div>
         </section>
       ))}
@@ -180,7 +182,7 @@ function FocusLabels({ labels }: { labels: FocusLayout['labels'] }) {
 }
 
 type ViewPadding = { top: Px; right: Px; bottom: Px; left: Px };
-type FitRequest = { nodes?: { id: string }[]; padding: ViewPadding; maxZoom?: number; duration?: number };
+type FitRequest = { nodes?: { id: string }[]; padding: ViewPadding; maxZoom?: number; duration?: number; /** Canvas y of a heading above the nodes, to keep in view too. */ headingY?: number };
 
 function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFiles, onToggleHidden, sidebarOpen = false }: GraphViewProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<NodeData>>([]);
@@ -196,6 +198,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const [layoutDirection, setLayoutDirection] = useState<LayoutDirection>(initialParams.dir);
   const [fitEnabled, setFitEnabled] = useState<boolean>(initialParams.fit);
   const toggleFit = useCallback(() => setFitEnabled((f) => !f), []);
+  const [hubsFaded, setHubsFaded] = useState<boolean>(initialParams.hubs);
+  const toggleHubs = useCallback(() => setHubsFaded((on) => !on), []);
 
   const [edgeKindFilter, setEdgeKindFilter] = useState<EdgeKindFilterState>(() => kindRecord(true));
   const [showNamedRanges, setShowNamedRanges] = useState(false);
@@ -226,7 +230,15 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const canvasRef = useRef<HTMLDivElement>(null);
   // The filter row wraps on a narrow window; the matrix starts below wherever it ends.
   const [filterRowBottom, setFilterRowBottom] = useState(HEADER_BOTTOM);
+  const filterRowElRef = useRef<HTMLDivElement | null>(null);
+  const focusChainRef = useRef<HTMLDivElement>(null);
+  /** How far down the header and the filter rows reach right now: they wrap, and Focus adds a row. */
+  const chromeBottom = useCallback(() => {
+    const row = filterRowElRef.current;
+    return Math.max(HEADER_BOTTOM, row ? row.offsetTop + row.offsetHeight : 0);
+  }, []);
   const filterRowRef = useCallback((row: HTMLDivElement | null) => {
+    filterRowElRef.current = row;
     if (!row || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => setFilterRowBottom(row.offsetTop + row.offsetHeight));
     observer.observe(row);
@@ -267,8 +279,13 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     pendingFitRef.current = null;
     const px = (value: Px) => parseFloat(value);
     const right = px(request.padding.right), left = px(request.padding.left);
-    let top = px(request.padding.top), bottom = px(request.padding.bottom);
+    // Measured as the fit runs: the filter row may have wrapped, and Focus just added its row and the chain strip
+    let top = px(request.padding.top) + chromeBottom() - HEADER_BOTTOM;
+    let bottom = Math.max(px(request.padding.bottom), (focusChainRef.current?.offsetHeight ?? 0) + 32);
     let bounds = getNodesBounds(shown);
+    if (request.headingY !== undefined && request.headingY < bounds.y) {
+      bounds = { ...bounds, y: request.headingY, height: bounds.y + bounds.height - request.headingY };
+    }
     if (!request.nodes && islandRoomRef.current.shown) {
       // The same nodes and (unfiltered) edges IslandLayer draws the islands from
       const islands = islandBounds(nodes, edges, (n) => ({ width: n.measured?.width ?? CAPSULE_W, height: n.measured?.height ?? CAPSULE_H }));
@@ -291,7 +308,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
       Math.min(request.maxZoom ?? maxZoom, maxZoom),
     );
     setViewport(viewport, { duration: request.duration });
-  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport]);
+  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom]);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const reorganizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The algorithm drives the toolbar; the ref also holds the seed so a rebuilt
@@ -539,9 +556,9 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }, [base, layoutDirection, setNodes, setEdges, fitView]);
 
   useEffect(() => {
-    const search = withUrlState(window.location.search, { viewMode, dir: layoutDirection, fit: fitEnabled });
+    const search = withUrlState(window.location.search, { viewMode, dir: layoutDirection, fit: fitEnabled, hubs: hubsFaded });
     window.history.replaceState(null, '', `${window.location.pathname}?${search}${window.location.hash}`);
-  }, [viewMode, layoutDirection, fitEnabled]);
+  }, [viewMode, layoutDirection, fitEnabled, hubsFaded]);
 
   // Locating a file shows it on the canvas, so leave Matrix for it.
   useEffect(() => {
@@ -658,7 +675,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }, [closeSearch, searchMatchIds, fitView, getViewport]);
 
 
-  const animateLayoutUpdate = useCallback((nextNodes: Node<NodeData>[], fitIds?: string[]) => {
+  const animateLayoutUpdate = useCallback((nextNodes: Node<NodeData>[], fitTo?: { ids: string[]; headingY: number }) => {
     setNodes((current) => {
       const nextById = new Map(nextNodes.map((node) => [node.id, node]));
       return current.map((node) => {
@@ -672,7 +689,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     });
     clearTimeout(reorganizeTimerRef.current);
     reorganizeTimerRef.current = setTimeout(() => {
-      fitView({ nodes: fitIds?.map((id) => ({ id })), padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 350 });
+      fitView({ nodes: fitTo?.ids.map((id) => ({ id })), headingY: fitTo?.headingY, padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 350 });
       setNodes((current) =>
         current.map((n) => {
           const s = { ...(n.style ?? {}) } as Record<string, unknown>;
@@ -752,7 +769,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   useEffect(() => {
     if (focus) {
       wasFocusedRef.current = true;
-      animateLayoutUpdate(focus.nodes, [...focus.level.keys()]);
+      animateLayoutUpdate(focus.nodes, { ids: [...focus.level.keys()], headingY: focus.labels.top });
     } else if (wasFocusedRef.current) {
       wasFocusedRef.current = false;
       const { algorithm, seed } = layoutRef.current;
@@ -815,6 +832,13 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   );
   const softEmphasis = emphasis !== null && (emphasis.nodeIds === focusNeighborIds || emphasis.nodeIds === selectionNeighborIds);
 
+  // On a busy graph a hub's fan of links fades behind a count chip. Counted from the kinds
+  // shown; Focus lays a sheet's links out in columns, so it draws them all.
+  const hubs = useMemo(() => {
+    if (!hubsFaded || focus || edges.length <= BUSY_LINKS) return null;
+    return findHubs(edges.filter((e) => edgeKindFilter[e.data?.edgeKind ?? 'internal']));
+  }, [hubsFaded, focus, edges, edgeKindFilter]);
+
   // Apply edge filter + styles
   const styledEdges = useMemo(() => {
     const hasSelection = selectedNodeIds.size > 0 || selectedEdge !== null;
@@ -860,7 +884,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         style: {
           stroke: inPath ? edgeAccentColor(kind) : inCycle ? C.amber : strokeColor,
           strokeWidth: inPath ? baseWidth + 1.5 : inCycle ? baseWidth + 1.5 : highlight ? baseWidth + 1 : baseWidth,
-          opacity: dimmed ? (softEmphasis ? 0.2 : 0.06) : dimmedBySelection ? (busy ? 0.12 : 0.2) : resting ? BUSY_REST_OPACITY : 1,
+          opacity: dimmed ? (softEmphasis ? 0.2 : 0.06) : dimmedBySelection ? (busy ? 0.12 : 0.2) : resting ? (hubs?.linkIds.has(edge.id) ? HUB_REST_OPACITY : BUSY_REST_OPACITY) : 1,
           filter: inPath ? `drop-shadow(0 0 ${baseWidth + 3}px ${alpha(glowColor, 53)})` : inCycle ? `drop-shadow(0 0 ${baseWidth + 3}px ${C.amberGlow})` : 'none',
           transition: 'stroke 0.2s, stroke-width 0.2s, opacity 0.2s, filter 0.2s',
         },
@@ -875,7 +899,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         },
       };
     });
-  }, [edges, selectedNodeIds, selectedEdge, edgeKindFilter, emphasis, softEmphasis, cycleLinks, pathResult, focus, searchMatchIds, hoveredNodeId]);
+  }, [edges, selectedNodeIds, selectedEdge, edgeKindFilter, emphasis, softEmphasis, cycleLinks, pathResult, focus, searchMatchIds, hoveredNodeId, hubs]);
 
   // Dim nodes outside the active emphasis
   const styledNodes = useMemo((): Node<NodeData>[] => {
@@ -940,11 +964,11 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     const x1 = x0 + Math.max(node.measured.width ?? 0, CARD_W) * vp.zoom;
     const y1 = y0 + Math.max(node.measured.height ?? 0, CARD_H) * vp.zoom;
     const left = canvasLeft + 8, right = box.width - PANE_WIDTH - 24;
-    const top = HEADER_BOTTOM + 8, bottom = box.height - 56;
+    const top = chromeBottom() + 8, bottom = box.height - 56;
     const dx = x1 > right ? right - x1 : x0 < left ? left - x0 : 0;
     const dy = y1 > bottom ? bottom - y1 : y0 < top ? top - y0 : 0;
     if (dx !== 0 || dy !== 0) setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 300 });
-  }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft]);
+  }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom]);
 
   const fileWords = useMemo(() => statsWords(workbooks), [workbooks]);
 
@@ -963,7 +987,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     onIslands: islandsShown,
     onFocus: focusOn,
     onClose: clearSelection,
-  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn]);
+    hubs: hubs?.counts ?? NO_HUBS,
+  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, hubs]);
 
   // Islands whose sheets are all dimmed fade with them.
   const dimmedIslands = useMemo(() => {
@@ -1047,6 +1072,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
             selectedEdgeId={selectedEdge?.id ?? null}
             onSelectEdge={selectEdgeById}
             emphasis={emphasis}
+            words={fileWords}
             style={{
               position: 'absolute', top: Math.max(HEADER_BOTTOM, filterRowBottom + 8), bottom: 16, left: canvasLeft,
               right: paneOpen ? PANE_WIDTH + 32 : 16, transition: slide,
@@ -1074,6 +1100,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           onDirectionChange={setLayoutDirection}
           fitEnabled={fitEnabled}
           onFitToggle={toggleFit}
+          hubsFaded={hubsFaded}
+          onHubsToggle={toggleHubs}
           layoutAlgorithm={layoutAlgorithm}
           onApplyLayoutAlgorithm={handleApplyLayoutAlgorithm}
           onResetLayout={handleResetLayout}
@@ -1198,6 +1226,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
 
       {viewMode === 'graph' && (focus && focusNodeId ? (
         <FocusChain
+          ref={focusChainRef}
           steps={focusChain}
           currentId={focusNodeId}
           focusName={focusChain.find((s) => s.id === focusNodeId)?.label ?? focusNodeId}

@@ -1,6 +1,7 @@
 import type { Node, Edge } from '@xyflow/react';
 import type { EdgeData, LayoutDirection, NodeData } from './graph';
 import { stronglyConnected } from './pathfinder';
+import { compareSheets } from './sheetOrder';
 
 /** Appends to a map's list in place, so building lists stays linear for busy sheets. */
 export function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V): void {
@@ -27,13 +28,36 @@ export const CANVAS_ASPECT = 1.45;
 /** Extra room above an island whose links arc over its sheets. */
 export const ARC_ROOM = 56;
 
+/** The island title's type size and spacing, which `titleWidth` measures by. */
+export const ISLAND_TITLE = { left: 20, icon: 14, gap: 7, fontSize: 12 };
+/** A title never makes an island wider than this; a longer file name is cut with an ellipsis. */
+const MAX_TITLE_W = 380;
+
+/** Room an island needs for its title, estimated from the text for the widest font systems fall back to (DejaVu Sans). */
+function titleWidth(workbookName: string, note: string): number {
+  let ems = 0;
+  for (const ch of `${workbookName}${note}`) {
+    ems += /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uff00-\uff60]|\p{Extended_Pictographic}/u.test(ch) ? 1.05
+      : /[MW@%]/.test(ch) ? 0.95 : /[\p{Lu}\d_]/u.test(ch) ? 0.7 : /[ijlt.,'()[\] -]/.test(ch) ? 0.42 : 0.67;
+  }
+  const { left, icon, gap, fontSize } = ISLAND_TITLE;
+  return Math.min(MAX_TITLE_W, Math.ceil(left + icon + gap * 2 + ems * fontSize + 16));
+}
+
+/** What an island's title says after the file name: how much is in it, in the file's own words. */
+function titleNote(members: Node<NodeData>[]): string {
+  if (members.every((n) => n.data.isExternal)) return 'not loaded';
+  const count = members.filter(isSheet).length;
+  return `${count} ${members.some((n) => n.data.access) ? 'object' : 'sheet'}${count === 1 ? '' : 's'}`;
+}
+
 /** A workbook drawn as a rounded region holding its sheets. */
 export interface Island {
   workbookName: string;
   /** A workbook Tangle only knows from formulas that point at it. */
   external: boolean;
-  /** Sheet nodes in it, not counting named ranges and tables. */
-  sheetCount: number;
+  /** After the name in the title: `4 sheets`, `28 objects` for Access, or `not loaded`. */
+  note: string;
   x: number;
   y: number;
   width: number;
@@ -447,7 +471,7 @@ export function islandsLayout(
   const globalDepth = depths(nodes.map((n) => n.id), edges, back, edgeIndex);
 
   const groups = new Map<string, Node<NodeData>[]>();
-  for (const n of [...nodes].sort((a, b) => a.id.localeCompare(b.id))) {
+  for (const n of [...nodes].sort(compareSheets)) {
     const list = groups.get(n.data.workbookName) ?? [];
     list.push(n);
     groups.set(n.data.workbookName, list);
@@ -459,7 +483,7 @@ export function islandsLayout(
   const cross: 'x' | 'y' = tb ? 'x' : 'y';
 
   // Each island's sheets in columns by how far down the workbook's own chain they
-  // are, wrapped into bands. Inside a column, id order to start.
+  // are, wrapped into bands. Inside a column, tab order to start.
   const islands = [...groups.entries()].map(([name, members]) => {
     const ids = members.map((n) => n.id);
     const depth = depths(ids, edges, back, edgeIndex);
@@ -473,6 +497,7 @@ export function islandsLayout(
       order: Math.min(...ids.map((id) => globalDepth.get(id)!)),
       external: members.every((n) => n.data.isExternal),
       size: members.length,
+      titleWidth: titleWidth(name, titleNote(members)),
     };
   });
   type Island = (typeof islands)[number];
@@ -501,7 +526,7 @@ export function islandsLayout(
     const innerH = tb ? span + CAPSULE_H : offset - (down - CAPSULE_H);
     return {
       local,
-      width: innerW + ISLAND_PAD.x * 2,
+      width: Math.max(innerW + ISLAND_PAD.x * 2, island.titleWidth),
       height: innerH + ISLAND_PAD.top + ISLAND_PAD.bottom + (arcs ? ARC_ROOM : 0),
     };
   };
@@ -631,14 +656,15 @@ export function islandBounds(
         x1 = Math.max(x1, n.position.x + width);
         y1 = Math.max(y1, n.position.y + height);
       }
+      const note = titleNote(members);
       const room = hasArc(members.map((n) => n.id), edges, centre) ? ARC_ROOM : 0;
       return {
         workbookName,
         external: members.every((n) => n.data.isExternal),
-        sheetCount: members.filter(isSheet).length,
+        note,
         x: x0 - ISLAND_PAD.x,
         y: y0 - ISLAND_PAD.top - room,
-        width: x1 - x0 + ISLAND_PAD.x * 2,
+        width: Math.max(x1 - x0 + ISLAND_PAD.x * 2, titleWidth(workbookName, note)),
         height: y1 - y0 + ISLAND_PAD.top + ISLAND_PAD.bottom + room,
       };
     });

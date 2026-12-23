@@ -235,7 +235,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   // The fit the canvas still shows; null once the user pans or zooms away from it.
   const shownFitRef = useRef<FitRequest | null>(null);
   const forgetFit = useCallback(() => { shownFitRef.current = null; }, []);
-  const onMoveStart = useCallback((event: unknown) => {
+  const onMove = useCallback((event: unknown) => {
     if (event) forgetFit(); // moves made by the app carry no event
   }, [forgetFit]);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -1061,7 +1061,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         nodesConnectable={false}
         onSelectionChange={onSelectionChange}
         onPaneClick={onPaneClick}
-        onMoveStart={onMoveStart}
+        onMove={onMove}
         onNodeMouseEnter={onNodeMouseEnter}
         onNodeMouseLeave={onNodeMouseLeave}
         multiSelectionKeyCode="Shift"

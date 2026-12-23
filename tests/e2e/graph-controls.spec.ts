@@ -246,6 +246,7 @@ test('E2E-87: the graph follows the window until the user moves the view', async
   const paneLeft = () => page.locator('aside[aria-label="Statistics"]').evaluate((el) => el.getBoundingClientRect().left)
 
   const wide = await reach()
+  await page.locator('.react-flow__pane').click({ position: { x: 700, y: 180 } }) // a click is not a move
   await page.setViewportSize({ width: 1000, height: 640 })
   await expect.poll(async () => (await reach()).right).toBeLessThan(await paneLeft())
   await expect.poll(async () => (await reach()).bottom).toBeLessThan(640)

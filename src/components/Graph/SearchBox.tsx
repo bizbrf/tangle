@@ -56,6 +56,7 @@ export function SearchBox({ inputRef, query, results, access, onQueryChange, onP
     onPick(result);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return; // Enter confirms the Japanese, Chinese or Korean word being typed
     if (e.key === 'Escape') {
       change('');
       e.currentTarget.blur();

@@ -2,7 +2,7 @@
 // tables, whether or not names and tables are drawn as nodes.
 
 import type { WorkbookFile } from '../types';
-import { normWb, scopedName, type NodeData } from './graph';
+import { normWb, scopedName, sheetOfName, type NodeData } from './graph';
 
 export type SearchKind = 'sheet' | 'workbook' | 'file' | 'name' | 'table';
 
@@ -51,7 +51,9 @@ export function searchModel(workbooks: readonly WorkbookFile[], nodes: readonly 
   };
 
   const sheetNodes = nodes.filter(({ data }) => !data.isNamedRange && !data.isTable);
-  const bySheet = new Map(sheetNodes.map(({ id, data }) => [`${data.workbookName}\u0000${data.sheetName}`.toLowerCase(), id]));
+  // Two loaded files can differ only by case (Model.xlsx, model.xlsx), so a loaded file is found by its exact name
+  const sheetKey = (workbook: string, sheet: string) => `${workbook}\u0000${sheet.toLowerCase()}`;
+  const bySheet = new Map(sheetNodes.map(({ id, data }) => [sheetKey(data.isExternal ? normWb(data.workbookName) : data.workbookName, data.sheetName), id]));
   const byWorkbook = new Map<string, string[]>();
   for (const { id, data } of sheetNodes) {
     const ids = byWorkbook.get(data.workbookName);
@@ -59,20 +61,25 @@ export function searchModel(workbooks: readonly WorkbookFile[], nodes: readonly 
     else byWorkbook.set(data.workbookName, [id]);
   }
   const sheetNode = (workbook: string, sheet: string | undefined) => {
-    const id = sheet ? bySheet.get(`${workbook}\u0000${sheet}`.toLowerCase()) : undefined;
+    const id = sheet ? bySheet.get(sheetKey(workbook, sheet)) : undefined;
     return id ? [id] : [];
   };
 
   // Names and tables drawn as nodes of their own are gone to directly
   const drawnNodes = nodes.filter(({ data }) => data.isNamedRange || data.isTable);
-  const drawnKey = (kind: 'name' | 'table', workbook: string, name: string) => [kind, workbook, name].join('\u0000').toLowerCase();
+  const drawnKey = (kind: 'name' | 'table', workbook: string, name: string) => [kind, workbook, name.toLowerCase()].join('\u0000');
   const drawn = new Map(drawnNodes.map(({ id, data }) =>
     [drawnKey(data.isTable ? 'table' : 'name', data.workbookName, (data.isTable ? data.tableName : data.namedRangeName) ?? data.label), id]));
   const drawnNode = (kind: 'name' | 'table', workbook: string, name: string) => {
     const id = drawn.get(drawnKey(kind, workbook, name));
     return id ? [id] : [];
   };
-  const loadedAs = (file: string) => workbooks.find((wb) => normWb(wb.originalName) === normWb(file))?.name;
+  /** The sheet a range, name or table of another file is on, whether or not that file is loaded. */
+  const linkedSheet = (file: string, sheet: string, remoteName: string | undefined) => {
+    const loaded = workbooks.filter((wb) => normWb(wb.originalName) === normWb(file));
+    if (loaded.length === 0) return sheetNode(normWb(file), sheet);
+    return loaded.flatMap((wb) => sheetNode(wb.name, sheet || (remoteName ? sheetOfName(wb, remoteName) : '')));
+  };
   const firstOf = (...lists: string[][]) => lists.find((ids) => ids.length > 0) ?? [];
 
   for (const { id, data } of sheetNodes) {
@@ -89,7 +96,7 @@ export function searchModel(workbooks: readonly WorkbookFile[], nodes: readonly 
       const scopeSheet = nr.scope === 'sheet' ? nr.scopeSheet ?? '' : '';
       const nodeIds = firstOf(
         drawnNode('name', wb.name, scopedName(nr.name, scopeSheet)),
-        sheetNode(nr.targetWorkbook ? (loadedAs(nr.targetWorkbook) ?? nr.targetWorkbook) : wb.name, nr.targetSheet),
+        nr.targetWorkbook ? linkedSheet(nr.targetWorkbook, nr.targetSheet, nr.targets?.[0]?.remoteName) : sheetNode(wb.name, nr.targetSheet),
         sheetNode(wb.name, scopeSheet),
         byWorkbook.get(wb.name) ?? [],
       );

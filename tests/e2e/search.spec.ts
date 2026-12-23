@@ -16,6 +16,10 @@ test('E2E-88: searching a named range opens the sheet it points at', async ({ pa
   const results = page.getByTestId('search-results')
   await expect(results.getByRole('option')).toHaveCount(1)
   await expect(results.getByRole('option')).toContainText('WACC_Rate')
+  // Enter that only confirms a word typed with an input method leaves the list as it is
+  await field.evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true })))
+  await expect(results).toBeVisible()
+  await expect(field).toBeFocused()
   await field.press('Enter')
   await expect(results).toBeHidden()
   await expect(field).toHaveValue('')

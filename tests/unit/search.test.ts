@@ -80,6 +80,30 @@ describe('searchModel', () => {
     expect(search([parse(reader), parse(cafe)], 'base')[0].nodeIds).toEqual(['Caf\u00e9.xlsx::Inputs']);
   });
 
+  it('keeps files whose names differ only by case apart', () => {
+    const book = (file: string, target: string) => {
+      const b = new Book(file);
+      b.sheet('Inputs').set('A1', 1);
+      b.sheet('Out').set('A1', `=${target}`);
+      b.name(target, 'Inputs!$A$1');
+      return parse(b);
+    };
+    const both = [book('Model.xlsx', 'UpperRate'), book('model.xlsx', 'LowerRate')];
+    expect(search(both, 'upperrate')[0].nodeIds).toEqual(['Model.xlsx::Inputs']);
+    expect(search(both, 'lowerrate')[0].nodeIds).toEqual(['model.xlsx::Inputs']);
+    expect(search(both, 'upperrate', true)[0].nodeIds).toEqual(['[nr]Model.xlsx::UpperRate']);
+  });
+
+  it('follows a name that stands for a name in another loaded workbook', () => {
+    const rates = new Book('Rates.xlsx');
+    rates.sheet('Inputs').set('A1', 0.2);
+    rates.name('TaxRate', 'Inputs!$A$1');
+    const reader = new Book('Reader.xlsx');
+    reader.sheet('Out').set('A1', '=Base');
+    reader.name('Base', '[Rates.xlsx]!TaxRate');
+    expect(search([parse(reader), parse(rates)], 'base')[0].nodeIds).toEqual(['Rates.xlsx::Inputs']);
+  });
+
   it('leads a constant to its whole workbook', () => {
     expect(search([model()], 'debtcap')[0].nodeIds.length).toBeGreaterThan(1);
   });

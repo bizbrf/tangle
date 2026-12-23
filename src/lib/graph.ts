@@ -158,7 +158,7 @@ export function namedRangeOf(wb: WorkbookFile, name: string): { targetSheet: str
   return table ? { targetSheet: table.targetSheet, cells: table.cells } : null;
 }
 
-function sheetOfName(wb: WorkbookFile, name: string): string {
+export function sheetOfName(wb: WorkbookFile, name: string): string {
   return namedRangeOf(wb, name)?.targetSheet ?? '';
 }
 

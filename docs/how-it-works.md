@@ -48,12 +48,14 @@ src/
     pathfinder.ts      paths between two sheets, and sheet loops
     cellGraph.ts       cell-level dependencies inside one workbook, found while parsing
     circular.ts        circular references: cells that depend on themselves, across workbooks too
+    search.ts          finds sheets, workbooks, names and tables by name
     storage.ts         the IndexedDB copies of your files
   components/
     FilePanel/         the sidebar: upload, file list, hide, locate, remove
     Graph/             the canvas and everything floating on it
       GraphView.tsx    the main screen: owns view state and wires the pieces together
-      Toolbar.tsx      header, tabs, search, view options
+      Toolbar.tsx      header, tabs, view options
+      SearchBox.tsx    the search field and its list of results
       SheetNode.tsx    a sheet capsule;  WeightedEdge.tsx  a link
       DetailPanel.tsx  the right-hand pane for a selected sheet or link
       StatsPanel.tsx   the right-hand pane when nothing is selected

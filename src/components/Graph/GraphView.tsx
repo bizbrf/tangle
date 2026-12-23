@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -42,11 +42,13 @@ import { StatsPanel } from './StatsPanel';
 import { ProblemsPanel } from './ProblemsPanel';
 import { EmptyState } from './EmptyState';
 import { MatrixView } from './MatrixView';
+import { SearchBox } from './SearchBox';
 import { glassStyle, pressedStyle, toolbarButtonBaseStyle, toolbarRowStyle } from './toolbarStyles';
 import { parseUrlState, withUrlState } from './urlState';
 import { emphasisFor, isEdgeEmphasized } from './emphasis';
 import { findHubs, type HubCount } from '../../lib/hubs';
 import { linksToCsv } from '../../lib/linksCsv';
+import { searchModel, type SearchResult } from '../../lib/search';
 import { findProblems, problemsToCsv } from '../../lib/problems';
 import { EDGE_KINDS } from './edge-helpers';
 import { viewportForBounds } from './fitViewport';
@@ -513,6 +515,20 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     });
   }, [nodes, setNodes, setEdges, fitView, getViewport]);
 
+  /** Select several nodes, such as a workbook's sheets, and bring them into view. */
+  const showNodes = useCallback((ids: string[]) => {
+    const picked = new Set(ids);
+    setSelectedNodes(nodes.filter((n) => picked.has(n.id)));
+    setSelectedEdge(null);
+    // React Flow's own selected flags too, so the canvas shows what the pane lists
+    setNodes((current) => current.map((n) => ({ ...n, selected: picked.has(n.id) })));
+    setEdges((current) => current.map((e) => (e.selected ? { ...e, selected: false } : e)));
+    setViewMode('graph');
+    requestAnimationFrame(() => {
+      fitView({ nodes: ids.map((id) => ({ id })), padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 400 });
+    });
+  }, [nodes, setNodes, setEdges, fitView]);
+
   // Clear paths when selection changes
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -607,24 +623,15 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     if (matchIds.length === 0) return;
     locatedFileRef.current = highlightedFile;
 
-    // Sync selection to highlighted file — also flip RF's per-node selected
-    // flag so the canvas halo matches what styledEdges sees.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSelectedNodes(nodes.filter((n) => matchIds.includes(n.id)));
-    setSelectedEdge(null);
-    setNodes((current) => current.map((n) => ({ ...n, selected: matchIds.includes(n.id) })));
-
-    // fitView after a frame so React Flow has updated
-    requestAnimationFrame(() => {
-      fitView({ nodes: matchIds.map((id) => ({ id })), padding: paddingRef.current, duration: 400 });
-    });
+    showNodes(matchIds);
 
     // Auto-clear highlight after 3 seconds
     clearTimeout(highlightTimerRef.current);
     highlightTimerRef.current = setTimeout(() => {
       onHighlightClear?.();
     }, 3000);
-  }, [highlightedFile, nodes, fitView, onHighlightClear, setNodes]);
+  }, [highlightedFile, nodes, showNodes, onHighlightClear]);
   useEffect(() => () => clearTimeout(highlightTimerRef.current), []);
 
   // ── Keyboard shortcuts ────────────────────────────────────────────────────
@@ -660,46 +667,18 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [viewMode, layoutDirection, fitEnabled, toggleFit, changeView]);
 
-  // Search: compute matching node IDs (declared before handlers that reference it)
-  const searchMatchIds = useMemo<Set<string> | null>(() => {
-    if (!searchQuery.trim()) return null;
-    const q = searchQuery.trim().toLowerCase();
-    const ids = new Set<string>();
-    for (const node of nodes) {
-      const d = node.data as NodeData;
-      const label = (d.label ?? '').toLowerCase();
-      const sheet = (d.sheetName ?? '').toLowerCase();
-      const workbook = (d.workbookName ?? '').toLowerCase();
-      const namedRange = (d.namedRangeName ?? '').toLowerCase();
-      const table = (d.tableName ?? '').toLowerCase();
-      if (label.includes(q) || sheet.includes(q) || workbook.includes(q) || namedRange.includes(q) || table.includes(q)) {
-        ids.add(node.id);
-      }
-    }
-    return ids;
-  }, [searchQuery, nodes]);
-
-  // ── Search handlers ──────────────────────────────────────────────────────────
-  const closeSearch = useCallback(() => {
+  // While a search is typed, the sheets its results lead to stay lit and the rest fade.
+  const searchResults = useMemo(() => searchModel(visibleWorkbooks, nodes, searchQuery), [visibleWorkbooks, nodes, searchQuery]);
+  const searchMatchIds = useMemo(
+    // A constant's name leads to its whole workbook, which would light everything
+    () => (searchQuery.trim() ? new Set(searchResults.filter((r) => r.kind !== 'name' || r.nodeIds.length === 1).flatMap((r) => r.nodeIds)) : null),
+    [searchQuery, searchResults],
+  );
+  const handleSearchPick = useCallback((result: SearchResult) => {
     setSearchQuery('');
-    searchInputRef.current?.blur();
-  }, []);
-
-  const handleSearchChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
-    setSearchQuery(e.target.value);
-  }, []);
-
-  const handleSearchKeyDown = useCallback((e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Escape') {
-      closeSearch();
-      return;
-    }
-    if (e.key === 'Enter' && searchMatchIds && searchMatchIds.size > 0) {
-      const firstMatchId = Array.from(searchMatchIds)[0];
-      fitView({ nodes: [{ id: firstMatchId }], padding: paddingRef.current, maxZoom: Math.max(getViewport().zoom, 1), duration: 400 });
-    }
-  }, [closeSearch, searchMatchIds, fitView, getViewport]);
-
+    if (result.nodeIds.length === 1) handleNavigateToNode(result.nodeIds[0]);
+    else if (result.nodeIds.length > 1) showNodes(result.nodeIds);
+  }, [handleNavigateToNode, showNodes]);
 
   const animateLayoutUpdate = useCallback((nextNodes: Node<NodeData>[], fitTo?: { ids: string[]; headingY: number }) => {
     setNodes((current) => {
@@ -1178,27 +1157,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></svg>
           {problems.length > 0 && problems.length.toLocaleString()}
         </button>
-        <label
-          data-testid="search-bar"
-          style={{ ...glassStyle, display: 'flex', alignItems: 'center', gap: 6, width: 210, minWidth: 36, flexShrink: 1, height: 36, padding: '0 12px', boxSizing: 'border-box', borderRadius: 18, color: C.textSecondary, pointerEvents: 'auto' }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" /></svg>
-          <input
-            ref={searchInputRef}
-            type="search"
-            value={searchQuery}
-            onChange={handleSearchChange}
-            onKeyDown={handleSearchKeyDown}
-            placeholder="Search sheets"
-            aria-label="Search sheets"
-            style={{ flex: 1, minWidth: 0, border: 0, outline: 0, background: 'transparent', fontSize: 13, color: C.textPrimary, caretColor: C.accent }}
-          />
-          {searchMatchIds !== null && (
-            <span style={{ fontSize: 11, fontWeight: 600, color: searchMatchIds.size > 0 ? C.accent : C.textMuted, whiteSpace: 'nowrap' }}>
-              {searchMatchIds.size}
-            </span>
-          )}
-        </label>
+        <SearchBox inputRef={searchInputRef} query={searchQuery} results={searchResults} access={!fileWords.excel} onQueryChange={setSearchQuery} onPick={handleSearchPick} />
       </header>
 
 

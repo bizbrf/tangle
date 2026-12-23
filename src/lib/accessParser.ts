@@ -12,6 +12,7 @@
 
 import { Buffer } from 'buffer';
 import MDBReader from 'mdb-reader';
+import { lockedFile } from './fileKinds';
 import type {
   AccessObject, AccessQueryType, ParsedSheet, SheetReference, SheetWorkload, WorkbookFile,
 } from '../types';
@@ -75,8 +76,10 @@ export function parseAccessFromBuffer(buffer: ArrayBuffer, fileName: string, id:
   g.Buffer ??= Buffer;
   let reader: MDBReader;
   try {
-    reader = new MDBReader(Buffer.from(buffer));
+    reader = new MDBReader(Buffer.from(buffer), { password: '' });
   } catch (error) {
+    // Only an encrypted database gets as far as its password, or a kind of encryption mdb-reader doesn't know
+    if (/password|encrypt|not implemented/i.test((error as Error).message)) throw lockedFile(fileName);
     throw new Error(`Could not read "${fileName}" as an Access database: ${(error as Error).message}`, { cause: error });
   }
 

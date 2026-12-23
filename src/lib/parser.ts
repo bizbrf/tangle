@@ -459,6 +459,9 @@ export function extractReferences(
     }
 
     workload.totalFormulas++;
+    // Most formulas in a big model read only their own sheet, so the passes for other sheets and books are skipped
+    const qualified = maskedFormula.includes('!');
+    const bracketed = maskedFormula.includes('[');
 
     let match: RegExpExecArray | null;
     // Group matches per (workbook, sheet) pair within this formula
@@ -541,14 +544,14 @@ export function extractReferences(
     // for a local one.
     const externalSpans3D: Array<[number, number]> = [];
     REF_3D_RE.lastIndex = 0;
-    while ((match = REF_3D_RE.exec(maskedFormula)) !== null) {
+    while (qualified && (match = REF_3D_RE.exec(maskedFormula)) !== null) {
       if (externalWorkbookBefore(maskedFormula, match.index)) {
         externalSpans3D.push([match.index, match.index + match[0].length]);
       }
     }
 
     REF_WITH_CELL_RE.lastIndex = 0;
-    while ((match = REF_WITH_CELL_RE.exec(maskedFormula)) !== null) {
+    while (qualified && (match = REF_WITH_CELL_RE.exec(maskedFormula)) !== null) {
       const [, wbQuoted, sheetQuoted, wbUnquoted, sheetUnquoted, cellRange] = match;
       if (!wbQuoted && sheetQuoted && match.index > 0 && maskedFormula[match.index - 1] === ']') {
         continue;
@@ -566,7 +569,7 @@ export function extractReferences(
     }
 
     MALFORMED_EXT_QUOTED_RE.lastIndex = 0;
-    while ((match = MALFORMED_EXT_QUOTED_RE.exec(maskedFormula)) !== null) {
+    while (qualified && bracketed && (match = MALFORMED_EXT_QUOTED_RE.exec(maskedFormula)) !== null) {
       const [, wbMalformed, sheetMalformed, cellRange] = match;
       addFormulaReference(wbMalformed, unescapeQuotedSheetName(sheetMalformed), cellRange);
     }
@@ -652,7 +655,7 @@ export function extractReferences(
     // Tables in other workbooks: [1]!Sales[Amount]. buildGraph finds the
     // table's sheet in that workbook when it is loaded.
     EXTERNAL_TABLE_RE.lastIndex = 0;
-    while ((match = EXTERNAL_TABLE_RE.exec(maskedFormula)) !== null) {
+    while (qualified && bracketed && (match = EXTERNAL_TABLE_RE.exec(maskedFormula)) !== null) {
       const [, wbQuoted, wbUnquoted, name] = match;
       const index = wbQuoted ?? wbUnquoted;
       const targetWorkbook = externalLinks.get(index)?.file ?? linkMap.get(index) ?? index;
@@ -673,14 +676,14 @@ export function extractReferences(
     // Plain references to cells on this sheet: B6, $C$1:$C$9
     LOCAL_CELL_RE.lastIndex = 0;
     while ((match = LOCAL_CELL_RE.exec(namesFormula)) !== null) {
-      if (namesFormula.includes('[') && insideBrackets(namesFormula, match.index)) continue;
+      if (bracketed && insideBrackets(namesFormula, match.index)) continue;
       workload.withinSheetRefs++;
       ownReads.push(match[0]);
     }
 
     // Fourth pass: [@Rate], [Rate] and [[#This Row],[Rate]] with no table
     // name, in a formula inside a table, read that table
-    if (maskedFormula.includes('[')) {
+    if (bracketed) {
       let home: ExcelTable | null | undefined;
       for (let i = 0; i < maskedFormula.length; i++) {
         if (maskedFormula[i] !== '[') continue;
@@ -702,7 +705,7 @@ export function extractReferences(
     }
 
     REF_3D_RE.lastIndex = 0;
-    while ((match = REF_3D_RE.exec(maskedFormula)) !== null) {
+    while (qualified && (match = REF_3D_RE.exec(maskedFormula)) !== null) {
       const [, startQuoted, endQuoted, startUnquoted, endUnquoted, cellRange] = match;
       add3D(
         externalWorkbookBefore(maskedFormula, match.index),
@@ -717,7 +720,7 @@ export function extractReferences(
     // where the name points; when it does not, the sheet is left empty and
     // buildGraph resolves the name against the loaded workbook.
     EXTERNAL_NAME_RE.lastIndex = 0;
-    while ((match = EXTERNAL_NAME_RE.exec(maskedFormula)) !== null) {
+    while (qualified && bracketed && (match = EXTERNAL_NAME_RE.exec(maskedFormula)) !== null) {
       const [, wbQuoted, wbUnquoted, name] = match;
       const index = wbQuoted ?? wbUnquoted;
       const link = externalLinks.get(index);
@@ -790,7 +793,7 @@ function formulaDeps(
  * from IndexedDB).
  */
 export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fileId: string): WorkbookFile {
-  const wb = XLSX.read(data, { type: 'array', cellFormula: true, bookFiles: true });
+  const wb = XLSX.read(data, { type: 'array', cellFormula: true, cellText: false, cellHTML: false, bookFiles: true });
   const parts = new WorkbookParts(wb);
   const externalLinks = readExternalLinks(parts);
   const linkMap = linkFiles(externalLinks);

@@ -233,6 +233,35 @@ test('E2E-37: selecting a node keeps the user\'s zoom', async ({ page }) => {
   expect(scale(await transform())).toBe(scale(zoomed))
 })
 
+// E2E-87: Resizing the window fits the graph to its new size, unless the user has moved the view.
+test('E2E-87: the graph follows the window until the user moves the view', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await uploadFiles(page, ['models/three-statement/Drivers.xlsx', 'models/three-statement/Operating-Model.xlsx'])
+  await waitForNodes(page)
+  await page.waitForTimeout(800)
+  const reach = () => page.getByTestId('island').evaluateAll((els) => {
+    const boxes = els.map((el) => el.getBoundingClientRect())
+    return { left: Math.min(...boxes.map((b) => b.left)), right: Math.max(...boxes.map((b) => b.right)), bottom: Math.max(...boxes.map((b) => b.bottom)) }
+  })
+  const paneLeft = () => page.locator('aside[aria-label="Statistics"]').evaluate((el) => el.getBoundingClientRect().left)
+
+  const wide = await reach()
+  await page.setViewportSize({ width: 1000, height: 640 })
+  await expect.poll(async () => (await reach()).right).toBeLessThan(await paneLeft())
+  await expect.poll(async () => (await reach()).bottom).toBeLessThan(640)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect.poll(async () => Math.abs((await reach()).right - wide.right)).toBeLessThan(2)
+
+  // After a zoom of the user's own the view stays where they put it
+  await page.getByRole('button', { name: 'Zoom In' }).click()
+  await page.waitForTimeout(500)
+  const zoom = () => page.locator('.react-flow__viewport').evaluate((el) => getComputedStyle(el).transform.split(',')[0])
+  const zoomed = await zoom()
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.waitForTimeout(700)
+  expect(await zoom()).toBe(zoomed)
+})
+
 // E2E-37b: The pane never hides the sheet it describes: selecting a sheet
 // under the right-hand pane pans it into the free canvas.
 test('E2E-37b: a selected sheet under the pane slides into view', async ({ page }) => {

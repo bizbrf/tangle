@@ -8,6 +8,7 @@ import {
   ControlButton,
   useNodesInitialized,
   useNodesState,
+  useStore,
   useStoreApi,
   useEdgesState,
   useReactFlow,
@@ -231,6 +232,12 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     pendingFitRef.current = request;
     setFitTick((t) => t + 1);
   }, []);
+  // The fit the canvas still shows; null once the user pans or zooms away from it.
+  const shownFitRef = useRef<FitRequest | null>(null);
+  const forgetFit = useCallback(() => { shownFitRef.current = null; }, []);
+  const onMove = useCallback((event: unknown) => {
+    if (event) forgetFit(); // moves made by the app carry no event
+  }, [forgetFit]);
   const canvasRef = useRef<HTMLDivElement>(null);
   // The filter row wraps on a narrow window; the matrix starts below wherever it ends.
   const [filterRowBottom, setFilterRowBottom] = useState(HEADER_BOTTOM);
@@ -281,6 +288,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     // A node not yet measured (a file just added) would be left out of the bounds: wait for it.
     if (shown.length === 0 || shown.some((id) => !getInternalNode(id)?.measured.width)) return;
     pendingFitRef.current = null;
+    shownFitRef.current = request;
     const px = (value: Px) => parseFloat(value);
     const right = px(request.padding.right), left = px(request.padding.left);
     // Measured as the fit runs: the filter row may have wrapped, and Focus just added its row and the chain strip
@@ -537,6 +545,20 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   useEffect(() => {
     if (fitEnabledRef.current) fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 300 });
   }, [canvasLeft, fitView]);
+
+  // A resized window gets the same fit again, unless auto-fit is off or the user has moved the view since.
+  // Read from React Flow's store, so the fit runs with the size it has already taken in.
+  const canvasSize = useStore((state) => `${state.width}x${state.height}`);
+  const fittedSizeRef = useRef(canvasSize);
+  useEffect(() => {
+    if (fittedSizeRef.current === canvasSize) return;
+    fittedSizeRef.current = canvasSize;
+    const timer = setTimeout(() => {
+      const shown = shownFitRef.current;
+      if (shown && fitEnabledRef.current) fitView({ ...shown, padding: paddingRef.current, duration: 200 });
+    }, 120); // once the window's edge has stopped moving
+    return () => clearTimeout(timer);
+  }, [canvasSize, fitView]);
 
   // New graph data replaces the canvas. Picking a layout only moves nodes (applyLayout).
   useEffect(() => {
@@ -1042,6 +1064,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         nodesConnectable={false}
         onSelectionChange={onSelectionChange}
         onPaneClick={onPaneClick}
+        onMove={onMove}
         onNodeMouseEnter={onNodeMouseEnter}
         onNodeMouseLeave={onNodeMouseLeave}
         multiSelectionKeyCode="Shift"
@@ -1057,6 +1080,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           position="bottom-right"
           showInteractive={false}
           showFitView={false}
+          onZoomIn={forgetFit}
+          onZoomOut={forgetFit}
           style={{ right: paneOpen ? PANE_WIDTH + 12 : 4, bottom: 4, transition: 'right 0.3s' }}
         >
           <ControlButton

@@ -170,7 +170,7 @@ html, body, #root {
   border: 1px solid var(--tg-border) !important;
   border-radius: var(--tg-panel-radius) !important;
   overflow: hidden;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6) !important;
+  box-shadow: var(--tg-glass-shadow) !important;
 }
 .react-flow__controls-button {
   background: transparent !important;
@@ -188,13 +188,6 @@ html, body, #root {
 .react-flow__controls-button svg {
   fill: inherit !important;
   max-width: 12px !important;
-}
-.react-flow__minimap {
-  background: var(--tg-surface) !important;
-  border: 1px solid var(--tg-border) !important;
-  border-radius: var(--tg-panel-radius) !important;
-  overflow: hidden;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6) !important;
 }
 .react-flow__edge-text {
   fill: var(--tg-accent) !important;

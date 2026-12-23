@@ -24,6 +24,8 @@ export interface SheetCardContextValue {
   /** Focus on this sheet; while focused, focusing another one remembers the last for Back. */
   onFocus: (nodeId: string) => void;
   onClose: () => void;
+  /** A picture of the graph is being taken: sheets show as capsules. */
+  exporting: boolean;
   /** Hubs whose resting links are faded to a count chip. */
   hubs: Map<string, HubCount>;
 }
@@ -34,5 +36,6 @@ export const SheetCardContext = createContext<SheetCardContextValue>({
   onIslands: false,
   onFocus: () => {},
   onClose: () => {},
+  exporting: false,
   hubs: new Map(),
 });

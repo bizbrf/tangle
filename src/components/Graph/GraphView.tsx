@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -727,6 +728,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   );
 
   // ── Export graph as PNG ──────────────────────────────────────────────────────
+  const [exporting, setExporting] = useState(false);
   const handleExportPng = useCallback(() => {
     const viewport = document.querySelector('.react-flow__viewport') as HTMLElement | null;
     if (!viewport || nodes.length === 0) return;
@@ -737,12 +739,14 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     // The theme's colour, not var(--tg-bg): a canvas can't read CSS variables and would paint black
     const background = getComputedStyle(viewport).getPropertyValue('--tg-bg').trim() || '#ffffff';
 
+    // Cards are sized for the screen's zoom and would cover sheets, so they close until the picture is taken
+    flushSync(() => setExporting(true));
     toPng(viewport, {
       backgroundColor: background,
       width: area.width,
       height: area.height,
       pixelRatio,
-      // Open cards and tooltips are sized for the screen's zoom, and would cover sheets
+      // A link's tooltip is for the screen too
       filter: (el) => !(el instanceof HTMLElement && el.dataset.overlay !== undefined),
       style: {
         width: `${area.width}px`,
@@ -759,7 +763,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
       document.body.removeChild(a);
     }).catch((err) => {
       console.error('Failed to export PNG:', err);
-    });
+    }).finally(() => setExporting(false));
   }, [nodes, getViewport]);
 
   // Clean up any pending reorganize timer on unmount
@@ -995,8 +999,9 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     onIslands: islandsShown,
     onFocus: focusOn,
     onClose: clearSelection,
+    exporting,
     hubs: hubs?.counts ?? NO_HUBS,
-  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, hubs]);
+  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, exporting, hubs]);
 
   // Islands whose sheets are all dimmed fade with them.
   const dimmedIslands = useMemo(() => {

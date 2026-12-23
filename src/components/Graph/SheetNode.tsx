@@ -80,7 +80,6 @@ function CardFrame({ open, children }: { open: boolean; children: ReactNode }) {
   return (
     <div
       data-testid={open ? 'sheet-card' : 'sheet-peek'}
-      data-overlay
       className={open ? 'nodrag nopan' : undefined}
       onClick={open ? stop : undefined}
       style={{
@@ -110,7 +109,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const { title, badge, where, meta } = describe(data);
   const open = card.cardNodeId === id;
   const peek = hovered && !open;
-  const covered = peek || open; // the card has its own background and ring; the capsule's corners would show around it
+  const covered = (peek || open) && !card.exporting; // the card has its own background and ring; the capsule's corners would show around it
   const focused = card.focusNodeId === id;
   const hub = card.hubs.get(id);
 

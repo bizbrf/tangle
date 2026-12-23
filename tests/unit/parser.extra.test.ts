@@ -10,7 +10,8 @@
 //   - extractReferences: plain within-sheet ref (no workbook prefix, same sheet)
 import * as XLSX from 'xlsx'
 import { describe, it, expect } from 'vitest'
-import { extractNamedRanges, extractReferences } from '../../src/lib/parser'
+import { buildGraph } from '../../src/lib/graph'
+import { extractNamedRanges, extractReferences, parseWorkbookFromBuffer } from '../../src/lib/parser'
 import type { NamedRange } from '../../src/types'
 
 // ── PARSE-14: extractNamedRanges — sheet-scoped named ranges ─────────────────
@@ -216,5 +217,28 @@ describe('extractReferences — null sheet guard (PARSE-18)', () => {
     const { references, workload } = extractReferences(null as any, 'Sheet1', 'test.xlsx', new Map(), new Map())
     expect(references).toHaveLength(0)
     expect(workload.totalFormulas).toBe(0)
+  })
+})
+
+describe('links to a file the workbook only numbers', () => {
+  const book = (file: string) => {
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, { A1: { t: 'n', v: 1, f: '[1]Data!A1+[1]!Rate' }, '!ref': 'A1' }, 'Out')
+    wb.Workbook = { Names: [{ Name: 'Far', Ref: '[1]Data!$B$1' }] }
+    return parseWorkbookFromBuffer(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer, file, file)
+  }
+
+  it('PARSE-22: says whose link it is, for references and names, and keeps the formula as written', () => {
+    const { sheets, namedRanges } = book('Report.xlsx')
+    expect(new Set(sheets[0].references.map((r) => r.targetWorkbook))).toEqual(new Set(['Unknown file 1 (Report.xlsx)']))
+    expect(sheets[0].references[0].formula).toBe('[1]Data!A1+[1]!Rate')
+    expect(namedRanges[0].targetWorkbook).toBe('Unknown file 1 (Report.xlsx)')
+  })
+
+  it('PARSE-23: two workbooks do not share a file because both number it 1', () => {
+    const { nodes, edges } = buildGraph([book('Report.xlsx'), book('Budget.xlsx')])
+    const unknown = nodes.filter((n) => n.data.isExternal).map((n) => n.data.workbookName)
+    expect(new Set(unknown)).toEqual(new Set(['Unknown file 1 (Report.xlsx)', 'Unknown file 1 (Budget.xlsx)']))
+    expect(edges.every((e) => e.source.includes(e.target.split('::')[0]))).toBe(true)
   })
 })

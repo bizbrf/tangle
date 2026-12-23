@@ -818,11 +818,25 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
       ...(unlisted.broken || unlisted.indirect ? { unlistedIssues: unlisted } : {}),
     };
   });
+  nameUnknownFiles(sheets, namedRanges, deps, fileName);
   const linkTargets = [...externalLinks.values()].map(({ file, path }) => ({ file, path }));
   return {
     id: fileId, name: fileName, originalName: fileName, sheets, namedRanges, tables, cellCheck: analyzeCells(deps),
     ...(linkTargets.length ? { linkTargets } : {}),
   };
+}
+
+/**
+ * A formula names a linked file by number ([1]Sheet!A1), and the workbook says
+ * which file that is. When it doesn't, the number alone means nothing on the
+ * graph, and another workbook's [1] is another file, so say whose link it is.
+ */
+function nameUnknownFiles(sheets: ParsedSheet[], namedRanges: NamedRange[], deps: FormulaDeps[], fileName: string) {
+  const isNumber = (workbook: string | null): workbook is string => workbook !== null && /^\d+$/.test(workbook);
+  const unknown = (index: string) => `Unknown file ${index} (${fileName})`;
+  const targets = [...sheets.flatMap((s) => s.references), ...namedRanges, ...namedRanges.flatMap((nr) => nr.targets ?? [])];
+  for (const target of targets) if (isNumber(target.targetWorkbook)) target.targetWorkbook = unknown(target.targetWorkbook);
+  for (const { external } of deps) for (const read of external) if (isNumber(read.workbook)) read.workbook = unknown(read.workbook);
 }
 
 /** Undo SheetJS's shifting of sheet names like Q1 or M01 in shared formulas. */

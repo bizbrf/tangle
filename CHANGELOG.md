@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A linked file with no name says so.** When a workbook doesn't say which file its `[1]` link means, the graph showed a file called "1", and joined the "1" of two workbooks into one. It now reads "Unknown file 1 (Report.xlsx)", one for each workbook.
 - **Long sheet names show in full.** "Income Statement" and "Exhibit 3 - Paid Triangle" were cut off on their capsules. A long name now wraps onto a second line, between words where it can.
 - **The graph follows the window.** Resizing the window left the graph at its old size, half of it off the edge or adrift in a corner. It now fits the new size, unless auto-fit is off or you have moved the view yourself.
 - **File names stay readable under many links.** Links coming down from another island ran through the letters of the island's title; they now pass under it.

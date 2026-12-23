@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - **A sheet's details no longer open under the pane.** Pointing at a sheet beside the pane on the right hid half of its details behind it. They now open to the left there.
+- **A file that can't be opened is never passed over in silence.** Messages about failed, skipped or replaced files showed only in the sidebar, which starts closed. They now appear over the graph as well, and when several files fail, each reason is given with its files.
 - **A linked file with no name says so.** When a workbook doesn't say which file its `[1]` link means, the graph showed a file called "1", and joined the "1" of two workbooks into one. It now reads "Unknown file 1 (Report.xlsx)", one for each workbook.
 - **Link tooltips open only when you point at a link.** Focusing a sheet or jumping to one could slide a link under the resting pointer and leave its tooltip open behind the sheet's card. Pointing at the middle of a link no longer makes its tooltip flicker.
 - **Softer shadows in Light.** The zoom buttons, link counts and link tooltips cast near-black shadows made for a dark canvas. They now use the same shadow as the other panels.

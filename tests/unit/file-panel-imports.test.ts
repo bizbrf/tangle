@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkbookFile, SheetWorkload } from '../../src/types'
-import { formatImportNotice, planImport, resolveImportedWorkbooks } from '../../src/components/FilePanel/importUtils'
+import { formatImportFailures, formatImportNotice, planImport, resolveImportedWorkbooks } from '../../src/components/FilePanel/importUtils'
 
 const zeroWorkload: SheetWorkload = {
   totalFormulas: 0, withinSheetRefs: 0, crossSheetRefs: 0, crossFileRefs: 0, brokenRefs: 0, indirectRefs: 0,
@@ -98,5 +98,29 @@ describe('file import helpers', () => {
     const note = formatImportNotice(empty, { lockFiles: ['~$Budget.xlsx'], unsupported: ['comps.csv'] })
     expect(note).toContain('Skipped ~$Budget.xlsx: Excel makes this lock file')
     expect(note).toContain('Skipped comps.csv: Tangle reads Excel and Access files.')
+  })
+})
+
+describe('formatImportFailures', () => {
+  const locked = 'needs a password to open. Save a copy without one in Excel and add that.'
+  const damaged = "isn't a valid Excel file. It may be damaged, or another kind of file renamed."
+
+  it('says why one file was refused, or that it could not be loaded', () => {
+    expect(formatImportFailures([{ name: 'Payroll.xlsx', reason: locked }])).toBe(`Payroll.xlsx ${locked}`)
+    expect(formatImportFailures([{ name: 'Odd.xlsx', reason: null }])).toBe('Could not load "Odd.xlsx".')
+  })
+
+  it('gives each reason once with its files, and the files with no reason last', () => {
+    const failures = [
+      { name: 'Odd.xlsx', reason: null },
+      ...['Jan', 'Feb', 'Mar', 'Apr', 'May'].map((m) => ({ name: `${m}.xlsx`, reason: locked })),
+      { name: 'Comps.xlsx', reason: damaged },
+    ]
+    expect(formatImportFailures(failures).split('\n')).toEqual([
+      'Could not load 7 files.',
+      `Jan.xlsx, Feb.xlsx, Mar.xlsx and 2 more: ${locked}`,
+      `Comps.xlsx: ${damaged}`,
+      'Odd.xlsx',
+    ])
   })
 })

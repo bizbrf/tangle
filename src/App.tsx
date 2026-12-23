@@ -4,7 +4,7 @@ import { GraphView } from './components/Graph/GraphView';
 import { TangleLogo } from './components/ui/TangleLogo';
 import { saveFile, loadAllFiles, removeFile, clearAllFiles, type StoredFile } from './lib/storage';
 import { parseFileAsync } from './lib/parseAsync';
-import { planImport, resolveImportedWorkbooks, type ImportedFile, type ImportPlan } from './components/FilePanel/importUtils';
+import { planImport, resolveImportedWorkbooks, type ImportedFile, type ImportMessage, type ImportPlan } from './components/FilePanel/importUtils';
 import { C } from './components/Graph/constants';
 import type { WorkbookFile } from './types';
 
@@ -32,6 +32,47 @@ function ReadingPill({ reading }: { reading: ReadingProgress }) {
           style={{ display: 'block', height: '100%', borderRadius: 2, background: C.accent, width: `${Math.max(12, (done / total) * 100)}%`, transition: 'width 0.3s' }}
         />
       </span>
+    </div>
+  );
+}
+
+/** How long a message that needs nothing done stays up. */
+const NOTICE_MS = 8000;
+
+/** Says what the last import couldn't do while the sidebar, which also says it, is closed. */
+function ImportToast({ message, onClose }: { message: ImportMessage; onClose: () => void }) {
+  const { error, notice } = message;
+  // A failed file waits to be read; a notice alone goes by itself
+  useEffect(() => {
+    if (error) return;
+    const timer = setTimeout(onClose, NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [error, notice, onClose]);
+  return (
+    <div
+      data-testid="import-toast"
+      role={error ? 'alert' : 'status'}
+      className="tg-glass flex items-start"
+      style={{
+        position: 'absolute', left: '50%', bottom: 72, transform: 'translateX(-50%)', zIndex: 40,
+        width: 'max-content', maxWidth: 'min(420px, calc(100vw - 32px))', boxSizing: 'border-box', gap: 10,
+        padding: '12px 10px 12px 16px', borderRadius: 18, fontSize: 12, lineHeight: 1.5, color: C.textPrimary, overflowWrap: 'anywhere',
+      }}
+    >
+      <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0, marginTop: 6, background: C.amber }} />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+        {error && <span style={{ whiteSpace: 'pre-line' }}>{error}</span>}
+        {notice && <span style={{ color: C.textSecondary }}>{notice}</span>}
+      </div>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Dismiss"
+        title="Dismiss"
+        style={{ width: 24, height: 24, margin: '-3px 0', flexShrink: 0, border: 0, borderRadius: 12, padding: 0, background: 'transparent', color: C.textMuted, cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
+      >
+        ×
+      </button>
     </div>
   );
 }
@@ -94,6 +135,8 @@ export default function App() {
   const restoredRef = useRef<Promise<void>>(Promise.resolve());
   const whenRestored = useCallback(() => restoredRef.current, []);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [importMessage, setImportMessage] = useState<ImportMessage | null>(null);
+  const closeToast = useCallback(() => { setImportMessage(null); setStorageError(null); }, []);
   const [sidebarOpen, setSidebarOpen] = useState(readSidebarOpen);
 
   useEffect(() => {
@@ -234,7 +277,12 @@ export default function App() {
         />
       </div>
 
-      {reading && <ReadingPill reading={reading} />}
+      {reading ? <ReadingPill reading={reading} /> : !sidebarOpen && (importMessage || storageError) && (
+        <ImportToast
+          message={{ error: [importMessage?.error, storageError].filter(Boolean).join('\n') || null, notice: importMessage?.notice ?? null }}
+          onClose={closeToast}
+        />
+      )}
 
       <aside
         className="app-sidebar tg-glass flex flex-col"
@@ -265,6 +313,8 @@ export default function App() {
             onStorageErrorDismiss={() => setStorageError(null)}
             onReadingStart={startReading}
             whenRestored={whenRestored}
+            message={importMessage}
+            onMessage={setImportMessage}
           />
         </div>
         <div className="flex items-center gap-2" style={{ padding: '10px 18px 14px', fontSize: 11, color: C.textMuted }}>

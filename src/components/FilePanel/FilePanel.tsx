@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from 'react';
 import type { WorkbookFile } from '../../types';
 import { isLockFile, isSupportedFile, SUPPORTED_EXTENSIONS, UnreadableFileError } from '../../lib/fileKinds';
 import { parseFileAsync } from '../../lib/parseAsync';
-import { formatImportNotice, type ImportedFile, type ImportPlan } from './importUtils';
+import { formatImportFailures, formatImportNotice, type ImportFailure, type ImportMessage, type ImportedFile, type ImportPlan } from './importUtils';
 import { C, alpha } from '../Graph/constants';
 
 interface FilePanelProps {
@@ -20,6 +20,9 @@ interface FilePanelProps {
   onStorageErrorDismiss?: () => void;
   /** Starts showing progress for a batch of files being read; the tracker reports each file and the end. */
   onReadingStart?: (total: number) => ReadingTracker;
+  /** What the last import left to say, and a way to change it; the page shows it while this panel is closed. */
+  message: ImportMessage | null;
+  onMessage: (message: ImportMessage | null) => void;
   /** Resolves once files saved last time are restored, so an upload is planned against them. */
   whenRestored?: () => Promise<void>;
 }
@@ -101,11 +104,10 @@ function IconEye({ hidden }: { hidden: boolean }) {
   );
 }
 
-export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocateFile, hiddenFiles, onToggleHidden, onClearAll, restoredCount, onRestoredDismiss, storageError, onStorageErrorDismiss, onReadingStart, whenRestored }: FilePanelProps) {
+export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocateFile, hiddenFiles, onToggleHidden, onClearAll, restoredCount, onRestoredDismiss, storageError, onStorageErrorDismiss, onReadingStart, whenRestored, message, onMessage }: FilePanelProps) {
   const [dragging, setDragging] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { error, notice } = message ?? { error: null, notice: null };
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Auto-dismiss the restored banner after 4 seconds
@@ -129,17 +131,16 @@ export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocat
 
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
-    setError(null);
-    setNotice(null);
+    onMessage(null);
     const all = Array.from(files);
     const lockFiles = all.filter((f) => isLockFile(f.name)).map((f) => f.name);
     const unsupported = all.filter((f) => !isLockFile(f.name) && !isSupportedFile(f.name)).map((f) => f.name);
     const supportedFiles = all.filter((f) => !isLockFile(f.name) && isSupportedFile(f.name));
     if (supportedFiles.length === 0) {
       if (lockFiles.length > 0 && unsupported.length === 0) {
-        setNotice(formatImportNotice({ add: [], replace: [], unchanged: [], copies: [] }, { lockFiles, unsupported }));
+        onMessage({ error: null, notice: formatImportNotice({ add: [], replace: [], unchanged: [], copies: [] }, { lockFiles, unsupported }) });
       } else {
-        setError('Only Excel files (.xlsx, .xls, .xlsm, .xlsb) and Access databases (.accdb, .mdb) are supported.');
+        onMessage({ error: 'Only Excel files (.xlsx, .xls, .xlsm, .xlsb) and Access databases (.accdb, .mdb) are supported.', notice: null });
       }
       return;
     }
@@ -161,8 +162,7 @@ export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocat
     tracker?.end();
 
     const succeeded: { workbook: WorkbookFile; data: ArrayBuffer }[] = [];
-    const failures: string[] = [];
-    const reasons: string[] = [];
+    const failures: ImportFailure[] = [];
 
     settled.forEach((result, i) => {
       if (result.status === 'fulfilled') {
@@ -171,12 +171,12 @@ export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocat
       }
       const name = supportedFiles[i].name;
       console.warn(`[tangle] load ${name}:`, result.reason);
-      failures.push(name);
-      if (result.reason instanceof UnreadableFileError) reasons.push(result.reason.message);
+      failures.push({ name, reason: result.reason instanceof UnreadableFileError ? result.reason.reason : null });
     });
 
     const plan = succeeded.length > 0 ? onAddWorkbooks(succeeded) : { add: [], replace: [], unchanged: [], copies: [] };
-    setNotice(formatImportNotice(plan, { lockFiles, unsupported }));
+    const said = formatImportNotice(plan, { lockFiles, unsupported });
+    if (said || failures.length > 0) onMessage({ error: failures.length > 0 ? formatImportFailures(failures) : null, notice: said });
     if (plan.add.length > 0 || plan.replace.length > 0) {
       setExpanded((prev) => {
         const next = new Set(prev);
@@ -184,14 +184,6 @@ export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocat
         plan.replace.forEach(({ old, next: file }) => { if (prev.has(old.id)) next.add(file.workbook.id); });
         return next;
       });
-    }
-
-    if (failures.length > 0) {
-      setError(
-        failures.length === 1
-          ? reasons[0] ?? `Could not load "${failures[0]}".`
-          : `Could not load ${failures.length} files: ${failures.slice(0, 3).join(', ')}${failures.length > 3 ? ', …' : ''}`,
-      );
     }
   }
 
@@ -288,7 +280,7 @@ export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocat
       {/* Error */}
       {error && (
         <p data-testid="upload-error" className="mx-3 mb-2 text-xs px-2 py-1.5 rounded-lg"
-          style={{ color: C.accent, background: C.accentDim, border: `1px solid ${C.accentGlow}` }}>
+          style={{ color: C.accent, background: C.accentDim, border: `1px solid ${C.accentGlow}`, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
           {error}
         </p>
       )}

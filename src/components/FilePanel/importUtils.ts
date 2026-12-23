@@ -124,3 +124,29 @@ export function formatImportNotice(plan: ImportPlan, skipped: { lockFiles: strin
   }
   return lines.length > 0 ? lines.join(' ') : null
 }
+
+/** What to tell the user after an import: what went wrong, and what happened that they may not expect. */
+export interface ImportMessage {
+  error: string | null
+  notice: string | null
+}
+
+/** A file that wasn't loaded, and why when its bytes say so ("needs a password to open. ..."). */
+export interface ImportFailure {
+  name: string
+  reason: string | null
+}
+
+/** What to say about files that weren't loaded: one sentence for one file, else a line for each reason. */
+export function formatImportFailures(failures: readonly ImportFailure[]): string {
+  if (failures.length === 1) {
+    const [{ name, reason }] = failures
+    return reason ? `${name} ${reason}` : `Could not load "${name}".`
+  }
+  const byReason = new Map<string | null, string[]>()
+  for (const { name, reason } of failures) byReason.set(reason, [...(byReason.get(reason) ?? []), name])
+  const lines = [...byReason].sort(([a], [b]) => Number(a === null) - Number(b === null)).map(([reason, names]) => {
+    return reason ? `${listNames(names)}: ${reason}` : listNames(names)
+  })
+  return [`Could not load ${failures.length} files.`, ...lines].join('\n')
+}

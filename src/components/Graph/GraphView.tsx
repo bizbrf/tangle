@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -23,7 +24,7 @@ import { toPng } from 'html-to-image';
 
 import type { WorkbookFile } from '../../types';
 import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, islandBounds } from '../../lib/islands';
-import { CARD_H, CARD_W, SheetCardContext, type SheetCardContextValue } from './sheetCard';
+import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
 import { applyLayoutAlgorithm, buildGraph, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
 import { cycleLinkKeys, detectCycles, findAllPaths, loopGroups, type PathResult } from '../../lib/pathfinder';
@@ -727,6 +728,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   );
 
   // ── Export graph as PNG ──────────────────────────────────────────────────────
+  const [exporting, setExporting] = useState(false);
   const handleExportPng = useCallback(() => {
     const viewport = document.querySelector('.react-flow__viewport') as HTMLElement | null;
     if (!viewport || nodes.length === 0) return;
@@ -737,11 +739,15 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     // The theme's colour, not var(--tg-bg): a canvas can't read CSS variables and would paint black
     const background = getComputedStyle(viewport).getPropertyValue('--tg-bg').trim() || '#ffffff';
 
+    // Cards are sized for the screen's zoom and would cover sheets, so they close until the picture is taken
+    flushSync(() => setExporting(true));
     toPng(viewport, {
       backgroundColor: background,
       width: area.width,
       height: area.height,
       pixelRatio,
+      // A link's tooltip is for the screen too
+      filter: (el) => !(el instanceof HTMLElement && el.dataset.overlay !== undefined),
       style: {
         width: `${area.width}px`,
         height: `${area.height}px`,
@@ -757,7 +763,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
       document.body.removeChild(a);
     }).catch((err) => {
       console.error('Failed to export PNG:', err);
-    });
+    }).finally(() => setExporting(false));
   }, [nodes, getViewport]);
 
   // Clean up any pending reorganize timer on unmount
@@ -966,8 +972,9 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     const vp = getViewport();
     const x0 = node.internals.positionAbsolute.x * vp.zoom + vp.x;
     const y0 = node.internals.positionAbsolute.y * vp.zoom + vp.y;
-    const x1 = x0 + Math.max(node.measured.width ?? 0, CARD_W) * vp.zoom;
-    const y1 = y0 + Math.max(node.measured.height ?? 0, CARD_H) * vp.zoom;
+    const cardZoom = Math.max(vp.zoom, MIN_CARD_ZOOM);
+    const x1 = x0 + Math.max((node.measured.width ?? 0) * vp.zoom, CARD_W * cardZoom);
+    const y1 = y0 + Math.max((node.measured.height ?? 0) * vp.zoom, CARD_H * cardZoom);
     const left = canvasLeft + 8, right = box.width - PANE_WIDTH - 24;
     const top = chromeBottom() + 8, bottom = box.height - 56;
     const dx = x1 > right ? right - x1 : x0 < left ? left - x0 : 0;
@@ -992,8 +999,10 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     onIslands: islandsShown,
     onFocus: focusOn,
     onClose: clearSelection,
+    exporting,
+    rightInset: paneOpen ? PANE_WIDTH + 16 : 8,
     hubs: hubs?.counts ?? NO_HUBS,
-  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, hubs]);
+  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, exporting, paneOpen, hubs]);
 
   // Islands whose sheets are all dimmed fade with them.
   const dimmedIslands = useMemo(() => {

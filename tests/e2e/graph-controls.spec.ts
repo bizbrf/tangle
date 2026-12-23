@@ -364,3 +364,39 @@ test('E2E-22b: exported PNG is the graph on the theme background', async ({ page
   // Light theme background #eeeef1
   expect(stats.corner.slice(0, 3)).toEqual([0xee, 0xee, 0xf1])
 })
+
+// E2E-95: A selected sheet is a ringed capsule in the exported PNG, though on screen its card is open
+test('E2E-95: exported PNG shows the selected sheet without its card', async ({ page }) => {
+  await uploadFiles(page, ['cross-sheet.xlsx'])
+  await waitForNodes(page)
+  await page.getByTestId('sheet-node').first().click()
+  await expect(page.getByTestId('sheet-card')).toBeVisible()
+  await openViewOptions(page)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-png').click()])
+  const png = readFileSync((await download.path())!).toString('base64')
+  // Widths of the lines in the accent colour: the capsule's ring is one, the card's ring and Focus button are longer
+  const longest = await page.evaluate(async (data) => {
+    const img = new Image()
+    img.src = `data:image/png;base64,${data}`
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = img.width
+    canvas.height = img.height
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    const { data: px } = ctx.getImageData(0, 0, img.width, img.height)
+    let best = 0
+    for (let y = 0; y < img.height; y++) {
+      for (let x = 0, run = 0; x < img.width; x++) {
+        const i = (y * img.width + x) * 4
+        run = Math.abs(px[i]) < 12 && Math.abs(px[i + 1] - 122) < 12 && px[i + 2] > 243 ? run + 1 : 0
+        best = Math.max(best, run)
+      }
+    }
+    return best / 2 // drawn at twice the size
+  }, png)
+  // About 150 in Chromium and 90 in WebKit; without the ring only the sheet's 7 px dot is left
+  expect(longest).toBeGreaterThan(50)
+  expect(longest).toBeLessThan(170)
+  await expect(page.getByTestId('sheet-card')).toBeVisible()
+})

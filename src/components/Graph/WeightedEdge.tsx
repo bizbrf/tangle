@@ -6,6 +6,7 @@ import {
   type EdgeProps,
   type InternalNode,
 } from '@xyflow/react';
+import { useCardScale } from './sheetCard';
 import type { EdgeData, NodeData } from '../../lib/graph';
 import { C, alpha } from './constants';
 import { EDGE_KINDS, getNodeIntersection, getEdgePosition, edgeAccentColor } from './edge-helpers';
@@ -228,6 +229,7 @@ function EdgeTooltip({
   const srcLabel = srcData?.sheetName ?? 'Unknown';
   const tgtLabel = tgtData?.sheetName ?? 'Unknown';
   const kindColor = edgeAccentColor(edgeData.edgeKind);
+  const scale = useCardScale();
 
   // Collect first 3 unique cell references
   const cellRanges: string[] = [];
@@ -253,9 +255,11 @@ function EdgeTooltip({
     <div
       className="nodrag nopan"
       data-testid="link-tooltip"
+      data-overlay
       style={{
         position: 'absolute',
-        transform: `translate(-50%, calc(-100% - 12px)) translate(${labelX}px, ${labelY}px)`,
+        transformOrigin: '0 0',
+        transform: `translate(${labelX}px, ${labelY}px) scale(${scale}) translate(-50%, calc(-100% - 12px))`,
         pointerEvents: 'none',
         zIndex: 200,
       }}

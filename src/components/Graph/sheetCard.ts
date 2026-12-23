@@ -1,9 +1,27 @@
 import { createContext } from 'react';
+import { useStore } from '@xyflow/react';
 import type { HubCount } from '../../lib/hubs';
 
 /** Size of a sheet's opened card in flow units; it overflows the capsule's measured box. */
 export const CARD_W = 236;
 export const CARD_H = 150;
+
+/** Cards, peeks and tooltips never draw smaller than this share of full size, however far the graph is zoomed out. */
+export const MIN_CARD_ZOOM = 0.9;
+
+/** How much to enlarge a card drawn on the canvas so its text stays readable at the current zoom. */
+export function useCardScale(): number {
+  return useStore((state) => Math.max(1, MIN_CARD_ZOOM / state.transform[2]));
+}
+
+/** Whether a peek opened from this sheet's left edge would run under the pane, or off the canvas. */
+export function usePeekToLeft(nodeId: string, rightInset: number): boolean {
+  return useStore((state) => {
+    const x = state.nodeLookup.get(nodeId)?.internals.positionAbsolute.x ?? 0;
+    const [left, , zoom] = state.transform;
+    return x * zoom + left + CARD_W * Math.max(zoom, MIN_CARD_ZOOM) > state.width - rightInset;
+  });
+}
 
 /** What a sheet capsule needs from the canvas to open its card and act on it. */
 export interface SheetCardContextValue {
@@ -15,6 +33,10 @@ export interface SheetCardContextValue {
   /** Focus on this sheet; while focused, focusing another one remembers the last for Back. */
   onFocus: (nodeId: string) => void;
   onClose: () => void;
+  /** Width of the canvas's right side that the pane covers. */
+  rightInset: number;
+  /** A picture of the graph is being taken: sheets show as capsules. */
+  exporting: boolean;
   /** Hubs whose resting links are faded to a count chip. */
   hubs: Map<string, HubCount>;
 }
@@ -25,5 +47,7 @@ export const SheetCardContext = createContext<SheetCardContextValue>({
   onIslands: false,
   onFocus: () => {},
   onClose: () => {},
+  rightInset: 0,
+  exporting: false,
   hubs: new Map(),
 });

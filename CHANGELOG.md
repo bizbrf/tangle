@@ -14,11 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Cards stay readable when you zoom out.** On a big model that fits the window at half size, the box that opens over a sheet or a link was half size too, with buttons too small to hit. It now keeps nearly full size at any zoom. An open card is left out of **Export PNG**, where it covered the sheets behind it.
 - **Big workbooks open about a quarter faster.** A 4 MB workbook with 453,600 formulas is read in 4.2 seconds instead of 5.8 on the same machine.
 - **Workbooks sit closer together.** A workbook below a short one moves up beside a taller neighbour instead of starting under the whole row, which leaves less of the canvas empty.
 
 ### Fixed
 
+- **A sheet's details no longer open under the pane.** Pointing at a sheet beside the pane on the right hid half of its details behind it. They now open to the left there.
 - **A file that can't be opened is never passed over in silence.** Messages about failed, skipped or replaced files showed only in the sidebar, which starts closed. They now appear over the graph as well, and when several files fail, each reason is given with its files.
 - **A linked file with no name says so.** When a workbook doesn't say which file its `[1]` link means, the graph showed a file called "1", and joined the "1" of two workbooks into one. It now reads "Unknown file 1 (Report.xlsx)", one for each workbook.
 - **Link tooltips open only when you point at a link.** Focusing a sheet or jumping to one could slide a link under the resting pointer and leave its tooltip open behind the sheet's card. Pointing at the middle of a link no longer makes its tooltip flicker.

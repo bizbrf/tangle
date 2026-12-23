@@ -1,10 +1,10 @@
-import { Fragment, memo, useContext, useState, type CSSProperties, type MouseEvent } from 'react';
+import { Fragment, memo, useContext, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { NodeData } from '../../lib/graph';
 import { CAPSULE_H, CAPSULE_W } from '../../lib/islands';
 import { hubLabel } from '../../lib/hubs';
 import { C, accessColor, accessLabel, compactCount, nodeAccent, nodeKind } from './constants';
-import { CARD_W, SheetCardContext } from './sheetCard';
+import { CARD_W, SheetCardContext, useCardScale, usePeekToLeft } from './sheetCard';
 
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -59,9 +59,9 @@ function HubChip({ side, count, access }: { side: 'feeds' | 'reads'; count: numb
   );
 }
 
-/** A name too long for one line wraps onto a second inside the capsule, and is cut only after that. */
+/** A name too long for one line wraps onto a second inside the capsule, and is cut only after that. A line is tall enough for g and y, which overflow would cut. */
 const nameStyle: CSSProperties = {
-  minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: 1.15, whiteSpace: 'normal', overflowWrap: 'anywhere',
+  minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: 1.25, whiteSpace: 'normal', overflowWrap: 'anywhere',
   overflow: 'hidden', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2,
 };
 
@@ -72,6 +72,37 @@ function breakable(name: string) {
 
 const hiddenHandle: CSSProperties = { opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0, pointerEvents: 'none' };
 
+const stop = (e: MouseEvent) => e.stopPropagation();
+
+/** The box a capsule opens into: a peek while hovered, a card once selected. Readable at any zoom. */
+function CardFrame({ nodeId, open, children }: { nodeId: string; open: boolean; children: ReactNode }) {
+  const scale = useCardScale();
+  const { rightInset } = useContext(SheetCardContext);
+  // A selected sheet's card slides into view with the canvas; a peek stays put, so near the pane it opens to the left
+  const toLeft = usePeekToLeft(nodeId, rightInset) && !open;
+  return (
+    <div
+      data-testid={open ? 'sheet-card' : 'sheet-peek'}
+      className={open ? 'nodrag nopan' : undefined}
+      onClick={open ? stop : undefined}
+      style={{
+        position: 'absolute', [toLeft ? 'right' : 'left']: 0, top: 0, width: CARD_W, zIndex: 2,
+        transform: `scale(${scale})`, transformOrigin: toLeft ? '100% 0' : '0 0',
+        boxSizing: 'border-box', borderRadius: open ? 22 : CAPSULE_H / 2,
+        background: C.surface,
+        boxShadow: open
+          ? `0 0 0 2px ${C.accent}, 0 24px 60px rgba(0,0,0,0.18)`
+          : `0 0 0 1.5px ${C.accent}, 0 12px 32px rgba(0,0,0,0.14)`,
+        // The pointer goes through a peek to the capsules around, so it never blocks the way to them
+        pointerEvents: open ? 'auto' : 'none',
+        cursor: 'default',
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** A sheet as a capsule. Hovering peeks at its details; selecting it alone opens a compact card. */
 function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const [hovered, setHovered] = useState(false);
@@ -81,6 +112,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const { title, badge, where, meta } = describe(data);
   const open = card.cardNodeId === id;
   const peek = hovered && !open;
+  const covered = (peek || open) && !card.exporting; // the card has its own background and ring; the capsule's corners would show around it
   const focused = card.focusNodeId === id;
   const hub = card.hubs.get(id);
 
@@ -97,8 +129,6 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
     </div>
   );
 
-  const stop = (e: MouseEvent) => e.stopPropagation();
-
   return (
     <div
       data-testid="sheet-node"
@@ -111,11 +141,10 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
         height: CAPSULE_H,
         boxSizing: 'border-box',
         borderRadius: CAPSULE_H / 2,
-        background: C.surface,
-        border: kind === 'file' ? `1.5px dashed ${accent}` : 'none',
-        boxShadow: selected ? `0 0 0 2px ${C.accent}, var(--tg-card-shadow)` : 'var(--tg-card-shadow)',
+        background: covered ? 'transparent' : C.surface,
+        border: kind === 'file' ? `1.5px dashed ${covered ? 'transparent' : accent}` : 'none',
+        boxShadow: covered ? 'none' : selected ? `0 0 0 2px ${C.accent}, var(--tg-card-shadow)` : 'var(--tg-card-shadow)',
         cursor: 'pointer',
-        transition: 'box-shadow 0.2s',
       }}
     >
       <Handle type="target" position={Position.Left} style={hiddenHandle} />
@@ -124,23 +153,8 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
       {hub?.reads !== undefined && <HubChip side="reads" count={hub.reads} access={!!data.access} />}
       {hub?.feeds !== undefined && <HubChip side="feeds" count={hub.feeds} access={!!data.access} />}
 
-      {(peek || open) && (
-        <div
-          data-testid={open ? 'sheet-card' : 'sheet-peek'}
-          className={open ? 'nodrag nopan' : undefined}
-          onClick={open ? stop : undefined}
-          style={{
-            position: 'absolute', left: 0, top: 0, width: CARD_W, zIndex: 2,
-            boxSizing: 'border-box', borderRadius: open ? 22 : CAPSULE_H / 2,
-            background: C.surface,
-            boxShadow: open
-              ? `0 0 0 2px ${C.accent}, 0 24px 60px rgba(0,0,0,0.18)`
-              : `0 0 0 1.5px ${C.accent}, 0 12px 32px rgba(0,0,0,0.14)`,
-            // The peek takes clicks too: it says "Click for details", and a click on it selects the sheet.
-            pointerEvents: 'auto',
-            cursor: 'default',
-          }}
-        >
+      {covered && (
+        <CardFrame nodeId={id} open={open}>
           {row}
           <div style={{ padding: '0 14px 12px 29px', marginTop: -4, display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: C.textSecondary }}>
             <span style={{ overflowWrap: 'anywhere' }}>{where}</span>
@@ -177,7 +191,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
               </button>
             </div>
           )}
-        </div>
+        </CardFrame>
       )}
     </div>
   );

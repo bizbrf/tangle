@@ -279,6 +279,32 @@ test('E2E-86: links run under island titles', async ({ page }) => {
   expect(covered).toBe(0)
 })
 
+// E2E-92: On a zoomed-out graph a sheet's peek and card keep a readable size, and a peek doesn't block the sheets it covers.
+test('E2E-92: cards stay readable on a zoomed-out graph', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await uploadFiles(page, ['Actuals-FY2026', 'Budget-FY2026', 'Variance-Report'].map((f) => `models/annual-budget/${f}.xlsx`))
+  await waitForNodes(page)
+  await page.waitForTimeout(800)
+  const sheet = (name: string) => page.locator(`.react-flow__node[data-id="Actuals-FY2026.xlsx::${name}"]`).getByTestId('sheet-node')
+  expect((await sheet('Mar').boundingBox())!.width).toBeLessThan(120) // zoomed out to about half size
+
+  const sep = (await sheet('Sep').boundingBox())!
+  await sheet('Aug').hover()
+  const peek = page.getByTestId('sheet-peek')
+  await expect(peek).toContainText('Aug')
+  expect((await peek.boundingBox())!.width).toBeGreaterThan(200)
+  // Sep lies under Aug's peek, and can still be pointed at
+  await page.mouse.move(sep.x + sep.width / 2, sep.y + sep.height / 2)
+  await expect(peek).toContainText('Sep')
+
+  await sheet('Mar').click()
+  const card = page.getByTestId('sheet-card')
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeGreaterThan(200)
+  await expect(sheet('Mar')).toHaveCSS('box-shadow', 'none') // its corners don't show around the card's
+  await card.getByRole('button', { name: 'Close' }).click()
+  await expect(card).toBeHidden()
+})
+
 // E2E-90: A name too long for one line of its capsule wraps instead of being cut.
 test('E2E-90: long sheet names show in full on two lines', async ({ page }) => {
   await uploadFiles(page, ['models/three-statement/Operating-Model.xlsx', 'models/actuarial-reserving/Board-Exhibits.xlsx'])
@@ -286,11 +312,37 @@ test('E2E-90: long sheet names show in full on two lines', async ({ page }) => {
   const names = await page.getByTestId('sheet-name').evaluateAll((els) => els.map((el) => {
     const capsule = el.closest('[data-testid="sheet-node"]')!.getBoundingClientRect()
     const box = el.getBoundingClientRect()
-    return { name: el.textContent, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth, inside: box.top >= capsule.top && box.bottom <= capsule.bottom }
+    // A line much shorter than the letters cuts the tails off g and y
+    const style = getComputedStyle(el)
+    const tails = parseFloat(style.lineHeight) / parseFloat(style.fontSize) >= 1.2
+    return { name: el.textContent, tails, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth, inside: box.top >= capsule.top && box.bottom <= capsule.bottom }
   }))
   expect(names.map((n) => n.name)).toContain("Shareholders' Equity")
   for (const n of names) {
     expect(n.cut, `${n.name} is cut off`).toBe(false)
+    expect(n.tails, `${n.name} has no room for the tails of its letters`).toBe(true)
     expect(n.inside, `${n.name} leaves its capsule`).toBe(true)
   }
+})
+
+// E2E-94: A peek beside the pane opens to the left, so the pane doesn't cover it.
+test('E2E-94: a peek near the pane stays clear of it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await uploadFiles(page, ['Actuals-FY2026', 'Budget-FY2026', 'Variance-Report'].map((f) => `models/annual-budget/${f}.xlsx`))
+  await waitForNodes(page)
+  await page.waitForTimeout(800)
+  const pane = (await page.getByTestId('stats-panel').boundingBox())!
+  const peek = page.getByTestId('sheet-peek')
+  const sheet = (id: string) => page.locator(`.react-flow__node[data-id="${id}"]`).getByTestId('sheet-node')
+  const last = (await sheet('Actuals-FY2026.xlsx::YTD').boundingBox())!
+  await sheet('Actuals-FY2026.xlsx::YTD').hover()
+  await expect(peek).toContainText('YTD')
+  const box = (await peek.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(pane.x)
+  expect(Math.abs(box.x + box.width - (last.x + last.width))).toBeLessThan(2) // it ends where the sheet ends
+  // With room to the right it opens that way
+  const first = (await sheet('Budget-FY2026.xlsx::Assumptions').boundingBox())!
+  await sheet('Budget-FY2026.xlsx::Assumptions').hover()
+  await expect(peek).toContainText('Assumptions')
+  expect(Math.abs((await peek.boundingBox())!.x - first.x)).toBeLessThan(2)
 })

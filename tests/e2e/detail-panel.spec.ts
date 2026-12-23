@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { uploadFile, waitForNodes, waitForDetailPanel } from './helpers'
+import { uploadFile, uploadFiles, waitForNodes, waitForDetailPanel } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -81,4 +81,33 @@ test('E2E-32: pane click clears multi-select panel', async ({ page }) => {
   const pane = await page.locator('.react-flow__pane').boundingBox()
   await page.locator('.react-flow__pane').click({ position: { x: pane!.width / 2, y: pane!.height - 90 } })
   await expect(page.getByTestId('detail-panel')).toBeHidden()
+})
+
+// E2E-91: A link's tooltip opens for a moving pointer, not when the canvas slides a link under a resting one.
+test('E2E-91: a link that slides under a resting pointer opens no tooltip', async ({ page }) => {
+  await uploadFiles(page, ['models/three-statement/Drivers.xlsx', 'models/three-statement/Operating-Model.xlsx', 'models/three-statement/DCF-Valuation.xlsx', 'models/three-statement/Board-Pack.xlsx'])
+  await waitForNodes(page)
+  await page.getByTestId('sheet-node').filter({ hasText: 'Cash Flow' }).click()
+  await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
+  await expect(page.getByTestId('focus-chain')).toBeVisible()
+  await page.waitForTimeout(1200) // the columns slide into place, then the canvas fits them
+  await expect(page.getByTestId('link-tooltip')).toHaveCount(0)
+
+  // Moving onto a link still opens it
+  const point = await page.locator('path[pointer-events="stroke"]').evaluateAll((paths) => {
+    for (const path of paths as SVGPathElement[]) {
+      const matrix = path.getScreenCTM()!
+      for (const part of [0.5, 0.3, 0.7]) {
+        const { x, y } = path.getPointAtLength(path.getTotalLength() * part).matrixTransform(matrix)
+        if (document.elementFromPoint(x, y) === path) return { x, y }
+      }
+    }
+    return null
+  })
+  expect(point).not.toBeNull()
+  await page.mouse.move(point!.x - 3, point!.y)
+  await page.mouse.move(point!.x, point!.y)
+  await expect(page.getByTestId('link-tooltip')).toBeVisible()
+  await page.waitForTimeout(200) // the count that appears on the link must not take the pointer from it
+  await expect(page.getByTestId('link-tooltip')).toBeVisible()
 })

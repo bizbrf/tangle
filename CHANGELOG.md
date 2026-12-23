@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **Hub sheets show a count.** On a busy graph, a sheet with 12 or more links on one side (assumptions every month reads, a summary that reads every entity) wears a chip with their number, and its links fade back so the rest of the flow can be read. Hover or select it, or a sheet it links with, to light them. **Count links of hubs** in View options turns this off.
 
+### Changed
+
+- **Big workbooks open about a quarter faster.** A 4 MB workbook with 453,600 formulas is read in 4.2 seconds instead of 5.8 on the same machine.
+
 ### Fixed
 
 - **File names stay readable under many links.** Links coming down from another island ran through the letters of the island's title; they now pass under it.

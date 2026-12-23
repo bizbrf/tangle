@@ -29,22 +29,36 @@ const MAX_CIRCULAR = 200;
 
 export interface Box { c1: number; r1: number; c2: number; r2: number }
 
-function colNumber(letters: string): number {
-  let n = 0;
-  for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
-  return n;
-}
-
-/** A1, $A$1:$B$2, A:A or 1:10 as a box; whole columns and rows are open-ended. */
+/**
+ * A1, $A$1:$B$2, A:A or 1:10 as a box; whole columns and rows are open-ended.
+ * Read character by character: a big workbook asks for a million of these.
+ */
 export function rangeBox(range: string): Box | null {
-  const parts = range.replace(/\$/g, '').toUpperCase().split(':');
-  if (parts.length > 2) return null;
-  const ends = parts.map((p) => /^([A-Z]{0,3})(\d*)$/.exec(p));
-  if (ends.some((m) => !m || (!m[1] && !m[2]))) return null;
-  const [a, b = a] = ends as RegExpExecArray[];
-  const col = (m: RegExpExecArray, open: number) => (m[1] ? colNumber(m[1]) : open);
-  const row = (m: RegExpExecArray, open: number) => (m[2] ? Number(m[2]) : open);
-  const c1 = col(a, 1), c2 = col(b, Infinity), r1 = row(a, 1), r2 = row(b, Infinity);
+  let c1 = 0, r1 = 0; // the first end, once a colon has passed
+  let col = 0, letters = 0, row = 0, digits = 0;
+  let ends = 1;
+  for (let i = 0; i < range.length; i++) {
+    const code = range.charCodeAt(i);
+    if (code >= 48 && code <= 57) {
+      row = row * 10 + (code - 48);
+      digits++;
+    } else if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) {
+      if (digits > 0 || ++letters > 3) return null;
+      col = col * 26 + (code & 31);
+    } else if (code === 58) { // :
+      if (ends === 2 || letters + digits === 0) return null;
+      c1 = letters ? col : 1;
+      r1 = digits ? row : 1;
+      col = letters = row = digits = 0;
+      ends = 2;
+    } else if (code !== 36) { // $
+      return null;
+    }
+  }
+  if (letters + digits === 0) return null;
+  const c2 = letters ? col : Infinity;
+  const r2 = digits ? row : Infinity;
+  if (ends === 1) return { c1: letters ? col : 1, c2, r1: digits ? row : 1, r2 };
   return { c1: Math.min(c1, c2), c2: Math.max(c1, c2), r1: Math.min(r1, r2), r2: Math.max(r1, r2) };
 }
 
@@ -132,15 +146,20 @@ export class CellIndex {
     const cols = this.bySheet.get(sheet.toLowerCase());
     const box = rangeBox(range);
     if (!cols || !box) return;
-    // A narrow range looks up its own columns; a wide one walks the columns present
-    const columns: Iterable<[number, Array<{ row: number; id: number }>]> = box.c2 - box.c1 < cols.size
-      ? (function* () { for (let c = box.c1; c <= box.c2; c++) { const rows = cols.get(c); if (rows) yield [c, rows] as [number, Array<{ row: number; id: number }>]; } })()
-      : cols;
-    for (const [col, rows] of columns) {
-      if (col < box.c1 || col > box.c2) continue;
+    const inColumn = (rows: Array<{ row: number; id: number }>): boolean => {
       let lo = 0, hi = rows.length;
       while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid].row < box.r1) lo = mid + 1; else hi = mid; }
-      for (let i = lo; i < rows.length && rows[i].row <= box.r2; i++) if (visit(rows[i].id) === false) return;
+      for (let i = lo; i < rows.length && rows[i].row <= box.r2; i++) if (visit(rows[i].id) === false) return false;
+      return true;
+    };
+    // A narrow range looks up its own columns; a wide one walks the columns present
+    if (box.c2 - box.c1 < cols.size) {
+      for (let c = box.c1; c <= box.c2; c++) {
+        const rows = cols.get(c);
+        if (rows && !inColumn(rows)) return;
+      }
+    } else {
+      for (const [c, rows] of cols) if (c >= box.c1 && c <= box.c2 && !inColumn(rows)) return;
     }
   }
 }
@@ -211,11 +230,12 @@ export function loopThrough(adjacency: number[][], start: number, members: Set<n
 
 export function analyzeCells(formulas: FormulaDeps[]): CellCheck {
   const index = new CellIndex();
-  const ids = new Map<string, number>();
+  const placed = new Map<string, Set<string>>(); // sheet → its cells already in the index
   formulas.forEach((f, i) => {
-    const key = cellKey(f.sheet, f.cell);
-    if (ids.has(key)) return;
-    ids.set(key, i);
+    let cells = placed.get(f.sheet);
+    if (!cells) placed.set(f.sheet, (cells = new Set()));
+    if (cells.has(f.cell)) return;
+    cells.add(f.cell);
     index.add(f.sheet, f.output ?? f.cell, i);
   });
   index.sort();
@@ -227,12 +247,12 @@ export function analyzeCells(formulas: FormulaDeps[]): CellCheck {
   const adjacency: number[][] = formulas.map(() => []);
   let links = 0;
   let complete = true;
+  const seenBy = new Int32Array(formulas.length).fill(-1); // the last formula that linked to each cell
   outer: for (let i = 0; i < formulas.length; i++) {
-    const seen = new Set<number>();
     for (const { sheet, range } of formulas[i].reads) {
       index.each(sheet, range, (j) => {
-        if (seen.has(j)) return;
-        seen.add(j);
+        if (seenBy[j] === i) return;
+        seenBy[j] = i;
         adjacency[i].push(j);
         if (++links > MAX_CELL_LINKS) return false;
       });

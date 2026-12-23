@@ -395,7 +395,8 @@ test('E2E-95: exported PNG shows the selected sheet without its card', async ({ 
     }
     return best / 2 // drawn at twice the size
   }, png)
-  expect(longest).toBeGreaterThan(100)
+  // About 150 in Chromium and 90 in WebKit; without the ring only the sheet's 7 px dot is left
+  expect(longest).toBeGreaterThan(50)
   expect(longest).toBeLessThan(170)
   await expect(page.getByTestId('sheet-card')).toBeVisible()
 })

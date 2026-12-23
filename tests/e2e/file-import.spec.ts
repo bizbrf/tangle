@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import * as XLSX from 'xlsx'
 import { fixturePath, uploadFile, waitForNodes } from './helpers'
 
 test.beforeEach(async ({ page }) => {
@@ -71,6 +72,24 @@ test('E2E-30b: lock, unsupported and damaged files are reported, not loaded', as
   await expect(page.getByTestId('upload-notice')).toContainText('Skipped comps.csv')
   await expect(page.getByTestId('upload-error')).toContainText("Damaged.xlsx isn't a valid Excel file")
   await expect(page.getByTestId('file-list-item')).toHaveCount(1)
+})
+
+// E2E-93: A workbook and a database that need a password say so
+test('E2E-93: a file with a password is refused for that reason', async ({ page }) => {
+  const input = page.locator('input[type="file"]')
+  const cfb = XLSX.CFB.utils.cfb_new()
+  XLSX.CFB.utils.cfb_add(cfb, '/EncryptionInfo', new Uint8Array(64))
+  XLSX.CFB.utils.cfb_add(cfb, '/EncryptedPackage', new Uint8Array(5000))
+  await input.setInputFiles([{ name: 'Payroll.xlsx', mimeType: 'application/octet-stream', buffer: XLSX.CFB.write(cfb, { type: 'buffer' }) as Buffer }])
+  await expect(page.getByTestId('upload-error')).toContainText('Payroll.xlsx needs a password to open')
+
+  const data = readFileSync(fixturePath('access/claims-system/Claims_BE.accdb'))
+  data[0x3e] ^= 0x31 // an encoding key: this database is encrypted
+  // Access 2010 and later describe the encryption in XML, behind a version and a flag
+  const how = `<encryption><keyData blockSize="16" hashSize="64" cipherAlgorithm="AES" cipherChaining="ChainingModeCBC" saltValue="AAAA"/><keyEncryptors><keyEncryptor><p:encryptedKey spinCount="1" blockSize="16" keyBits="256" hashSize="64" cipherAlgorithm="AES" cipherChaining="ChainingModeCBC" hashAlgorithm="SHA512" saltValue="AAAA" encryptedVerifierHashInput="AAAA" encryptedVerifierHashValue="AAAA" encryptedKeyValue="AAAA"/></keyEncryptor></keyEncryptors></encryption>`
+  data.set([(8 + how.length) & 0xff, (8 + how.length) >> 8, 4, 0, 4, 0, 0x40, 0, 0, 0, ...Buffer.from(how)], 0x299)
+  await input.setInputFiles([{ name: 'Claims.accdb', mimeType: 'application/octet-stream', buffer: data }])
+  await expect(page.getByTestId('upload-error')).toContainText('Claims.accdb needs a password to open')
 })
 
 // E2E-31: Structured-ref fixture uploads without error

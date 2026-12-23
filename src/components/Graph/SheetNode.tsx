@@ -59,9 +59,9 @@ function HubChip({ side, count, access }: { side: 'feeds' | 'reads'; count: numb
   );
 }
 
-/** A name too long for one line wraps onto a second inside the capsule, and is cut only after that. */
+/** A name too long for one line wraps onto a second inside the capsule, and is cut only after that. A line is tall enough for g and y, which overflow would cut. */
 const nameStyle: CSSProperties = {
-  minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: 1.15, whiteSpace: 'normal', overflowWrap: 'anywhere',
+  minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: 1.25, whiteSpace: 'normal', overflowWrap: 'anywhere',
   overflow: 'hidden', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2,
 };
 
@@ -110,6 +110,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const { title, badge, where, meta } = describe(data);
   const open = card.cardNodeId === id;
   const peek = hovered && !open;
+  const covered = peek || open; // the card has its own background and ring; the capsule's corners would show around it
   const focused = card.focusNodeId === id;
   const hub = card.hubs.get(id);
 
@@ -138,11 +139,10 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
         height: CAPSULE_H,
         boxSizing: 'border-box',
         borderRadius: CAPSULE_H / 2,
-        background: C.surface,
-        border: kind === 'file' ? `1.5px dashed ${accent}` : 'none',
-        boxShadow: selected ? `0 0 0 2px ${C.accent}, var(--tg-card-shadow)` : 'var(--tg-card-shadow)',
+        background: covered ? 'transparent' : C.surface,
+        border: kind === 'file' ? `1.5px dashed ${covered ? 'transparent' : accent}` : 'none',
+        boxShadow: covered ? 'none' : selected ? `0 0 0 2px ${C.accent}, var(--tg-card-shadow)` : 'var(--tg-card-shadow)',
         cursor: 'pointer',
-        transition: 'box-shadow 0.2s',
       }}
     >
       <Handle type="target" position={Position.Left} style={hiddenHandle} />
@@ -151,7 +151,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
       {hub?.reads !== undefined && <HubChip side="reads" count={hub.reads} access={!!data.access} />}
       {hub?.feeds !== undefined && <HubChip side="feeds" count={hub.feeds} access={!!data.access} />}
 
-      {(peek || open) && (
+      {covered && (
         <CardFrame open={open}>
           {row}
           <div style={{ padding: '0 14px 12px 29px', marginTop: -4, display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: C.textSecondary }}>

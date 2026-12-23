@@ -300,6 +300,7 @@ test('E2E-92: cards stay readable on a zoomed-out graph', async ({ page }) => {
   await sheet('Mar').click()
   const card = page.getByTestId('sheet-card')
   await expect.poll(async () => (await card.boundingBox())!.width).toBeGreaterThan(200)
+  await expect(sheet('Mar')).toHaveCSS('box-shadow', 'none') // its corners don't show around the card's
   await card.getByRole('button', { name: 'Close' }).click()
   await expect(card).toBeHidden()
 })
@@ -311,11 +312,15 @@ test('E2E-90: long sheet names show in full on two lines', async ({ page }) => {
   const names = await page.getByTestId('sheet-name').evaluateAll((els) => els.map((el) => {
     const capsule = el.closest('[data-testid="sheet-node"]')!.getBoundingClientRect()
     const box = el.getBoundingClientRect()
-    return { name: el.textContent, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth, inside: box.top >= capsule.top && box.bottom <= capsule.bottom }
+    // A line much shorter than the letters cuts the tails off g and y
+    const style = getComputedStyle(el)
+    const tails = parseFloat(style.lineHeight) / parseFloat(style.fontSize) >= 1.2
+    return { name: el.textContent, tails, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth, inside: box.top >= capsule.top && box.bottom <= capsule.bottom }
   }))
   expect(names.map((n) => n.name)).toContain("Shareholders' Equity")
   for (const n of names) {
     expect(n.cut, `${n.name} is cut off`).toBe(false)
+    expect(n.tails, `${n.name} has no room for the tails of its letters`).toBe(true)
     expect(n.inside, `${n.name} leaves its capsule`).toBe(true)
   }
 })

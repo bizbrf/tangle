@@ -45,6 +45,7 @@ src/lib/              the core: plain TypeScript, no React
   pathfinder.ts       paths between two nodes; sheet loops, and the groups of sheets they run through, in the built edges
   cellGraph.ts        cell-level dependencies of one workbook, built while parsing
   circular.ts         circular references (a cell that depends on itself), across loaded workbooks
+  search.ts           finds sheets, workbooks, named ranges and tables by name, best match first
   linksCsv.ts         the links on the graph as a CSV file, one row per formula
   problems.ts         the Problems list (circular refs, #REF!, files not loaded, INDIRECT, hidden sheets, unlinked files) and its CSV
   storage.ts          IndexedDB copies of imported files, keyed by id

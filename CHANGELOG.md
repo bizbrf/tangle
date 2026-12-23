@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Search that takes you there.** Typing in the search field now lists what it finds: sheets, workbooks, files that aren't loaded, named ranges and tables, best match first. Pick one with the arrows and Enter, or click it, and the canvas goes to its sheet and opens its details. Names and tables used to be found only while they were drawn as nodes, and Enter moved the view without selecting anything.
 - **Hub sheets show a count.** On a busy graph, a sheet with 12 or more links on one side (assumptions every month reads, a summary that reads every entity) wears a chip with their number, and its links fade back so the rest of the flow can be read. Hover or select it, or a sheet it links with, to light them. **Count links of hubs** in View options turns this off.
 
 ### Fixed

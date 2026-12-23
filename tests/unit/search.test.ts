@@ -1,0 +1,77 @@
+// Search over sheets, workbooks, names and tables, drawn as nodes or not.
+import { describe, expect, it } from 'vitest';
+import { buildGraph } from '../../src/lib/graph';
+import { parseWorkbookFromBuffer } from '../../src/lib/parser';
+import { searchModel } from '../../src/lib/search';
+import { Book, toXlsx } from '../fixtures/models/xlsx-writer';
+import type { WorkbookFile } from '../../src/types';
+
+const parse = (b: Book): WorkbookFile => parseWorkbookFromBuffer(new Uint8Array(toXlsx(b).bytes).buffer, b.file, b.file);
+
+function model(): WorkbookFile {
+  const b = new Book('Model.xlsx');
+  b.sheet('Inputs').set('A1', 1);
+  b.sheet('Debt Schedule').set('A1', '=Inputs!A1*DebtRate').set('A2', "='[Prior.xlsx]Old Debt'!A1");
+  b.sheet('Net Debt').set('A1', "='Debt Schedule'!A1");
+  b.sheet('Indebted').set('A1', 1);
+  b.sheet('Debt').set('A1', 1);
+  b.name('DebtRate', 'Inputs!$A$1');
+  b.name('DebtCap', '0.6');
+  return parse(b);
+}
+const search = (wbs: WorkbookFile[], query: string, names = false) => {
+  const { nodes } = buildGraph(wbs, 'graph', new Set(), names, false, 'LR');
+  return searchModel(wbs, nodes, query);
+};
+
+describe('searchModel', () => {
+  it('puts the whole name first, then its start, then a word in it, then the rest, and sheets before names', () => {
+    expect(search([model()], 'debt').map((r) => `${r.kind} ${r.label}`)).toEqual([
+      'sheet Debt', 'sheet Debt Schedule', 'name DebtCap', 'name DebtRate', 'sheet Net Debt', 'sheet Indebted',
+    ]);
+    expect(search([model()], 'debt')[0].nodeIds).toEqual(['Model.xlsx::Debt']);
+  });
+
+  it('finds a name while names are not drawn, and leads to the sheet it points at', () => {
+    const [rate] = search([model()], 'debtrate');
+    expect(rate).toMatchObject({ kind: 'name', label: 'DebtRate', nodeIds: ['Model.xlsx::Inputs'] });
+    expect(rate.detail).toContain('Model.xlsx');
+  });
+
+  it('follows a name into the loaded workbook it points at, and shows that file for the link number', () => {
+    const reader = new Book('Reader.xlsx');
+    reader.sheet('Out').set('A1', '=Base');
+    reader.name('Base', "'[Model.xlsx]Net Debt'!$A$1");
+    const [base] = search([parse(reader), model()], 'base');
+    expect(base.nodeIds).toEqual(['Model.xlsx::Net Debt']);
+    expect(base.detail).toBe("'[Model.xlsx]Net Debt'!$A$1 · Reader.xlsx");
+  });
+
+  it('leads to the name itself once names are drawn', () => {
+    const [rate] = search([model()], 'DebtRate', true);
+    expect(rate.nodeIds).toHaveLength(1);
+    expect(rate.nodeIds[0]).toMatch(/^\[nr\]/);
+  });
+
+  it('leads a constant to its whole workbook', () => {
+    expect(search([model()], 'debtcap')[0].nodeIds.length).toBeGreaterThan(1);
+  });
+
+  it('finds a workbook and a file that is not loaded', () => {
+    expect(search([model()], 'model')[0]).toMatchObject({ kind: 'workbook', label: 'Model.xlsx', detail: '5 sheets' });
+    expect(search([model()], 'prior')[0]).toMatchObject({ detail: 'Not loaded' });
+  });
+
+  it('finds nothing for an empty or unknown query, and reads symbols as text', () => {
+    expect(search([model()], '  ')).toEqual([]);
+    expect(search([model()], 'zzz')).toEqual([]);
+    expect(search([model()], '(.*')).toEqual([]);
+    expect(search([], 'debt')).toEqual([]);
+  });
+
+  it('counts sheets of one name in two workbooks as two results', () => {
+    const other = new Book('Other.xlsx');
+    other.sheet('Debt').set('A1', 1);
+    expect(search([model(), parse(other)], 'debt').slice(0, 2).map((r) => r.detail)).toEqual(['Model.xlsx', 'Other.xlsx']);
+  });
+});

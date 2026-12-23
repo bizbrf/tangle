@@ -1,0 +1,47 @@
+import { test, expect } from '@playwright/test'
+import { uploadFiles, waitForNodes } from './helpers'
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await uploadFiles(page, ['Drivers', 'Operating-Model', 'DCF-Valuation'].map((f) => `models/three-statement/${f}.xlsx`))
+  await waitForNodes(page)
+})
+
+// E2E-88: Search finds named ranges that are not drawn, and Enter opens the sheet behind the first result.
+test('E2E-88: searching a named range opens the sheet it points at', async ({ page }) => {
+  await page.keyboard.press('/')
+  const field = page.getByRole('combobox', { name: /Search/ })
+  await expect(field).toBeFocused()
+  await field.fill('wacc_rate')
+  const results = page.getByTestId('search-results')
+  await expect(results.getByRole('option')).toHaveCount(1)
+  await expect(results.getByRole('option')).toContainText('WACC_Rate')
+  await field.press('Enter')
+  await expect(results).toBeHidden()
+  await expect(field).toHaveValue('')
+  await expect(page.getByTestId('detail-panel')).toContainText('WACC')
+  await expect(page.getByTestId('sheet-card')).toBeVisible()
+})
+
+// E2E-89: The arrows and the mouse both pick a result, and a workbook brings all its sheets.
+test('E2E-89: results can be picked with the arrows or the mouse', async ({ page }) => {
+  const field = page.getByRole('combobox', { name: /Search/ })
+  await field.fill('debt')
+  const options = page.getByTestId('search-results').getByRole('option')
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true')
+  await field.press('ArrowDown')
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await expect(options.first()).toHaveAttribute('aria-selected', 'false')
+  await options.filter({ hasText: 'Debt Schedule' }).first().click()
+  await expect(page.getByTestId('detail-panel')).toContainText('Debt Schedule')
+
+  await field.fill('drivers.xlsx')
+  await field.press('Enter')
+  await expect(page.locator('.react-flow__node.selected')).toHaveCount(5)
+
+  await field.fill('nothing like this')
+  await expect(page.getByTestId('search-results')).toContainText('Nothing is named like')
+  await field.press('Escape')
+  await expect(field).toHaveValue('')
+  await expect(page.getByTestId('search-results')).toBeHidden()
+})

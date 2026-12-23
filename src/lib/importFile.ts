@@ -4,7 +4,7 @@
 import type { WorkbookFile } from '../types';
 import { parseWorkbookFromBuffer } from './parser';
 import { parseAccessFromBuffer } from './accessParser';
-import { isAccessFile, UnreadableFileError } from './fileKinds';
+import { isAccessFile, lockedFile, UnreadableFileError } from './fileKinds';
 
 export { isLockFile, isSupportedFile, SUPPORTED_EXTENSIONS, UnreadableFileError } from './fileKinds';
 
@@ -27,6 +27,9 @@ function checkExcelBytes(bytes: Uint8Array, fileName: string): void {
     if (startsWith(bytes, CFB) || bytes[0] === 0x09 || text.startsWith('<')) return;
   } else if (startsWith(bytes, ZIP)) {
     return;
+  } else if (startsWith(bytes, CFB) && new TextDecoder('utf-16le').decode(bytes).includes('EncryptedPackage')) {
+    // Excel wraps a workbook that needs a password to open in a compound file
+    throw lockedFile(fileName);
   }
   throw new UnreadableFileError(fileName, "isn't a valid Excel file. It may be damaged, or another kind of file renamed.");
 }
@@ -46,5 +49,11 @@ export function contentHash(data: ArrayBuffer): string {
 export function parseFileFromBuffer(buffer: ArrayBuffer, fileName: string, id: string): WorkbookFile {
   if (isAccessFile(fileName)) return { ...parseAccessFromBuffer(buffer, fileName, id), contentHash: contentHash(buffer) };
   checkExcelBytes(new Uint8Array(buffer), fileName);
-  return { ...parseWorkbookFromBuffer(buffer, fileName, id), contentHash: contentHash(buffer) };
+  try {
+    return { ...parseWorkbookFromBuffer(buffer, fileName, id), contentHash: contentHash(buffer) };
+  } catch (err) {
+    // An old .xls says so inside its workbook stream
+    if (err instanceof Error && /password/i.test(err.message)) throw lockedFile(fileName);
+    throw err;
+  }
 }

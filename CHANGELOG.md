@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A file that can't be opened is never passed over in silence.** Messages about failed, skipped or replaced files showed only in the sidebar, which starts closed. They now appear over the graph as well, and when several files fail, each reason is given with its files.
 - **Link tooltips open only when you point at a link.** Focusing a sheet or jumping to one could slide a link under the resting pointer and leave its tooltip open behind the sheet's card. Pointing at the middle of a link no longer makes its tooltip flicker.
 - **Softer shadows in Light.** The zoom buttons, link counts and link tooltips cast near-black shadows made for a dark canvas. They now use the same shadow as the other panels.
 - **Long sheet names show in full.** "Income Statement" and "Exhibit 3 - Paid Triangle" were cut off on their capsules. A long name now wraps onto a second line, between words where it can.

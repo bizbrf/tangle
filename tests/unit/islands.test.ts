@@ -335,4 +335,39 @@ describe('packRows', () => {
     expect(new Set(packed.rowOf).size).toBeGreaterThan(1)
     expect(packed.width / packed.height).toBeLessThan(4)
   })
+
+  /** Boxes that sit closer than 40 px, the gap between islands. */
+  const tooClose = (boxes: { width: number; height: number }[], at: { x: number; y: number }[]) =>
+    boxes.flatMap((a, i) => boxes.slice(i + 1).flatMap((b, k) => {
+      const j = i + 1 + k
+      const apart = at[i].x + a.width + 40 <= at[j].x || at[j].x + b.width + 40 <= at[i].x || at[i].y + a.height + 40 <= at[j].y || at[j].y + b.height + 40 <= at[i].y
+      return apart ? [] : [`${i} and ${j}`]
+    }))
+
+  it('ISL-30: an island under a short neighbour moves up beside the tall one', () => {
+    const boxes = [{ width: 800, height: 300 }, { width: 500, height: 700 }, { width: 400, height: 200 }]
+    const { rowOf, at, height } = packRows(boxes, 1.8)
+    expect(rowOf).toEqual([0, 0, 1])
+    expect(at).toEqual([{ x: 0, y: 0 }, { x: 840, y: 0 }, { x: 0, y: 340 }])
+    expect(height).toBe(700)
+  })
+
+  it('ISL-31: islands of nearly the same height keep an even row', () => {
+    const boxes = [{ width: 500, height: 200 }, { width: 500, height: 230 }, { width: 500, height: 200 }, { width: 500, height: 200 }]
+    const { rowOf, at } = packRows(boxes, 2)
+    expect(rowOf).toEqual([0, 0, 1, 1])
+    expect(at[2].y).toBe(at[3].y)
+  })
+
+  it('ISL-32: islands of any size never come closer than the gap', () => {
+    let seed = 7
+    const next = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
+    for (let run = 0; run < 60; run++) {
+      const boxes = Array.from({ length: 2 + next(20) }, () => ({ width: 150 + next(900), height: 90 + next(700) }))
+      const packed = packRows(boxes, 0.6 + next(20) / 10)
+      expect(tooClose(boxes, packed.at)).toEqual([])
+      expect(packed.height).toBe(Math.max(...boxes.map((b, i) => packed.at[i].y + b.height)))
+      expect(packed.width).toBe(Math.max(...boxes.map((b, i) => packed.at[i].x + b.width)))
+    }
+  })
 })

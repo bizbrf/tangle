@@ -23,6 +23,7 @@ const BAND_GAP = 18;     // between bands when an island wraps its columns
 const MAX_COLS = 5;      // columns per band before an island wraps
 const MAX_ROWS = 12;     // sheets in a column before it is split into columns side by side
 const ISLAND_GAP = 40;   // between islands
+const MIN_RISE = 60;     // an island moves up beside a taller one only when it gains this much
 /** Width over height of the space the graph is usually fitted into, beside the side pane. */
 export const CANVAS_ASPECT = 1.45;
 /** Extra room above an island whose links arc over its sheets. */
@@ -239,12 +240,60 @@ function hasArc(ids: string[], edges: Edge<EdgeData>[], at: (id: string) => { x:
   });
 }
 
+type Size = { width: number; height: number };
+
+/** The row each box falls in when rows are filled in order up to `limit` wide, and the size of the result. */
+function fillRows(boxes: Size[], limit: number): { rowOf: number[]; width: number; height: number; rows: number } {
+  const rowOf: number[] = [];
+  let row = 0, x = 0, rowHeight = 0, width = 0, height = 0;
+  boxes.forEach((b, i) => {
+    if (i > 0 && x + b.width > limit + 0.5) {
+      height += rowHeight + ISLAND_GAP;
+      row++;
+      x = 0;
+      rowHeight = 0;
+    }
+    rowOf.push(row);
+    x += b.width + ISLAND_GAP;
+    width = Math.max(width, x - ISLAND_GAP);
+    rowHeight = Math.max(rowHeight, b.height);
+  });
+  return { rowOf, width, height: height + rowHeight, rows: row + 1 };
+}
+
+/**
+ * Where each box goes. A box under a short neighbour moves up into the space
+ * the row's tallest one leaves, when that is a real gap; a few pixels would
+ * only make the row look uneven.
+ */
+function placeRows(boxes: Size[], rowOf: number[]): { at: Point[]; height: number } {
+  const at: Point[] = [];
+  let x = 0, rowTop = 0, bottom = 0;
+  let above = 0; // boxes in the rows above
+  boxes.forEach((b, i) => {
+    if (i > 0 && rowOf[i] !== rowOf[i - 1]) {
+      x = 0;
+      rowTop = bottom + ISLAND_GAP;
+      above = i;
+    }
+    let y = 0;
+    for (let j = 0; j < above; j++) {
+      if (at[j].x < x + b.width + ISLAND_GAP && x < at[j].x + boxes[j].width + ISLAND_GAP) y = Math.max(y, at[j].y + boxes[j].height + ISLAND_GAP);
+    }
+    if (rowTop - y < MIN_RISE) y = rowTop;
+    at.push({ x, y });
+    x += b.width + ISLAND_GAP;
+    bottom = Math.max(bottom, y + b.height);
+  });
+  return { at, height: bottom };
+}
+
 /**
  * Splits islands, kept in order, into rows so the whole layout comes out close to
  * the canvas's shape: the arrangement that lets fit-to-view draw it largest. Each
  * row width that some run of islands fills is tried; ties go to fewer rows.
  */
-export function packRows(boxes: { width: number; height: number }[], aspect: number): { rowOf: number[]; width: number; height: number } {
+export function packRows(boxes: Size[], aspect: number): { rowOf: number[]; at: Point[]; width: number; height: number } {
   const widest = Math.max(...boxes.map((b) => b.width));
   const limits = new Set<number>([widest]);
   for (let i = 0; i < boxes.length; i++) {
@@ -254,27 +303,20 @@ export function packRows(boxes: { width: number; height: number }[], aspect: num
       if (run >= widest) limits.add(run);
     }
   }
-  let best: { rowOf: number[]; width: number; height: number; cost: number; rows: number } | null = null;
-  for (const limit of [...limits].sort((a, b) => a - b)) {
-    const rowOf: number[] = [];
-    let row = 0, x = 0, rowHeight = 0, width = 0, height = 0;
-    boxes.forEach((b, i) => {
-      if (i > 0 && x + b.width > limit + 0.5) {
-        height += rowHeight + ISLAND_GAP;
-        row++;
-        x = 0;
-        rowHeight = 0;
-      }
-      rowOf.push(row);
-      x += b.width + ISLAND_GAP;
-      width = Math.max(width, x - ISLAND_GAP);
-      rowHeight = Math.max(rowHeight, b.height);
-    });
-    height += rowHeight;
-    // The scale fit-to-view can use is set by whichever side runs out first.
-    const cost = Math.max(width / aspect, height);
-    if (!best || cost < best.cost - 0.5 || (Math.abs(cost - best.cost) <= 0.5 && row + 1 < best.rows)) {
-      best = { rowOf, width, height, cost, rows: row + 1 };
+  // The scale fit-to-view can use is set by whichever side runs out first.
+  const costOf = (size: Size) => Math.max(size.width / aspect, size.height);
+  // Moving boxes up is the slower step, so only the widths that come out best without it get it
+  const tries = [...limits].sort((a, b) => a - b).map((limit) => {
+    const { width, height } = fillRows(boxes, limit);
+    return { limit, cost: costOf({ width, height }) };
+  }).sort((a, b) => a.cost - b.cost || a.limit - b.limit).slice(0, 40).sort((a, b) => a.limit - b.limit);
+  let best: { rowOf: number[]; at: Point[]; width: number; height: number; cost: number; rows: number } | null = null;
+  for (const { limit } of tries) {
+    const { rowOf, width, rows } = fillRows(boxes, limit);
+    const { at, height } = placeRows(boxes, rowOf);
+    const cost = costOf({ width, height });
+    if (!best || cost < best.cost - 0.5 || (Math.abs(cost - best.cost) <= 0.5 && rows < best.rows)) {
+      best = { rowOf, at, width, height, cost, rows };
     }
   }
   return best!;
@@ -533,33 +575,23 @@ export function islandsLayout(
 
   // Reordering sheets inside columns rarely changes an island's size, so the
   // row packing (a search over every row width) is reused for the same sizes.
-  const packed = new Map<string, number[]>();
+  const packed = new Map<string, Point[]>();
   /** Packs islands, in this order, into rows. */
   const place = (order: Island[]) => {
     const laid = order.map((island) => ({ island, ...localLayout(island) }));
     const sizes = laid.map((box) => `${box.width}x${box.height}`).join(',');
-    let rowOf = packed.get(sizes);
-    if (!rowOf) {
-      rowOf = packRows(laid, aspect).rowOf;
-      packed.set(sizes, rowOf);
+    let at = packed.get(sizes);
+    if (!at) {
+      at = packRows(laid, aspect).at;
+      packed.set(sizes, at);
     }
     const position = new Map<string, { x: number; y: number }>();
-    let x = 0;
-    let y = 0;
-    let rowHeight = 0;
-    for (const [i, box] of laid.entries()) {
-      if (i > 0 && rowOf[i] !== rowOf[i - 1]) {
-        x = 0;
-        y += rowHeight + ISLAND_GAP;
-        rowHeight = 0;
-      }
+    laid.forEach((box, i) => {
       for (const id of box.island.ids) {
         const p = box.local.get(id)!;
-        position.set(id, { x: x + ISLAND_PAD.x + p.x, y: y + ISLAND_PAD.top + p.y });
+        position.set(id, { x: at[i].x + ISLAND_PAD.x + p.x, y: at[i].y + ISLAND_PAD.top + p.y });
       }
-      x += box.width + ISLAND_GAP;
-      rowHeight = Math.max(rowHeight, box.height);
-    }
+    });
     return position;
   };
 

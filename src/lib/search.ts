@@ -74,16 +74,21 @@ export function searchModel(workbooks: readonly WorkbookFile[], nodes: readonly 
     const id = drawn.get(drawnKey(kind, workbook, name));
     return id ? [id] : [];
   };
-  /** The sheet a range, name or table of another file is on, whether or not that file is loaded. */
+  // A file that isn't loaded, or whose sheet isn't known, is drawn as one node
+  const fileNodes = new Map(sheetNodes.filter(({ data }) => data.isFileNode).map(({ id, data }) => [normWb(data.workbookName), id]));
+  /** The sheet a range, name or table of another file is on, or that file. */
   const linkedSheet = (file: string, sheet: string, remoteName: string | undefined) => {
     const loaded = workbooks.filter((wb) => normWb(wb.originalName) === normWb(file));
-    if (loaded.length === 0) return sheetNode(normWb(file), sheet);
-    return loaded.flatMap((wb) => sheetNode(wb.name, sheet || (remoteName ? sheetOfName(wb, remoteName) : '')));
+    const sheets = loaded.length === 0
+      ? sheetNode(normWb(file), sheet)
+      : loaded.flatMap((wb) => sheetNode(wb.name, sheet || (remoteName ? sheetOfName(wb, remoteName) : '')));
+    const fileNode = fileNodes.get(normWb(file));
+    return sheets.length > 0 || !fileNode ? sheets : [fileNode];
   };
   const firstOf = (...lists: string[][]) => lists.find((ids) => ids.length > 0) ?? [];
 
   for (const { id, data } of sheetNodes) {
-    if (data.isFileNode) add({ key: id, kind: 'file', label: data.label, detail: 'Not loaded', nodeIds: [id] });
+    if (data.isFileNode) add({ key: id, kind: 'file', label: data.workbookName, detail: 'Not loaded', nodeIds: [id] });
     else add({ key: id, kind: 'sheet', label: data.sheetName, detail: data.isExternal ? `${data.workbookName} (not loaded)` : data.workbookName, nodeIds: [id] });
   }
   for (const wb of workbooks) {

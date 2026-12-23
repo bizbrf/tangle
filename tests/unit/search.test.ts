@@ -104,6 +104,15 @@ describe('searchModel', () => {
     expect(search([parse(reader), parse(rates)], 'base')[0].nodeIds).toEqual(['Rates.xlsx::Inputs']);
   });
 
+  it('leads a name of a file that is not loaded to that file, found by its full name', () => {
+    const reader = new Book('Reader.xlsx');
+    reader.sheet('Out').set('A1', '=Base');
+    reader.name('Base', "'[Rates.xlsx]Inputs'!$A$1");
+    const only = [parse(reader)];
+    expect(search(only, 'base')[0].nodeIds).toEqual(['[file]Rates.xlsx']);
+    expect(search(only, 'rates.xlsx')[0]).toMatchObject({ kind: 'file', label: 'Rates.xlsx', nodeIds: ['[file]Rates.xlsx'] });
+  });
+
   it('leads a constant to its whole workbook', () => {
     expect(search([model()], 'debtcap')[0].nodeIds.length).toBeGreaterThan(1);
   });

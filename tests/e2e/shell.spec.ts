@@ -29,3 +29,29 @@ test('E2E-62: dropping a file anywhere loads it', async ({ page }) => {
   await waitForNodes(page)
   await expect(page.getByTestId('graph-subtitle')).toContainText('1 workbook')
 })
+
+// E2E-96: With the sidebar closed, as it starts, an import that fails still says so
+test('E2E-96: a failed import is reported while the sidebar is closed', async ({ page }) => {
+  await page.goto('/')
+  const input = page.locator('input[type="file"]')
+  const junk = (name: string) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from('not a zip at all') })
+  const toast = page.getByTestId('import-toast')
+  await expect(page.getByTestId('sidebar-toggle')).toHaveAttribute('aria-expanded', 'false')
+  await input.setInputFiles([junk('Damaged.xlsx')])
+  await expect(toast).toBeInViewport()
+  await expect(toast).toContainText("Damaged.xlsx isn't a valid Excel file")
+
+  // The next import replaces the message, and gives each reason once
+  await input.setInputFiles([junk('Comps.xlsx'), junk('Rates.xlsx'), { name: 'cross-sheet.xlsx', mimeType: 'application/octet-stream', buffer: readFileSync(fixturePath('cross-sheet.xlsx')) }])
+  await waitForNodes(page)
+  await expect(toast).toContainText("Comps.xlsx and Rates.xlsx: isn't a valid Excel file")
+  await expect(toast).not.toContainText('Damaged.xlsx')
+
+  // The sidebar says it too, so opening it takes the toast away
+  await page.getByTestId('sidebar-toggle').click()
+  await expect(toast).toHaveCount(0)
+  await expect(page.getByTestId('upload-error')).toBeInViewport()
+  await page.getByTestId('sidebar-toggle').click()
+  await toast.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(toast).toHaveCount(0)
+})

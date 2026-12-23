@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, useCallback } from 'react';
+import { memo, useEffect, useState, useCallback, type MouseEvent } from 'react';
 import {
   EdgeLabelRenderer,
   getBezierPath,
@@ -80,7 +80,9 @@ function WeightedEdgeImpl({
   const edgeData = data as EdgeData | undefined;
   const refCount = edgeData?.refCount ?? 1;
   const [hovered, setHovered] = useState(false);
-  const onEnter = useCallback(() => setHovered(true), []);
+  // Only a pointer that moves hovers: a canvas sliding under a resting one would
+  // open the tooltip of whichever link stopped there.
+  const onMove = useCallback((e: MouseEvent) => { if (e.movementX !== 0 || e.movementY !== 0) setHovered(true); }, []);
   const onLeave = useCallback(() => setHovered(false), []);
 
   useEffect(() => { ensureFlowStyles(); }, []);
@@ -114,7 +116,7 @@ function WeightedEdgeImpl({
         stroke="transparent"
         strokeWidth={20}
         pointerEvents="stroke"
-        onMouseEnter={onEnter}
+        onMouseMove={onMove}
         onMouseLeave={onLeave}
         style={{ cursor: 'default' }}
       />
@@ -165,7 +167,7 @@ function WeightedEdgeImpl({
             style={{
               position: 'absolute',
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-              pointerEvents: 'all',
+              pointerEvents: 'none', // the link under it takes the pointer, or its tooltip would flicker
               zIndex: 10,
             }}
           >
@@ -178,7 +180,7 @@ function WeightedEdgeImpl({
               fontWeight: 700,
               color: strokeColor,
               letterSpacing: '0.03em',
-              boxShadow: `0 2px 8px rgba(0,0,0,0.6), 0 0 8px ${alpha(strokeColor, 27)}`,
+              boxShadow: 'var(--tg-card-shadow)',
               whiteSpace: 'nowrap',
             }}>
               {refCount}
@@ -250,6 +252,7 @@ function EdgeTooltip({
   return (
     <div
       className="nodrag nopan"
+      data-testid="link-tooltip"
       style={{
         position: 'absolute',
         transform: `translate(-50%, calc(-100% - 12px)) translate(${labelX}px, ${labelY}px)`,
@@ -264,7 +267,7 @@ function EdgeTooltip({
         padding: '10px 14px',
         minWidth: 200,
         maxWidth: 320,
-        boxShadow: '0 16px 48px rgba(0,0,0,0.8)',
+        boxShadow: 'var(--tg-glass-shadow)',
       }}>
         {/* Source -> Target header */}
         <div style={{

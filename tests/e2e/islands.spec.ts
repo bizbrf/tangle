@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { fixturePath, openViewOptions, uploadFiles, waitForNodes } from './helpers'
+import { fixturePath, openViewOptions, uploadFiles, waitForNodes, waitForStill } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -217,6 +217,7 @@ test('E2E-81: a focused sheet with many readers keeps them clear of the bars', a
   await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
   await expect(page.getByTestId('focus-chain')).toBeVisible()
   await page.waitForTimeout(1200) // the columns slide into place, then the canvas fits them
+  await waitForStill(page, '[data-testid="focus-label"]')
   const bar = (await page.getByTestId('focus-panel').boundingBox())!
   const strip = (await page.getByTestId('focus-chain').boundingBox())!
   const heading = (await page.getByTestId('focus-label').filter({ hasText: 'Reads from it' }).boundingBox())!

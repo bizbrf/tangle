@@ -5,7 +5,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 4 : undefined, // GitHub's Linux runners have four cores
+  workers: process.env.CI ? 3 : undefined, // GitHub's Linux runners have four cores; one is left for the dev server and parse workers
   reporter: [
     ['html', { open: 'never' }],
     ['list'],

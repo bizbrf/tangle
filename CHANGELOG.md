@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The graph follows the window.** Resizing the window left the graph at its old size, half of it off the edge or adrift in a corner. It now fits the new size, unless auto-fit is off or you have moved the view yourself.
 - **File names stay readable under many links.** Links coming down from another island ran through the letters of the island's title; they now pass under it.
 - **Problems rows say something new.** Every INDIRECT, `#REF!` and hidden-sheet row repeated the sentence its heading already said. The heading now says it once, and each row shows its own formula, or whether the sheet is hidden or very hidden. The CSV is unchanged.
 - **Sheet names have room on their islands.** When workbooks share sheet names, each capsule repeated part of its file's name, which cut "Trial Balance" to "Trial Bal..." right under the island's title. On islands the capsule now shows the sheet's name alone; Focus and the older layouts, which have no islands, still add the file.

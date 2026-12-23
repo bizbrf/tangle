@@ -67,7 +67,7 @@ const NODE_H = 88;
 // - Extract filename from bracket notation: "[FileB.xlsx]" → "FileB.xlsx"
 // - Strip .xlsx extension
 // - Lowercase for case-insensitive comparison
-function normWb(name: string): string {
+export function normWb(name: string): string {
   let n = name.normalize('NFC');
   // Extract from bracket notation if present
   const bracketMatch = n.match(/\[([^\]]+)\]/);
@@ -158,7 +158,7 @@ export function namedRangeOf(wb: WorkbookFile, name: string): { targetSheet: str
   return table ? { targetSheet: table.targetSheet, cells: table.cells } : null;
 }
 
-function sheetOfName(wb: WorkbookFile, name: string): string {
+export function sheetOfName(wb: WorkbookFile, name: string): string {
   return namedRangeOf(wb, name)?.targetSheet ?? '';
 }
 
@@ -611,7 +611,7 @@ function makeFileNode(id: string, workbookName: string, isExternal = true, sheet
 }
 
 /** How a formula on another sheet writes a name: Jan!MonthNum for a sheet-scoped one. */
-function scopedName(name: string, scopeSheet: string | undefined): string {
+export function scopedName(name: string, scopeSheet: string | undefined): string {
   if (!scopeSheet) return name;
   return /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(scopeSheet) ? `${scopeSheet}!${name}` : `'${scopeSheet.replace(/'/g, "''")}'!${name}`;
 }

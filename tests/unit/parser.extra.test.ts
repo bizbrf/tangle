@@ -241,4 +241,12 @@ describe('links to a file the workbook only numbers', () => {
     expect(new Set(unknown)).toEqual(new Set(['Unknown file 1 (Report.xlsx)', 'Unknown file 1 (Budget.xlsx)']))
     expect(edges.every((e) => e.source.includes(e.target.split('::')[0]))).toBe(true)
   })
+
+  it('PARSE-24: a year in brackets in the file name is not another loaded file', () => {
+    const other = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(other, { A1: { t: 'n', v: 1 }, '!ref': 'A1' }, 'Data')
+    const loaded = parseWorkbookFromBuffer(XLSX.write(other, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer, '2024.xlsx', '2024.xlsx')
+    const { edges } = buildGraph([book('Report [2024].xlsx'), loaded])
+    expect(new Set(edges.map((e) => e.source))).toEqual(new Set(['[file]Unknown file 1 (Report (2024).xlsx)']))
+  })
 })

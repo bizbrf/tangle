@@ -833,7 +833,9 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
  */
 function nameUnknownFiles(sheets: ParsedSheet[], namedRanges: NamedRange[], deps: FormulaDeps[], fileName: string) {
   const isNumber = (workbook: string | null): workbook is string => workbook !== null && /^\d+$/.test(workbook);
-  const unknown = (index: string) => `Unknown file ${index} (${fileName})`;
+  // Square brackets would read as a formula's [Book.xlsx] when the graph looks for the file; Excel writes them round too
+  const owner = fileName.replace(/\[/g, '(').replace(/\]/g, ')');
+  const unknown = (index: string) => `Unknown file ${index} (${owner})`;
   const targets = [...sheets.flatMap((s) => s.references), ...namedRanges, ...namedRanges.flatMap((nr) => nr.targets ?? [])];
   for (const target of targets) if (isNumber(target.targetWorkbook)) target.targetWorkbook = unknown(target.targetWorkbook);
   for (const { external } of deps) for (const read of external) if (isNumber(read.workbook)) read.workbook = unknown(read.workbook);

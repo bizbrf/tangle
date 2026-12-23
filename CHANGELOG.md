@@ -5,7 +5,7 @@ All notable changes to Tangle will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [3.1.0] - 2026-12-23
 
 ### Added
 
@@ -308,6 +308,7 @@ If you have a fork that relied on the v1 color helpers:
 - Detail panel for node and edge inspection
 - Tauri v2 desktop app (Windows)
 
+[3.1.0]: https://github.com/bizbrf/tangle/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/bizbrf/tangle/compare/v2.0.1...v3.0.0
 [2.0.1]: https://github.com/bizbrf/tangle/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/bizbrf/tangle/compare/v1.2.0...v2.0.0

@@ -33,6 +33,25 @@ export async function waitForNodes(page: Page): Promise<void> {
 }
 
 /**
+ * Wait until the first element matching `selector` has stayed in one place for
+ * 400 ms, so a zoom or slide a slow runner is still drawing has finished.
+ */
+export async function waitForStill(page: Page, selector: string): Promise<void> {
+  await page.locator(selector).first().evaluate((el) => new Promise<void>((resolve) => {
+    const place = () => { const { x, y, width, height } = el.getBoundingClientRect(); return `${x} ${y} ${width} ${height} ${getComputedStyle(el).transform}` }
+    let last = place()
+    let since = performance.now()
+    const tick = () => {
+      const now = place()
+      if (now !== last) { last = now; since = performance.now() }
+      if (performance.now() - since >= 400) resolve()
+      else requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }))
+}
+
+/**
  * Wait for the detail panel to appear.
  * When `clickTarget` is provided the helper retries the click up to 3 times
  * (with a short per-attempt timeout) so that slower browsers like Firefox

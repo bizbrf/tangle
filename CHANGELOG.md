@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - **Big workbooks open about a quarter faster.** A 4 MB workbook with 453,600 formulas is read in 4.2 seconds instead of 5.8 on the same machine.
-- **Workbooks sit closer together.** A workbook below a short one moves up beside a taller neighbour instead of starting under the whole row, so the graph fills the canvas and its sheets are drawn larger.
+- **Workbooks sit closer together.** A workbook below a short one moves up beside a taller neighbour instead of starting under the whole row, which leaves less of the canvas empty.
 
 ### Fixed
 

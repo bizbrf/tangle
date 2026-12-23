@@ -38,3 +38,9 @@ export class UnreadableFileError extends Error {
     this.reason = reason;
   }
 }
+
+/** A file that only opens with its password, which Tangle doesn't ask for. */
+export const lockedFile = (fileName: string) => new UnreadableFileError(
+  fileName,
+  `needs a password to open. Save a copy without one in ${isAccessFile(fileName) ? 'Access' : 'Excel'} and add that.`,
+);

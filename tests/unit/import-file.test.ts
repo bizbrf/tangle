@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import * as XLSX from 'xlsx'
 import { contentHash, isLockFile, parseFileFromBuffer, UnreadableFileError } from '../../src/lib/importFile'
 
 const bytes = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
@@ -36,5 +37,42 @@ describe('importing files', () => {
     const changed = new Uint8Array(data.slice(0))
     changed[changed.length - 1] ^= 1
     expect(contentHash(bytes(changed))).not.toBe(wb.contentHash)
+  })
+})
+
+describe('files with a password', () => {
+  const needsPassword = (data: ArrayBuffer, name: string) => {
+    try { parseFileFromBuffer(data, name, 'id') } catch (err) { return err as Error }
+    throw new Error(`${name} was read`)
+  }
+  const compound = (...entries: [string, Uint8Array][]) => {
+    const cfb = XLSX.CFB.utils.cfb_new()
+    for (const [name, content] of entries) XLSX.CFB.utils.cfb_add(cfb, name, content)
+    return bytes(new Uint8Array(XLSX.CFB.write(cfb, { type: 'buffer' }) as Buffer))
+  }
+
+  it('says an .xlsx needs its password, not that it is damaged', () => {
+    const err = needsPassword(compound(['/EncryptionInfo', new Uint8Array(64)], ['/EncryptedPackage', new Uint8Array(5000)]), 'Payroll.xlsx')
+    expect(err).toBeInstanceOf(UnreadableFileError)
+    expect(err.message).toBe('Payroll.xlsx needs a password to open. Save a copy without one in Excel and add that.')
+    // Any other compound file under this name is still not a workbook
+    expect(needsPassword(compound(['/WordDocument', new Uint8Array(5000)]), 'Letter.xlsx').message).toContain("isn't a valid Excel file")
+  })
+
+  it('says so for an .xls too', () => {
+    const bof = [0x09, 0x08, 16, 0, 0, 6, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    const filePass = [0x2f, 0, 6, 0, 0, 0, 0x11, 0x22, 0x33, 0x44] // XOR obfuscation
+    const stream = new Uint8Array(5000)
+    stream.set([...bof, ...filePass])
+    expect(needsPassword(compound(['/Workbook', stream]), 'Old.xls').message).toContain('Old.xls needs a password to open')
+  })
+
+  it('says so for a database, and names Access', () => {
+    const data = new Uint8Array(fixture('access/claims-system/Claims_BE.accdb'))
+    data[0x3e] ^= 0x31 // an encoding key: this database is encrypted
+    data.set([12, 0, 4, 0, 3, 0], 0x299) // and this is how
+    const err = needsPassword(bytes(data), 'Claims.accdb')
+    expect(err).toBeInstanceOf(UnreadableFileError)
+    expect(err.message).toBe('Claims.accdb needs a password to open. Save a copy without one in Access and add that.')
   })
 })

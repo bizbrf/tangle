@@ -14,6 +14,15 @@ export function useCardScale(): number {
   return useStore((state) => Math.max(1, MIN_CARD_ZOOM / state.transform[2]));
 }
 
+/** Whether a peek opened from this sheet's left edge would run under the pane, or off the canvas. */
+export function usePeekToLeft(nodeId: string, rightInset: number): boolean {
+  return useStore((state) => {
+    const x = state.nodeLookup.get(nodeId)?.internals.positionAbsolute.x ?? 0;
+    const [left, , zoom] = state.transform;
+    return x * zoom + left + CARD_W * Math.max(zoom, MIN_CARD_ZOOM) > state.width - rightInset;
+  });
+}
+
 /** What a sheet capsule needs from the canvas to open its card and act on it. */
 export interface SheetCardContextValue {
   /** The one selected node, which shows its card; null with no or several selected. */
@@ -24,6 +33,8 @@ export interface SheetCardContextValue {
   /** Focus on this sheet; while focused, focusing another one remembers the last for Back. */
   onFocus: (nodeId: string) => void;
   onClose: () => void;
+  /** Width of the canvas's right side that the pane covers. */
+  rightInset: number;
   /** A picture of the graph is being taken: sheets show as capsules. */
   exporting: boolean;
   /** Hubs whose resting links are faded to a count chip. */
@@ -36,6 +47,7 @@ export const SheetCardContext = createContext<SheetCardContextValue>({
   onIslands: false,
   onFocus: () => {},
   onClose: () => {},
+  rightInset: 0,
   exporting: false,
   hubs: new Map(),
 });

@@ -324,3 +324,25 @@ test('E2E-90: long sheet names show in full on two lines', async ({ page }) => {
     expect(n.inside, `${n.name} leaves its capsule`).toBe(true)
   }
 })
+
+// E2E-94: A peek beside the pane opens to the left, so the pane doesn't cover it.
+test('E2E-94: a peek near the pane stays clear of it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await uploadFiles(page, ['Actuals-FY2026', 'Budget-FY2026', 'Variance-Report'].map((f) => `models/annual-budget/${f}.xlsx`))
+  await waitForNodes(page)
+  await page.waitForTimeout(800)
+  const pane = (await page.getByTestId('stats-panel').boundingBox())!
+  const peek = page.getByTestId('sheet-peek')
+  const sheet = (id: string) => page.locator(`.react-flow__node[data-id="${id}"]`).getByTestId('sheet-node')
+  const last = (await sheet('Actuals-FY2026.xlsx::YTD').boundingBox())!
+  await sheet('Actuals-FY2026.xlsx::YTD').hover()
+  await expect(peek).toContainText('YTD')
+  const box = (await peek.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(pane.x)
+  expect(Math.abs(box.x + box.width - (last.x + last.width))).toBeLessThan(2) // it ends where the sheet ends
+  // With room to the right it opens that way
+  const first = (await sheet('Budget-FY2026.xlsx::Assumptions').boundingBox())!
+  await sheet('Budget-FY2026.xlsx::Assumptions').hover()
+  await expect(peek).toContainText('Assumptions')
+  expect(Math.abs((await peek.boundingBox())!.x - first.x)).toBeLessThan(2)
+})

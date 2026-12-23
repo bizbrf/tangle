@@ -1000,8 +1000,9 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     onFocus: focusOn,
     onClose: clearSelection,
     exporting,
+    rightInset: paneOpen ? PANE_WIDTH + 16 : 8,
     hubs: hubs?.counts ?? NO_HUBS,
-  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, exporting, hubs]);
+  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, exporting, paneOpen, hubs]);
 
   // Islands whose sheets are all dimmed fade with them.
   const dimmedIslands = useMemo(() => {

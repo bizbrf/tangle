@@ -4,7 +4,7 @@ import type { NodeData } from '../../lib/graph';
 import { CAPSULE_H, CAPSULE_W } from '../../lib/islands';
 import { hubLabel } from '../../lib/hubs';
 import { C, accessColor, accessLabel, compactCount, nodeAccent, nodeKind } from './constants';
-import { CARD_W, SheetCardContext, useCardScale } from './sheetCard';
+import { CARD_W, SheetCardContext, useCardScale, usePeekToLeft } from './sheetCard';
 
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -75,16 +75,19 @@ const hiddenHandle: CSSProperties = { opacity: 0, width: 1, height: 1, minWidth:
 const stop = (e: MouseEvent) => e.stopPropagation();
 
 /** The box a capsule opens into: a peek while hovered, a card once selected. Readable at any zoom. */
-function CardFrame({ open, children }: { open: boolean; children: ReactNode }) {
+function CardFrame({ nodeId, open, children }: { nodeId: string; open: boolean; children: ReactNode }) {
   const scale = useCardScale();
+  const { rightInset } = useContext(SheetCardContext);
+  // A selected sheet's card slides into view with the canvas; a peek stays put, so near the pane it opens to the left
+  const toLeft = usePeekToLeft(nodeId, rightInset) && !open;
   return (
     <div
       data-testid={open ? 'sheet-card' : 'sheet-peek'}
       className={open ? 'nodrag nopan' : undefined}
       onClick={open ? stop : undefined}
       style={{
-        position: 'absolute', left: 0, top: 0, width: CARD_W, zIndex: 2,
-        transform: `scale(${scale})`, transformOrigin: '0 0',
+        position: 'absolute', [toLeft ? 'right' : 'left']: 0, top: 0, width: CARD_W, zIndex: 2,
+        transform: `scale(${scale})`, transformOrigin: toLeft ? '100% 0' : '0 0',
         boxSizing: 'border-box', borderRadius: open ? 22 : CAPSULE_H / 2,
         background: C.surface,
         boxShadow: open
@@ -151,7 +154,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
       {hub?.feeds !== undefined && <HubChip side="feeds" count={hub.feeds} access={!!data.access} />}
 
       {covered && (
-        <CardFrame open={open}>
+        <CardFrame nodeId={id} open={open}>
           {row}
           <div style={{ padding: '0 14px 12px 29px', marginTop: -4, display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: C.textSecondary }}>
             <span style={{ overflowWrap: 'anywhere' }}>{where}</span>

@@ -277,3 +277,19 @@ test('E2E-86: links run under island titles', async ({ page }) => {
   })
   expect(covered).toBe(0)
 })
+
+// E2E-90: A name too long for one line of its capsule wraps instead of being cut.
+test('E2E-90: long sheet names show in full on two lines', async ({ page }) => {
+  await uploadFiles(page, ['models/three-statement/Operating-Model.xlsx', 'models/actuarial-reserving/Board-Exhibits.xlsx'])
+  await waitForNodes(page)
+  const names = await page.getByTestId('sheet-name').evaluateAll((els) => els.map((el) => {
+    const capsule = el.closest('[data-testid="sheet-node"]')!.getBoundingClientRect()
+    const box = el.getBoundingClientRect()
+    return { name: el.textContent, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth, inside: box.top >= capsule.top && box.bottom <= capsule.bottom }
+  }))
+  expect(names.map((n) => n.name)).toContain("Shareholders' Equity")
+  for (const n of names) {
+    expect(n.cut, `${n.name} is cut off`).toBe(false)
+    expect(n.inside, `${n.name} leaves its capsule`).toBe(true)
+  }
+})

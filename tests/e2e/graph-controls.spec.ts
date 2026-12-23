@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { openViewOptions, uploadFile, uploadFiles, waitForNodes } from './helpers'
+import { openViewOptions, uploadFile, uploadFiles, waitForNodes, waitForStill } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -206,18 +206,8 @@ test('E2E-37: selecting a node keeps the user\'s zoom', async ({ page }) => {
   await uploadFile(page, 'cross-sheet.xlsx')
   await waitForNodes(page)
 
-  const viewport = page.locator('.react-flow__viewport')
-  const transform = () => viewport.evaluate((el) => getComputedStyle(el).transform)
-  const settle = async () => {
-    let last = ''
-    await expect.poll(async () => {
-      const before = await transform()
-      await page.waitForTimeout(150)
-      last = await transform()
-      return before === last
-    }).toBe(true)
-    return last
-  }
+  const transform = () => page.locator('.react-flow__viewport').evaluate((el) => getComputedStyle(el).transform)
+  const settle = async () => { await waitForStill(page, '.react-flow__viewport'); return transform() }
 
   const fitted = await settle()
   const pane = await page.locator('.react-flow__pane').boundingBox()

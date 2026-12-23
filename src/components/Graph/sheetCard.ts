@@ -1,9 +1,18 @@
 import { createContext } from 'react';
+import { useStore } from '@xyflow/react';
 import type { HubCount } from '../../lib/hubs';
 
 /** Size of a sheet's opened card in flow units; it overflows the capsule's measured box. */
 export const CARD_W = 236;
 export const CARD_H = 150;
+
+/** Cards, peeks and tooltips never draw smaller than this share of full size, however far the graph is zoomed out. */
+export const MIN_CARD_ZOOM = 0.9;
+
+/** How much to enlarge a card drawn on the canvas so its text stays readable at the current zoom. */
+export function useCardScale(): number {
+  return useStore((state) => Math.max(1, MIN_CARD_ZOOM / state.transform[2]));
+}
 
 /** What a sheet capsule needs from the canvas to open its card and act on it. */
 export interface SheetCardContextValue {

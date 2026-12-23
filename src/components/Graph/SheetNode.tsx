@@ -1,10 +1,10 @@
-import { memo, useContext, useState, type CSSProperties, type MouseEvent } from 'react';
+import { memo, useContext, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { NodeData } from '../../lib/graph';
 import { CAPSULE_H, CAPSULE_W } from '../../lib/islands';
 import { hubLabel } from '../../lib/hubs';
 import { C, accessColor, accessLabel, compactCount, nodeAccent, nodeKind } from './constants';
-import { CARD_W, SheetCardContext } from './sheetCard';
+import { CARD_W, SheetCardContext, useCardScale } from './sheetCard';
 
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -61,6 +61,35 @@ function HubChip({ side, count, access }: { side: 'feeds' | 'reads'; count: numb
 
 const hiddenHandle: CSSProperties = { opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0, pointerEvents: 'none' };
 
+const stop = (e: MouseEvent) => e.stopPropagation();
+
+/** The box a capsule opens into: a peek while hovered, a card once selected. Readable at any zoom. */
+function CardFrame({ open, children }: { open: boolean; children: ReactNode }) {
+  const scale = useCardScale();
+  return (
+    <div
+      data-testid={open ? 'sheet-card' : 'sheet-peek'}
+      data-overlay
+      className={open ? 'nodrag nopan' : undefined}
+      onClick={open ? stop : undefined}
+      style={{
+        position: 'absolute', left: 0, top: 0, width: CARD_W, zIndex: 2,
+        transform: `scale(${scale})`, transformOrigin: '0 0',
+        boxSizing: 'border-box', borderRadius: open ? 22 : CAPSULE_H / 2,
+        background: C.surface,
+        boxShadow: open
+          ? `0 0 0 2px ${C.accent}, 0 24px 60px rgba(0,0,0,0.18)`
+          : `0 0 0 1.5px ${C.accent}, 0 12px 32px rgba(0,0,0,0.14)`,
+        // The pointer goes through a peek to the capsules around, so it never blocks the way to them
+        pointerEvents: open ? 'auto' : 'none',
+        cursor: 'default',
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** A sheet as a capsule. Hovering peeks at its details; selecting it alone opens a compact card. */
 function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const [hovered, setHovered] = useState(false);
@@ -85,8 +114,6 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
       {badge && <span style={{ fontSize: 12, color: C.textMuted, fontVariantNumeric: 'tabular-nums' }}>{badge}</span>}
     </div>
   );
-
-  const stop = (e: MouseEvent) => e.stopPropagation();
 
   return (
     <div
@@ -114,22 +141,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
       {hub?.feeds !== undefined && <HubChip side="feeds" count={hub.feeds} access={!!data.access} />}
 
       {(peek || open) && (
-        <div
-          data-testid={open ? 'sheet-card' : 'sheet-peek'}
-          className={open ? 'nodrag nopan' : undefined}
-          onClick={open ? stop : undefined}
-          style={{
-            position: 'absolute', left: 0, top: 0, width: CARD_W, zIndex: 2,
-            boxSizing: 'border-box', borderRadius: open ? 22 : CAPSULE_H / 2,
-            background: C.surface,
-            boxShadow: open
-              ? `0 0 0 2px ${C.accent}, 0 24px 60px rgba(0,0,0,0.18)`
-              : `0 0 0 1.5px ${C.accent}, 0 12px 32px rgba(0,0,0,0.14)`,
-            // The peek takes clicks too: it says "Click for details", and a click on it selects the sheet.
-            pointerEvents: 'auto',
-            cursor: 'default',
-          }}
-        >
+        <CardFrame open={open}>
           {row}
           <div style={{ padding: '0 14px 12px 29px', marginTop: -4, display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: C.textSecondary }}>
             <span style={{ overflowWrap: 'anywhere' }}>{where}</span>
@@ -166,7 +178,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
               </button>
             </div>
           )}
-        </div>
+        </CardFrame>
       )}
     </div>
   );

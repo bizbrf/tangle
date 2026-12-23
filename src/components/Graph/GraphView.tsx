@@ -22,7 +22,7 @@ import { toPng } from 'html-to-image';
 
 import type { WorkbookFile } from '../../types';
 import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, islandBounds } from '../../lib/islands';
-import { CARD_H, CARD_W, SheetCardContext, type SheetCardContextValue } from './sheetCard';
+import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
 import { applyLayoutAlgorithm, buildGraph, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
 import { cycleLinkKeys, detectCycles, findAllPaths, loopGroups, type PathResult } from '../../lib/pathfinder';
@@ -741,6 +741,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
       width: area.width,
       height: area.height,
       pixelRatio,
+      // Open cards and tooltips are sized for the screen's zoom, and would cover sheets
+      filter: (el) => !(el instanceof HTMLElement && el.dataset.overlay !== undefined),
       style: {
         width: `${area.width}px`,
         height: `${area.height}px`,
@@ -965,8 +967,9 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     const vp = getViewport();
     const x0 = node.internals.positionAbsolute.x * vp.zoom + vp.x;
     const y0 = node.internals.positionAbsolute.y * vp.zoom + vp.y;
-    const x1 = x0 + Math.max(node.measured.width ?? 0, CARD_W) * vp.zoom;
-    const y1 = y0 + Math.max(node.measured.height ?? 0, CARD_H) * vp.zoom;
+    const cardZoom = Math.max(vp.zoom, MIN_CARD_ZOOM);
+    const x1 = x0 + Math.max((node.measured.width ?? 0) * vp.zoom, CARD_W * cardZoom);
+    const y1 = y0 + Math.max((node.measured.height ?? 0) * vp.zoom, CARD_H * cardZoom);
     const left = canvasLeft + 8, right = box.width - PANE_WIDTH - 24;
     const top = chromeBottom() + 8, bottom = box.height - 56;
     const dx = x1 > right ? right - x1 : x0 < left ? left - x0 : 0;

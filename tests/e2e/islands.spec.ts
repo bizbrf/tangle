@@ -278,3 +278,28 @@ test('E2E-86: links run under island titles', async ({ page }) => {
   })
   expect(covered).toBe(0)
 })
+
+// E2E-92: On a zoomed-out graph a sheet's peek and card keep a readable size, and a peek doesn't block the sheets it covers.
+test('E2E-92: cards stay readable on a zoomed-out graph', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await uploadFiles(page, ['Actuals-FY2026', 'Budget-FY2026', 'Variance-Report'].map((f) => `models/annual-budget/${f}.xlsx`))
+  await waitForNodes(page)
+  await page.waitForTimeout(800)
+  const sheet = (name: string) => page.locator(`.react-flow__node[data-id="Actuals-FY2026.xlsx::${name}"]`).getByTestId('sheet-node')
+  expect((await sheet('Mar').boundingBox())!.width).toBeLessThan(120) // zoomed out to about half size
+
+  const sep = (await sheet('Sep').boundingBox())!
+  await sheet('Aug').hover()
+  const peek = page.getByTestId('sheet-peek')
+  await expect(peek).toContainText('Aug')
+  expect((await peek.boundingBox())!.width).toBeGreaterThan(200)
+  // Sep lies under Aug's peek, and can still be pointed at
+  await page.mouse.move(sep.x + sep.width / 2, sep.y + sep.height / 2)
+  await expect(peek).toContainText('Sep')
+
+  await sheet('Mar').click()
+  const card = page.getByTestId('sheet-card')
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeGreaterThan(200)
+  await card.getByRole('button', { name: 'Close' }).click()
+  await expect(card).toBeHidden()
+})

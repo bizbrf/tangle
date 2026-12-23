@@ -1,4 +1,4 @@
-import { memo, useContext, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, memo, useContext, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { NodeData } from '../../lib/graph';
 import { CAPSULE_H, CAPSULE_W } from '../../lib/islands';
@@ -59,6 +59,17 @@ function HubChip({ side, count, access }: { side: 'feeds' | 'reads'; count: numb
   );
 }
 
+/** A name too long for one line wraps onto a second inside the capsule, and is cut only after that. */
+const nameStyle: CSSProperties = {
+  minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: 1.15, whiteSpace: 'normal', overflowWrap: 'anywhere',
+  overflow: 'hidden', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2,
+};
+
+/** The name with places it may wrap: after _ - and ., and where camelCase starts a word (qryUnmapped|Accounts). */
+function breakable(name: string) {
+  return name.split(/(?<=[_.-])(?=.)|(?<=\p{Ll})(?=\p{Lu})/u).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
+}
+
 const hiddenHandle: CSSProperties = { opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0, pointerEvents: 'none' };
 
 const stop = (e: MouseEvent) => e.stopPropagation();
@@ -106,7 +117,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: CAPSULE_H, padding: '0 14px', boxSizing: 'border-box' }}>
       <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: kind === 'table' || kind === 'named-range' ? 2 : '50%', flexShrink: 0, background: accent }} />
       <span title={data.nameHint ? `${title} · ${data.workbookName}` : title} style={{ flex: 1, minWidth: 0, display: 'flex', gap: 5, alignItems: 'baseline', whiteSpace: 'nowrap', overflow: 'hidden' }}>
-        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 13, fontWeight: 600, color: C.textPrimary }}>{title}</span>
+        <span data-testid="sheet-name" style={{ ...nameStyle, color: C.textPrimary }}>{breakable(title)}</span>
         {data.nameHint && !card.onIslands && (
           <span data-testid="name-hint" style={{ minWidth: 24, flexShrink: 3, overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 11, fontWeight: 500, color: C.textMuted }}>{data.nameHint}</span>
         )}

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **Cards stay readable when you zoom out.** On a big model that fits the window at half size, the box that opens over a sheet or a link was half size too, with buttons too small to hit. It now keeps nearly full size at any zoom. An open card is left out of **Export PNG**, where it covered the sheets behind it.
 - **Big workbooks open about a quarter faster.** A 4 MB workbook with 453,600 formulas is read in 4.2 seconds instead of 5.8 on the same machine.
+- **Workbooks sit closer together.** A workbook below a short one moves up beside a taller neighbour instead of starting under the whole row, which leaves less of the canvas empty.
 
 ### Fixed
 

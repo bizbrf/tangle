@@ -53,6 +53,33 @@ describe('searchModel', () => {
     expect(rate.nodeIds[0]).toMatch(/^\[nr\]/);
   });
 
+  it('leads to the node of a name that belongs to one sheet, not to the sheet it points at', () => {
+    const b = new Book('Months.xlsx');
+    b.sheet('Inputs').set('A1', 1);
+    b.sheet('Jan').set('A1', '=Rate');
+    b.sheet('Out').set('A1', '=Jan!Rate');
+    b.name('Rate', 'Inputs!$A$1', { scope: 'Jan' });
+    const [rate] = search([parse(b)], 'rate', true);
+    expect(rate).toMatchObject({ kind: 'name', label: 'Rate', nodeIds: ['[nr]Months.xlsx::Jan!Rate'] });
+    expect(rate.detail).toContain('only on Jan');
+  });
+
+  it('finds a drawn name of a file that is not loaded', () => {
+    const b = new Book('Report.xlsx');
+    b.sheet('Out').set('A1', "='[Rates.xlsx]'!TaxRate");
+    expect(search([parse(b)], 'taxrate')).toEqual([]);
+    expect(search([parse(b)], 'taxrate', true)).toMatchObject([{ kind: 'name', label: 'TaxRate', detail: 'Rates.xlsx (not loaded)', nodeIds: ['[nr]Rates.xlsx::TaxRate'] }]);
+  });
+
+  it('matches a linked file however its accents are encoded', () => {
+    const reader = new Book('Reader.xlsx');
+    reader.sheet('Out').set('A1', '=Base');
+    reader.name('Base', "'[Cafe\u0301.xlsx]Inputs'!$A$1");
+    const cafe = new Book('Caf\u00e9.xlsx');
+    cafe.sheet('Inputs').set('A1', 1);
+    expect(search([parse(reader), parse(cafe)], 'base')[0].nodeIds).toEqual(['Caf\u00e9.xlsx::Inputs']);
+  });
+
   it('leads a constant to its whole workbook', () => {
     expect(search([model()], 'debtcap')[0].nodeIds.length).toBeGreaterThan(1);
   });

@@ -2,8 +2,7 @@
 // tables, whether or not names and tables are drawn as nodes.
 
 import type { WorkbookFile } from '../types';
-import { EXCEL_EXT_RE } from './fileKinds';
-import type { NodeData } from './graph';
+import { normWb, scopedName, type NodeData } from './graph';
 
 export type SearchKind = 'sheet' | 'workbook' | 'file' | 'name' | 'table';
 
@@ -65,14 +64,15 @@ export function searchModel(workbooks: readonly WorkbookFile[], nodes: readonly 
   };
 
   // Names and tables drawn as nodes of their own are gone to directly
-  const drawn = new Map(nodes.filter(({ data }) => data.isNamedRange || data.isTable).map(({ id, data }) =>
-    [[data.isTable ? 'table' : 'name', data.workbookName, data.namedRangeScopeSheet ?? '', data.isTable ? data.tableName : data.namedRangeName].join('\u0000'), id]));
-  const drawnNode = (kind: 'name' | 'table', workbook: string, scopeSheet: string, name: string) => {
-    const id = drawn.get([kind, workbook, scopeSheet, name].join('\u0000'));
+  const drawnNodes = nodes.filter(({ data }) => data.isNamedRange || data.isTable);
+  const drawnKey = (kind: 'name' | 'table', workbook: string, name: string) => [kind, workbook, name].join('\u0000').toLowerCase();
+  const drawn = new Map(drawnNodes.map(({ id, data }) =>
+    [drawnKey(data.isTable ? 'table' : 'name', data.workbookName, (data.isTable ? data.tableName : data.namedRangeName) ?? data.label), id]));
+  const drawnNode = (kind: 'name' | 'table', workbook: string, name: string) => {
+    const id = drawn.get(drawnKey(kind, workbook, name));
     return id ? [id] : [];
   };
-  const baseName = (file: string) => file.toLowerCase().replace(EXCEL_EXT_RE, '');
-  const loadedAs = (file: string) => workbooks.find((wb) => baseName(wb.originalName) === baseName(file))?.name;
+  const loadedAs = (file: string) => workbooks.find((wb) => normWb(wb.originalName) === normWb(file))?.name;
   const firstOf = (...lists: string[][]) => lists.find((ids) => ids.length > 0) ?? [];
 
   for (const { id, data } of sheetNodes) {
@@ -88,7 +88,7 @@ export function searchModel(workbooks: readonly WorkbookFile[], nodes: readonly 
       // failing that (a constant), to the sheet it belongs to or its workbook
       const scopeSheet = nr.scope === 'sheet' ? nr.scopeSheet ?? '' : '';
       const nodeIds = firstOf(
-        drawnNode('name', wb.name, scopeSheet, nr.name),
+        drawnNode('name', wb.name, scopedName(nr.name, scopeSheet)),
         sheetNode(nr.targetWorkbook ? (loadedAs(nr.targetWorkbook) ?? nr.targetWorkbook) : wb.name, nr.targetSheet),
         sheetNode(wb.name, scopeSheet),
         byWorkbook.get(wb.name) ?? [],
@@ -99,8 +99,16 @@ export function searchModel(workbooks: readonly WorkbookFile[], nodes: readonly 
       add({ key: `name ${wb.name} ${i}`, kind: 'name', label: nr.name, detail: `${ref}${scope} · ${wb.name}`, nodeIds });
     });
     wb.tables.forEach((t, i) => {
-      add({ key: `table ${wb.name} ${i}`, kind: 'table', label: t.name, detail: `${t.targetSheet}!${t.ref} · ${wb.name}`, nodeIds: firstOf(drawnNode('table', wb.name, '', t.name), sheetNode(wb.name, t.targetSheet)) });
+      add({ key: `table ${wb.name} ${i}`, kind: 'table', label: t.name, detail: `${t.targetSheet}!${t.ref} · ${wb.name}`, nodeIds: firstOf(drawnNode('table', wb.name, t.name), sheetNode(wb.name, t.targetSheet)) });
     });
+  }
+
+  // Names and tables of files that aren't loaded are known only from their nodes
+  const loaded = new Set(workbooks.map((wb) => wb.name));
+  for (const { id, data } of drawnNodes) {
+    if (loaded.has(data.workbookName)) continue;
+    const name = (data.isTable ? data.tableName : data.namedRangeName) ?? data.label;
+    add({ key: id, kind: data.isTable ? 'table' : 'name', label: name, detail: `${data.workbookName} (not loaded)`, nodeIds: [id] });
   }
 
   found.sort((a, b) => a.rank - b.rank || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]

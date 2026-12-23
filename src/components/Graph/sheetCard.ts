@@ -35,6 +35,8 @@ export interface SheetCardContextValue {
   onClose: () => void;
   /** Width of the canvas's right side that the pane covers. */
   rightInset: number;
+  /** A picture of the graph is being taken: sheets show as capsules. */
+  exporting: boolean;
   /** Hubs whose resting links are faded to a count chip. */
   hubs: Map<string, HubCount>;
 }
@@ -46,5 +48,6 @@ export const SheetCardContext = createContext<SheetCardContextValue>({
   onFocus: () => {},
   onClose: () => {},
   rightInset: 0,
+  exporting: false,
   hubs: new Map(),
 });

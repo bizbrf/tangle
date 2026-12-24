@@ -14,13 +14,15 @@ function useDismiss(open: boolean, ref: RefObject<HTMLElement | null>, close: ()
       if (!ref.current?.contains(event.target as Node)) close();
     }
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') close();
+      if (event.key !== 'Escape') return;
+      event.preventDefault(); // used up: the canvas keeps its focus and selection
+      close();
     }
     window.addEventListener('mousedown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
     return () => {
       window.removeEventListener('mousedown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [open, ref, close]);
 }

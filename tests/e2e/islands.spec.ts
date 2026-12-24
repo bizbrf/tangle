@@ -361,8 +361,25 @@ test('E2E-104: links between two workbooks are bundled at rest', async ({ page }
   await macro.hover()
   await expect.poll(() => bundled.count()).toBeLessThan(atRest)
 
-  // Focus lays links out in columns, with no islands to run between
+  // Pointing at a bundled link lights it, but not one that a selection has faded
+  await page.mouse.move(2, 2)
+  await expect(bundled).toHaveCount(atRest)
+  const link = page.locator('.react-flow__edge').filter({ has: page.locator('path[data-bundled]') }).first()
+  const opacity = () => link.locator('path[data-bundled]').evaluate((el) => Number((el as SVGPathElement).style.opacity))
+  // Only a moving pointer hovers a link, and its ends are too thin to aim at reliably
+  const point = () => link.locator('path').first().evaluate((el) => {
+    const move = new MouseEvent('mousemove', { bubbles: true })
+    Object.defineProperty(move, 'movementX', { value: 3 })
+    el.dispatchEvent(move)
+  })
+  await point()
+  await expect.poll(opacity).toBe(1)
   await macro.click()
+  await point()
+  await expect(page.locator('[data-testid="link-tooltip"]').first()).toBeVisible()
+  expect(await opacity()).toBeLessThan(0.5)
+
+  // Focus lays links out in columns, with no islands to run between
   await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
   await expect(bundled).toHaveCount(0)
 })

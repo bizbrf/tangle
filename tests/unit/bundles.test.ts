@@ -48,6 +48,15 @@ describe('bundleLinks', () => {
     expect(Math.abs(x[0] - x[1])).toBeGreaterThanOrEqual(24)
   })
 
+  it('keeps trunks apart at an island placed diagonally from both workbooks that feed it', () => {
+    const nodes = [...sheets('A', 0, 0), ...sheets('B', 500, 0), ...sheets('C', 1000, 300)]
+    const trunks = bundleLinks(nodes, [...links('A', 'C'), ...links('B', 'C')], [island('A', 0, 0), island('B', 500, 0), island('C', 1000, 300)])
+    const x = [...new Set([...trunks.values()].map((t) => t.to.x))]
+    expect(x).toHaveLength(2)
+    expect(Math.abs(x[0] - x[1])).toBeGreaterThanOrEqual(24)
+    for (const at of x) expect(at > 1000 && at < 1400).toBe(true)
+  })
+
   it('does not bundle islands dragged over each other, or links to nodes not drawn', () => {
     const nodes = [...sheets('A', 0, 0), ...sheets('B', 100, 100)]
     const islands = [island('A', 0, 0), island('B', 100, 100)]

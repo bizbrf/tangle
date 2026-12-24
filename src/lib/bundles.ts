@@ -24,24 +24,37 @@ const middle = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 
 const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
 const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
 
+/** The place nearest to `best` that keeps clear of other trunks, or `best` where there is no room. */
+function clearOf(best: number, lo: number, hi: number, taken: number[]): number {
+  for (let step = 0; best - step * SPACING >= lo || best + step * SPACING <= hi; step++) {
+    for (const at of [best + step * SPACING, best - step * SPACING]) {
+      if (at >= lo && at <= hi && taken.every((t) => Math.abs(t - at) >= SPACING)) return at;
+    }
+  }
+  return best;
+}
+
 /**
  * Where along the two facing edges the trunk leaves and enters: straight across,
  * midway between the sheets at its ends, where the edges face each other; else
- * from each end's own middle.
+ * from each end's own middle. A trunk that lined up with another would read as
+ * one long link through both, so it steps aside; `out` and `into` hold the
+ * places taken at each island, and gain this one.
  */
-function crossings(start: number, end: number, a: number, aSize: number, b: number, bSize: number, taken: number[]): [number, number] {
+function crossings(start: number, end: number, a: number, aSize: number, b: number, bSize: number, out: number[], into: number[]): [number, number] {
   const lo = Math.max(a, b) + CORNER, hi = Math.min(a + aSize, b + bSize) - CORNER;
+  let from: number, to: number;
   if (lo <= hi) {
-    const best = clamp((start + end) / 2, lo, hi);
-    // A trunk that lined up with another would read as one long link through both: step aside
-    for (let step = 0; best - step * SPACING >= lo || best + step * SPACING <= hi; step++) {
-      for (const at of [best + step * SPACING, best - step * SPACING]) {
-        if (at >= lo && at <= hi && taken.every((t) => Math.abs(t - at) >= SPACING)) return [at, at];
-      }
-    }
-    return [best, best];
+    from = to = clearOf(clamp((start + end) / 2, lo, hi), lo, hi, [...out, ...into]);
+  } else {
+    const along = (at: number, edge: number, size: number, taken: number[]) =>
+      clearOf(clamp(at, edge + CORNER, edge + size - CORNER), edge + CORNER, edge + size - CORNER, taken);
+    from = along(start, a, aSize, out);
+    to = along(end, b, bSize, into);
   }
-  return [clamp(start, a + CORNER, a + aSize - CORNER), clamp(end, b + CORNER, b + bSize - CORNER)];
+  out.push(from);
+  into.push(to);
+  return [from, to];
 }
 
 /**
@@ -96,17 +109,13 @@ export function bundleLinks(
       const down = b.y > a.y;
       const y0 = down ? a.y + a.height : a.y, y1 = down ? b.y : b.y + b.height;
       const out = crossingsAt(a, y0, axis), into = crossingsAt(b, y1, axis);
-      const [x0, x1] = crossings(mean(starts.map((p) => p.x)), mean(ends.map((p) => p.x)), a.x, a.width, b.x, b.width, [...out, ...into]);
-      out.push(x0);
-      into.push(x1);
+      const [x0, x1] = crossings(mean(starts.map((p) => p.x)), mean(ends.map((p) => p.x)), a.x, a.width, b.x, b.width, out, into);
       trunk = { axis, from: { x: x0, y: y0 }, to: { x: x1, y: y1 } };
     } else {
       const right = b.x > a.x;
       const x0 = right ? a.x + a.width : a.x, x1 = right ? b.x : b.x + b.width;
       const out = crossingsAt(a, x0, axis), into = crossingsAt(b, x1, axis);
-      const [y0, y1] = crossings(mean(starts.map((p) => p.y)), mean(ends.map((p) => p.y)), a.y, a.height, b.y, b.height, [...out, ...into]);
-      out.push(y0);
-      into.push(y1);
+      const [y0, y1] = crossings(mean(starts.map((p) => p.y)), mean(ends.map((p) => p.y)), a.y, a.height, b.y, b.height, out, into);
       trunk = { axis, from: { x: x0, y: y0 }, to: { x: x1, y: y1 } };
     }
     for (const e of links) trunks.set(e.id, trunk);

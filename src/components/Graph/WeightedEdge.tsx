@@ -136,8 +136,9 @@ function WeightedEdgeImpl({
         className="react-flow__edge-path"
         data-bundled={bundled ? '' : undefined}
         d={edgePath}
-        // Pointing at one end of a bundled link shows where it goes along the trunk
-        style={{ ...style, ...(bundled && hovered ? { stroke: edgeAccentColor(edgeData!.edgeKind), strokeWidth: strokeWidth + 1, opacity: 1 } : {}), pointerEvents: 'none' }}
+        // Pointing at one end of a bundled link shows where it goes along the trunk,
+        // unless a selection, path, cycle or search has faded it
+        style={{ ...style, ...(bundled && hovered && !edgeData!.faded ? { stroke: edgeAccentColor(edgeData!.edgeKind), strokeWidth: strokeWidth + 1, opacity: 1 } : {}), pointerEvents: 'none' }}
         markerEnd={markerEnd as string}
         fill="none"
       />

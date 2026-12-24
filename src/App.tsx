@@ -6,6 +6,7 @@ import { saveFile, loadAllFiles, removeFile, clearAllFiles, type StoredFile } fr
 import { parseFileAsync } from './lib/parseAsync';
 import { planImport, resolveImportedWorkbooks, type ImportedFile, type ImportMessage, type ImportPlan } from './components/FilePanel/importUtils';
 import { C } from './components/Graph/constants';
+import { useCompact } from './components/useCompact';
 import type { WorkbookFile } from './types';
 
 const SIDEBAR_KEY = 'tangle.sidebar';
@@ -138,6 +139,7 @@ export default function App() {
   const [importMessage, setImportMessage] = useState<ImportMessage | null>(null);
   const closeToast = useCallback(() => { setImportMessage(null); setStorageError(null); }, []);
   const [sidebarOpen, setSidebarOpen] = useState(readSidebarOpen);
+  const compact = useCompact();
 
   useEffect(() => {
     try {
@@ -238,7 +240,8 @@ export default function App() {
 
   const handleLocateFile = useCallback((workbookName: string) => {
     setHighlightedFile(workbookName);
-  }, []);
+    if (compact) setSidebarOpen(false); // it covers the sheets being shown
+  }, [compact]);
 
   const handleToggleHidden = useCallback((workbookName: string) => {
     setHiddenFiles((prev) => {
@@ -284,6 +287,16 @@ export default function App() {
         />
       )}
 
+      {/* On a phone the sidebar covers most of the graph; tapping beside it closes it */}
+      {compact && sidebarOpen && (
+        <div
+          data-testid="sidebar-backdrop"
+          aria-hidden="true"
+          onClick={() => setSidebarOpen(false)}
+          style={{ position: 'absolute', inset: 0, zIndex: 44, background: 'rgba(0,0,0,0.25)' }}
+        />
+      )}
+
       <aside
         className="app-sidebar tg-glass flex flex-col"
         aria-label="Workbooks"
@@ -291,7 +304,7 @@ export default function App() {
         inert={!sidebarOpen}
         style={{
           position: 'absolute', left: 8, top: 8, bottom: 8, width: SIDEBAR_WIDTH,
-          borderRadius: 20, overflow: 'hidden', zIndex: 30,
+          borderRadius: 20, overflow: 'hidden', zIndex: compact ? 45 : 30,
           transform: sidebarOpen ? 'none' : `translateX(-${SIDEBAR_WIDTH + 24}px)`,
           opacity: sidebarOpen ? 1 : 0,
           transition: 'transform 0.35s cubic-bezier(0.2,0.8,0.2,1), opacity 0.25s',
@@ -327,7 +340,7 @@ export default function App() {
 
       <div
         className="tg-glass flex items-center"
-        style={{ position: 'absolute', left: 16, top: 14, height: 36, gap: 8, padding: '0 4px 0 12px', borderRadius: 18, zIndex: 31 }}
+        style={{ position: 'absolute', left: 16, top: 14, height: 36, gap: 8, padding: '0 4px 0 12px', borderRadius: 18, zIndex: compact ? 46 : 31 }}
       >
         <TangleLogo size={22} showText={false} />
         <button

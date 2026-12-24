@@ -29,7 +29,7 @@ afterEach(() => { act(() => root?.unmount()); host?.remove(); root = null; host 
 
 function render(nodes: Node<NodeData>[], edges: Edge<EdgeData>[], emphasis: Emphasis | null = null, format?: 'access') {
   act(() => root!.render(
-    <MatrixView nodes={nodes} edges={edges} selectedEdgeId={null} onSelectEdge={() => {}} emphasis={emphasis} words={statsWords([{ format }])} style={{}} />,
+    <MatrixView compact={false} nodes={nodes} edges={edges} selectedEdgeId={null} onSelectEdge={() => {}} emphasis={emphasis} words={statsWords([{ format }])} style={{}} />,
   ));
 }
 

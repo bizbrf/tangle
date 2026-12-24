@@ -980,6 +980,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }, [clearSelection]);
 
 
+  // On a phone a resize doesn't refit a picked sheet, so the slide below follows the window instead.
+  const compactSize = compact ? windowSize : null;
   // A selected sheet slides into view, with its opened card, when the pane or the header would cover it.
   useEffect(() => {
     if (selectedNodes.length !== 1) return;
@@ -997,7 +999,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     const dx = x1 > right ? right - x1 : x0 < left ? left - x0 : 0;
     const dy = y1 > bottom ? bottom - y1 : y0 < top ? top - y0 : 0;
     if (dx !== 0 || dy !== 0) setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 300 });
-  }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom, compact, paneRight, paneBottom]);
+  }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom, compact, paneRight, paneBottom, compactSize]);
 
   const fileWords = useMemo(() => statsWords(workbooks), [workbooks]);
 

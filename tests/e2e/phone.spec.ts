@@ -67,6 +67,10 @@ test('E2E-98: the pane is a bottom sheet on a phone', async ({ page }) => {
   expect(card.left).toBeGreaterThanOrEqual(0)
   expect(card.right).toBeLessThanOrEqual(390)
   expect(card.bottom).toBeLessThanOrEqual((await box(pane)).top)
+
+  // Also after the window narrows under it
+  await page.setViewportSize({ width: 320, height: 780 })
+  await expect.poll(async () => (await box(page.getByTestId('sheet-card'))).right).toBeLessThanOrEqual(320)
 })
 
 // E2E-99: On a phone the sidebar covers the header, and a tap beside it closes it

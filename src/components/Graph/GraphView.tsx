@@ -29,7 +29,7 @@ import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } f
 import { applyLayoutAlgorithm, buildGraph, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
 import { cycleLinkKeys, detectCycles, findAllPaths, loopGroups, type PathResult } from '../../lib/pathfinder';
 import { findCircularReferences, groupCircular, loopPathIds } from '../../lib/circular';
-import { useCompact } from '../useCompact';
+import { useCompact, useShort } from '../useCompact';
 import { C, alpha, displayName } from './constants';
 import { edgeStrokeWidth, edgeAccentColor, kindRecord } from './edge-helpers';
 import { WeightedEdge } from './WeightedEdge';
@@ -229,10 +229,11 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
   const [pathResult, setPathResult] = useState<PathResult | null>(null);
   // The right-hand pane when nothing is selected
   const compact = useCompact();
-  // On a phone it would cover half the graph, so it waits to be asked for
-  const [chosenPane, setPane] = useState<'stats' | 'problems' | 'changes' | null>(compact ? null : 'stats');
+  const short = useShort();
+  // On a phone it would cover half the graph, or a third on its side, so it waits to be asked for
+  const [chosenPane, setPane] = useState<'stats' | 'problems' | 'changes' | null>(compact || short ? null : 'stats');
   // Clearing or removing the changed workbooks leaves nothing to list
-  const pane = chosenPane === 'changes' && changes.length === 0 ? (compact ? null : 'stats') : chosenPane;
+  const pane = chosenPane === 'changes' && changes.length === 0 ? (compact || short ? null : 'stats') : chosenPane;
   // A newer version of a file just replaced the old one: show what is different
   const [shownChanges, setShownChanges] = useState(changes);
   if (shownChanges !== changes) {
@@ -288,11 +289,11 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
   const islandTop = islandsShown ? ISLAND_PAD.top + ARC_ROOM : 0;
   const islandSide = islandsShown ? ISLAND_PAD.x : 0;
   const viewPadding = useMemo<ViewPadding>(() => ({
-    top: `${headerBottom + (compact ? 12 : 24) + islandTop}px`,
+    top: `${headerBottom + (compact || short ? 12 : 24) + islandTop}px`,
     right: `${paneRight + (compact ? 12 : 40 + islandSide)}px`,
-    bottom: `${paneBottom + (compact ? 24 : 72) + islandSide}px`,
+    bottom: `${paneBottom + (compact || short ? 24 : 72) + islandSide}px`,
     left: `${canvasLeft + (compact ? 4 : 16 + islandSide)}px`,
-  }), [compact, headerBottom, paneRight, paneBottom, canvasLeft, islandTop, islandSide]);
+  }), [compact, short, headerBottom, paneRight, paneBottom, canvasLeft, islandTop, islandSide]);
   const paddingRef = useRef(viewPadding);
   useEffect(() => { paddingRef.current = viewPadding; }, [viewPadding]);
   // A fit of the whole graph measures the islands themselves, so it needs no
@@ -1013,12 +1014,12 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
     const x1 = x0 + Math.max((node.measured.width ?? 0) * vp.zoom, CARD_W * cardZoom);
     const y1 = y0 + Math.max((node.measured.height ?? 0) * vp.zoom, CARD_H * cardZoom);
     const left = canvasLeft + 8, right = box.width - paneRight - (compact ? 8 : 24);
-    const top = chromeBottom() + 8, bottom = box.height - (compact ? paneBottom + 8 : 56);
+    const top = chromeBottom() + 8, bottom = box.height - (compact ? paneBottom + 8 : short ? 8 : 56);
     const dx = x1 > right ? right - x1 : x0 < left ? left - x0 : 0;
     const dy = y1 > bottom ? bottom - y1 : y0 < top ? top - y0 : 0;
     // The smooth path zooms out a little on its way, which would stick when another slide interrupts this one
     if (dx !== 0 || dy !== 0) setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 300, interpolate: 'linear' });
-  }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom, compact, paneRight, paneBottom, compactSize]);
+  }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom, compact, short, paneRight, paneBottom, compactSize]);
 
   const fileWords = useMemo(() => statsWords(workbooks), [workbooks]);
 
@@ -1217,9 +1218,9 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
       {/* Link kinds, and the named range and table toggles */}
       {/* Stops short of the right-hand pane and wraps, so the pane never covers a filter. */}
       <div ref={filterRowRef} style={{ position: 'absolute', left: canvasLeft, right: paneRight ? paneRight + 16 : 8, top: headerBottom - 38, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8, zIndex: 30, pointerEvents: 'none', transition: slide }}>
-        {/* On a phone the filters are one row that scrolls sideways, so they don't stack up over the graph */}
-        <div data-testid="filter-strip" style={compact ? { flex: '0 0 100%', display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none', pointerEvents: 'auto', borderRadius: 18 } : { display: 'contents' }}>
-        <EdgeKindFilterBar scrolls={compact} filter={edgeKindFilter} onFilterChange={setEdgeKindFilter} showNamedRanges={showNamedRanges} showTables={showTables} counts={kindCounts} accessOnly={!fileWords.excel} />
+        {/* On a phone, held either way, the filters are one row that scrolls sideways, so they don't stack up over the graph */}
+        <div data-testid="filter-strip" style={compact || short ? { flex: '0 0 100%', display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none', pointerEvents: 'auto', borderRadius: 18 } : { display: 'contents' }}>
+        <EdgeKindFilterBar scrolls={compact || short} filter={edgeKindFilter} onFilterChange={setEdgeKindFilter} showNamedRanges={showNamedRanges} showTables={showTables} counts={kindCounts} accessOnly={!fileWords.excel} />
         {(hasNamedRanges || hasTables) && (
           <div role="group" aria-label="Show as nodes" style={{ ...toolbarRowStyle, flexShrink: 0 }}>
             {hasNamedRanges && nodeToggle(showNamedRanges, C.emerald, 'Named ranges', () => setShowNamedRanges((v) => !v))}
@@ -1279,7 +1280,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
           right={paneRight ? paneRight + 72 : 64}
           onJump={focusOn}
         />
-      ) : !compact && <Legend counts={kindCounts} left={canvasLeft} />)}
+      ) : !compact && !short && <Legend counts={kindCounts} left={canvasLeft} />)}
 
 
       {/* Right pane */}

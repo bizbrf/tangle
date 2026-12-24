@@ -58,6 +58,46 @@ test('E2E-30: same-named files of one upload are numbered, a later version repla
   await expect(page.getByTestId('file-list-item').filter({ hasText: 'Other.xlsx' })).toHaveCount(1)
 })
 
+// E2E-105: A newer version of a loaded workbook opens the list of what is different
+test('E2E-105: replacing a workbook shows what changed in it', async ({ page }) => {
+  const input = page.locator('input[type="file"]')
+  const version = (rate: string, extra: boolean) => {
+    const wb = XLSX.utils.book_new()
+    const sheet = (cells: XLSX.WorkSheet) => ({ '!ref': 'A1:B5', ...cells })
+    XLSX.utils.book_append_sheet(wb, sheet({ A1: { t: 'n', v: 1 }, A2: { t: 'n', v: 2 } }), 'Inputs')
+    XLSX.utils.book_append_sheet(wb, sheet({ B2: { t: 'n', v: 1, f: `Inputs!${rate}*2` } }), 'Model')
+    if (extra) XLSX.utils.book_append_sheet(wb, sheet({ A1: { t: 'n', v: 1, f: 'Model!B2' } }), 'Report')
+    return [{ name: 'Plan.xlsx', mimeType: 'application/octet-stream', buffer: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer }]
+  }
+  await input.setInputFiles(version('A1', false))
+  await waitForNodes(page)
+  await expect(page.getByTestId('changes-panel')).toHaveCount(0)
+  await input.setInputFiles(version('A2', true))
+
+  const panel = page.getByTestId('changes-panel')
+  await expect(panel.getByTestId('changes-sheet')).toContainText('Report')
+  await expect(panel.getByTestId('changes-formula')).toContainText('Inputs!A1*2')
+  await expect(panel.getByTestId('changes-formula')).toContainText('Inputs!A2*2')
+  const download = page.waitForEvent('download')
+  await panel.getByTestId('changes-export').click()
+  expect((await download).suggestedFilename()).toMatch(/^tangle-changes.*\.csv$/)
+
+  // A row goes to its sheet, and Statistics leads back to the list
+  await panel.getByRole('button', { name: /Model!B2/ }).click()
+  await expect(page.locator('.react-flow__node.selected').filter({ hasText: 'Model' })).toHaveCount(1)
+  await page.getByTestId('detail-panel-close').click()
+  await panel.getByRole('button', { name: 'Hide changes' }).click()
+  await page.getByTestId('stats-toggle').click()
+  await page.getByRole('button', { name: /Changes in new versions/ }).click()
+  await expect(panel).toBeVisible()
+
+  // Removing the workbook leaves nothing to list
+  await input.setInputFiles([{ name: 'Other.xlsx', mimeType: 'application/octet-stream', buffer: readFileSync(fixturePath('cross-sheet.xlsx')) }])
+  await page.getByTestId('file-list-item').filter({ hasText: 'Plan.xlsx' }).getByRole('button', { name: 'Remove file' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByText('Changes in new versions')).toHaveCount(0)
+})
+
 // E2E-30b: Lock files and other files are skipped with a notice; a damaged workbook is refused
 test('E2E-30b: lock, unsupported and damaged files are reported, not loaded', async ({ page }) => {
   const input = page.locator('input[type="file"]')

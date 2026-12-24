@@ -3,6 +3,7 @@ import { FilePanel, FILE_INPUT_ID, type ReadingProgress, type ReadingTracker } f
 import { GraphView } from './components/Graph/GraphView';
 import { TangleLogo } from './components/ui/TangleLogo';
 import { saveFile, loadAllFiles, removeFile, clearAllFiles, type StoredFile } from './lib/storage';
+import { compareVersions, type VersionChanges } from './lib/changes';
 import { parseFileAsync } from './lib/parseAsync';
 import { planImport, resolveImportedWorkbooks, type ImportedFile, type ImportMessage, type ImportPlan } from './components/FilePanel/importUtils';
 import { C } from './components/Graph/constants';
@@ -110,6 +111,8 @@ export default function App() {
   const [highlightedFile, setHighlightedFile] = useState<string | null>(null);
   const [hiddenFiles, setHiddenFiles] = useState<Set<string>>(new Set());
   const [restoredCount, setRestoredCount] = useState(0);
+  // What changed in each workbook replaced by a newer version since the page opened
+  const [changes, setChanges] = useState<VersionChanges[]>([]);
   // Files being read and parsed, summed over every batch still running: uploads and the restore at start.
   const [reading, setReading] = useState<ReadingProgress | null>(null);
   const batchesRef = useRef(new Map<number, ReadingProgress>());
@@ -211,6 +214,11 @@ export default function App() {
     const next = [...kept, ...resolveImportedWorkbooks(kept, plan.add.map((a) => a.workbook)).workbooks];
     workbooksRef.current = next;
     setWorkbooks(next);
+    if (plan.replace.length > 0) {
+      const latest = plan.replace.map(({ old, next }) => ({ workbook: old.name, changes: compareVersions(old, next.workbook) }));
+      const names = new Set(latest.map((v) => v.workbook));
+      setChanges((prev) => [...latest, ...prev.filter((v) => !names.has(v.workbook))]);
+    }
     for (const { old } of plan.replace) removeFile(old.id).catch(() => {});
     for (const { workbook, data } of [...plan.add, ...plan.replace.map((r) => r.next)]) {
       saveFile(workbook.id, workbook.originalName, data).catch(() =>
@@ -221,6 +229,7 @@ export default function App() {
 
   const handleRemoveWorkbook = useCallback((removed: WorkbookFile) => {
     setWorkbooks((prev) => prev.filter((wb) => wb.id !== removed.id));
+    setChanges((prev) => prev.filter((v) => v.workbook !== removed.name));
     setHiddenFiles((prev) => {
       if (!prev.has(removed.name)) return prev;
       const next = new Set(prev);
@@ -233,6 +242,7 @@ export default function App() {
 
   const handleClearAll = useCallback(() => {
     setWorkbooks([]);
+    setChanges([]);
     setHiddenFiles(new Set());
     clearAllFiles().catch(() =>
       setStorageError('Could not clear saved files. They may come back next time.'));
@@ -272,6 +282,7 @@ export default function App() {
       <div className="app-main absolute inset-0 flex flex-col">
         <GraphView
           workbooks={workbooks}
+          changes={changes}
           highlightedFile={highlightedFile}
           onHighlightClear={() => setHighlightedFile(null)}
           hiddenFiles={hiddenFiles}

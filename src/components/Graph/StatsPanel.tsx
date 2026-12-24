@@ -19,6 +19,9 @@ interface StatsPanelProps {
   circularUnchecked?: string[];
   /** Workbooks the user has hidden. */
   hiddenCount?: number;
+  /** Changes in files replaced by a newer version; absent when none was. */
+  changeCount?: number;
+  onShowChanges?: () => void;
   onClose: () => void;
   /** Select a sheet, from the busiest or most depended on row. */
   onNavigateToNode?: (nodeId: string) => void;
@@ -62,7 +65,7 @@ export function Row({ label, value, first, onClick, valueColor, wrap, title }: {
   return <div style={style} title={title}><span style={{ flexShrink: 0 }}>{label}</span>{shown}</div>;
 }
 
-export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopCount = 0, circularUnchecked = [], hiddenCount = 0, onClose, onNavigateToNode, showLinkFacts = false }: StatsPanelProps) {
+export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopCount = 0, circularUnchecked = [], hiddenCount = 0, changeCount, onShowChanges, onClose, onNavigateToNode, showLinkFacts = false }: StatsPanelProps) {
   const stats = useMemo(() => {
     const totalWorkbooks = workbooks.length;
     const totalSheets = workbooks.reduce((sum, wb) => sum + wb.sheets.length, 0);
@@ -190,6 +193,7 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
         {circularUnchecked.length > 0 && <Row label="Too big to check" wrap title="Too many linked formulas to check cell by cell for circular references" value={circularUnchecked.join(', ')} />}
         {sheetLoopCount > 0 && <Row label={words.loops} value={`${sheetLoopCount} loop${sheetLoopCount === 1 ? '' : 's'}`} />}
         <Row label={words.hidden} value={hiddenCount || 'None'} />
+        {changeCount !== undefined && <Row label="Changes in new versions" value={changeCount ? changeCount.toLocaleString() : 'None'} onClick={onShowChanges} />}
       </div>
 
       {showLinkFacts && <LinkFacts nodes={nodes} edges={edges} onNavigateToNode={onNavigateToNode} sheetWord={words.sheet} />}

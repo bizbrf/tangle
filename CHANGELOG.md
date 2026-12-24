@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Tangle works on a phone.** In a narrow window the header, search and Statistics lay on top of each other. The header now takes two rows, the link filters scroll sideways, and Statistics, Problems and a sheet's details open as a sheet along the bottom, with the graph moved clear of it. The file list opens over the graph, and a tap beside it closes it.
+
 ### Fixed
 
 - **Link counts and Matrix headings aren't cut off.** The count on a link to the selected sheet sat half under that sheet's open card; it now stands on the part of the link you can see. The Matrix no longer cuts the first letter off its first column's name.

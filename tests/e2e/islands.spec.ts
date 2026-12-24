@@ -374,3 +374,40 @@ test('E2E-101: the first Matrix column shows its whole name', async ({ page }) =
   const first = (await page.getByTestId('matrix-col').first().boundingBox())!
   expect(first.x).toBeGreaterThanOrEqual(corner.x + corner.width - 0.5)
 })
+
+// E2E-104: Links between the same two workbooks run together until a sheet is hovered.
+test('E2E-104: links between two workbooks are bundled at rest', async ({ page }) => {
+  await uploadFiles(page, ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`))
+  await waitForNodes(page)
+  await waitForStill(page, '.react-flow__viewport')
+  const bundled = page.locator('path[data-bundled]')
+  const atRest = await bundled.count()
+  expect(atRest).toBeGreaterThan(10)
+
+  // Hovering a sheet takes its own links out of their bundles
+  const macro = page.getByTestId('sheet-node').filter({ hasText: 'Financing' })
+  await macro.hover()
+  await expect.poll(() => bundled.count()).toBeLessThan(atRest)
+
+  // Pointing at a bundled link lights it, but not one that a selection has faded
+  await page.mouse.move(2, 2)
+  await expect(bundled).toHaveCount(atRest)
+  const link = page.locator('.react-flow__edge').filter({ has: page.locator('path[data-bundled]') }).first()
+  const opacity = () => link.locator('path[data-bundled]').evaluate((el) => Number((el as SVGPathElement).style.opacity))
+  // Only a moving pointer hovers a link, and its ends are too thin to aim at reliably
+  const point = () => link.locator('path').first().evaluate((el) => {
+    const move = new MouseEvent('mousemove', { bubbles: true })
+    Object.defineProperty(move, 'movementX', { value: 3 })
+    el.dispatchEvent(move)
+  })
+  await point()
+  await expect.poll(opacity).toBe(1)
+  await macro.click()
+  await point()
+  await expect(page.locator('[data-testid="link-tooltip"]').first()).toBeVisible()
+  expect(await opacity()).toBeLessThan(0.5)
+
+  // Focus lays links out in columns, with no islands to run between
+  await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
+  await expect(bundled).toHaveCount(0)
+})

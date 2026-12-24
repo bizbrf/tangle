@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import type { InternalNode } from '@xyflow/react'
 import { Position } from '@xyflow/react'
-import { edgeStrokeWidth, edgeAccentColor, getNodeIntersection, getEdgePosition } from '../../src/components/Graph/edge-helpers'
+import { edgeStrokeWidth, edgeAccentColor, getNodeIntersection, getEdgePosition, labelOutside } from '../../src/components/Graph/edge-helpers'
 
 // ── Helper: build a minimal InternalNode mock ──────────────────────────────
 
@@ -175,5 +175,30 @@ describe('EDGE-05: getEdgePosition — side classification', () => {
     // Point above center (center.y = 144)
     const side = getEdgePosition(node, { x: 95, y: 100 })
     expect(side).toBe(Position.Top)
+  })
+})
+
+describe('labelOutside', () => {
+  // A straight link from (0, 0) to (400, 0), written as a curve
+  const link = 'M0,0 C133.333,0 266.667,0 400,0'
+  const card = (x: number, width: number) => ({ x, y: -50, width, height: 100 })
+
+  it('leaves the label alone when the card is clear of the link', () => {
+    expect(labelOutside(link, { x: 0, y: 40, width: 400, height: 100 })).toBeNull()
+  })
+  it('moves the label to the middle of what a card at the source leaves', () => {
+    const at = labelOutside(link, card(-100, 300))!
+    expect(at.x).toBeGreaterThan(280)
+    expect(at.x).toBeLessThan(320)
+    expect(at.y).toBeCloseTo(0)
+  })
+  it('picks the longer part when the card lies across the link', () => {
+    expect(labelOutside(link, card(60, 100))!.x).toBeGreaterThan(200)
+  })
+  it('gives up when the card covers the whole link', () => {
+    expect(labelOutside(link, card(-10, 500))).toBeNull()
+  })
+  it('reads the space-separated paths of arcs too', () => {
+    expect(labelOutside('M0 0 C133.333 0 266.667 0 400 0', card(-100, 300))!.x).toBeGreaterThan(280)
   })
 })

@@ -5,6 +5,12 @@ All notable changes to Tangle will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Link counts and Matrix headings aren't cut off.** The count on a link to the selected sheet sat half under that sheet's open card; it now stands on the part of the link you can see. The Matrix no longer cuts the first letter off its first column's name.
+
 ## [3.1.0] - 2026-12-23
 
 ### Added

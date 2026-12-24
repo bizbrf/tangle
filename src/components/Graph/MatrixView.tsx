@@ -12,6 +12,8 @@ const SORTS: MatrixSort[] = ['workbook', 'links', 'depth'];
 
 const ROW_HEAD = 190;
 const COL_HEAD = 112;
+/** How far left of its column a slanted name can start: its line height, turned. */
+const COL_NAME_LEAN = 12;
 const BAND_STRIP = 18;
 /** Nearly solid, so cells don't show through the heads they scroll under. */
 const SOLID = 'var(--tg-menu)';
@@ -147,8 +149,9 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
             );
           })}
           <div style={{ position: 'absolute', left: left + gridW + 6, top: COL_HEAD - 18, width: 44, textAlign: 'center', fontSize: 11, color: C.textMuted }}>Reads</div>
-          {/* The corner covers column names sliding left past the row heads */}
-          <div style={{ position: 'sticky', left: 0, width: left, height: COL_HEAD, background: SOLID, borderRadius: 10 }} />
+          {/* The corner covers column names sliding left past the row heads. It stops short of the first
+              column, whose slanted name starts a little to the left of its cells. */}
+          <div style={{ position: 'sticky', left: 0, width: left - COL_NAME_LEAN, height: COL_HEAD, background: SOLID, borderRadius: 10 }} />
         </div>
 
         <div style={{ position: 'relative', height: n * S + 28 }}>

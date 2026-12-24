@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { SheetReference, WorkbookFile } from '../../src/types'
 import { applyLayoutAlgorithm, buildGraph } from '../../src/lib/graph'
-import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, flowDepths, forwardEdges, islandBounds, islandsLayout, layoutScore, packRows } from '../../src/lib/islands'
+import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, PHONE_ASPECT, flowDepths, forwardEdges, islandBounds, islandsLayout, layoutScore, packRows } from '../../src/lib/islands'
 import { compareSheets } from '../../src/lib/sheetOrder'
 
 function ref(targetWorkbook: string | null, targetSheet: string): SheetReference {
@@ -369,5 +369,28 @@ describe('packRows', () => {
       expect(packed.height).toBe(Math.max(...boxes.map((b, i) => packed.at[i].y + b.height)))
       expect(packed.width).toBe(Math.max(...boxes.map((b, i) => packed.at[i].x + b.width)))
     }
+  })
+})
+
+describe('islandsLayout for a phone', () => {
+  // A chain of twelve sheets reading each other, read by a second workbook's chain
+  const chain = (name: string, first: SheetReference[]) => workbook(name, Object.fromEntries(
+    Array.from({ length: 12 }, (_, i) => [`S${i}`, i === 0 ? first : [ref(null, `S${i - 1}`)]]),
+  ))
+  const { nodes, edges } = buildGraph([chain('A.xlsx', []), chain('B.xlsx', [ref('A.xlsx', 'S11')])])
+  const extent = (aspect?: number) => {
+    const islands = islandBounds(islandsLayout(nodes, edges, 'LR', aspect), edges, size)
+    return {
+      width: Math.max(...islands.map((i) => i.x + i.width)) - Math.min(...islands.map((i) => i.x)),
+      height: Math.max(...islands.map((i) => i.y + i.height)) - Math.min(...islands.map((i) => i.y)),
+    }
+  }
+
+  it('ISL-33: is taller than wide, with at most three columns, and fits larger', () => {
+    const wide = extent(), upright = extent(PHONE_ASPECT)
+    expect(upright.height).toBeGreaterThan(upright.width)
+    expect(upright.width).toBeLessThan(4 * CAPSULE_W + 3 * 44)
+    const fit = (e: { width: number; height: number }) => Math.max(e.width / PHONE_ASPECT, e.height)
+    expect(fit(upright)).toBeLessThan(fit(wide) * 0.8)
   })
 })

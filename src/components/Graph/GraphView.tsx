@@ -23,7 +23,7 @@ import '@xyflow/react/dist/style.css';
 import { toPng } from 'html-to-image';
 
 import type { WorkbookFile } from '../../types';
-import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, islandBounds, type Island } from '../../lib/islands';
+import { ARC_ROOM, CANVAS_ASPECT, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, PHONE_ASPECT, islandBounds, type Island } from '../../lib/islands';
 import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
 import { applyLayoutAlgorithm, buildGraph, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
@@ -350,6 +350,10 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
   const reorganizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The algorithm drives the toolbar; the ref also holds the seed so a rebuilt
   // graph (new files, filters, direction) keeps the layout the user picked.
+  // A phone's canvas is tall, so workbooks stack there. Read when a graph is laid out:
+  // resizing the window past a phone's width leaves sheets where they are.
+  const aspectRef = useRef(CANVAS_ASPECT);
+  useEffect(() => { aspectRef.current = compact ? PHONE_ASPECT : CANVAS_ASPECT; }, [compact]);
   const layoutRef = useRef<{ algorithm: LayoutAlgorithm; seed: number }>({ algorithm: 'islands', seed: 1 });
 
   // The graph for the current inputs, before any alternative layout.
@@ -596,7 +600,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
   // New graph data replaces the canvas. Picking a layout only moves nodes (applyLayout).
   useEffect(() => {
     const { algorithm, seed } = layoutRef.current;
-    setNodes(applyLayoutAlgorithm(base.nodes, base.edges, algorithm, layoutDirection, seed));
+    setNodes(applyLayoutAlgorithm(base.nodes, base.edges, algorithm, layoutDirection, seed, aspectRef.current));
     setEdges(base.edges);
     // The first graph is always fitted, and so is the first after the canvas was
     // emptied (React Flow then starts from its default viewport); later ones only
@@ -729,7 +733,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
     setFocusTrail([]);
     layoutRef.current = { algorithm, seed };
     setLayoutAlgorithm(algorithm);
-    animateLayoutUpdate(applyLayoutAlgorithm(base.nodes, base.edges, algorithm, layoutDirection, seed));
+    animateLayoutUpdate(applyLayoutAlgorithm(base.nodes, base.edges, algorithm, layoutDirection, seed, aspectRef.current));
   }, [animateLayoutUpdate, base, layoutDirection]);
 
   const nextSeed = () => Date.now() + layoutRef.current.seed + 1;
@@ -800,7 +804,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
     } else if (wasFocusedRef.current) {
       wasFocusedRef.current = false;
       const { algorithm, seed } = layoutRef.current;
-      animateLayoutUpdate(applyLayoutAlgorithm(base.nodes, base.edges, algorithm, layoutDirection, seed));
+      animateLayoutUpdate(applyLayoutAlgorithm(base.nodes, base.edges, algorithm, layoutDirection, seed, aspectRef.current));
     }
   }, [focus, animateLayoutUpdate, base, layoutDirection]);
 

@@ -104,3 +104,13 @@ test('E2E-103: a phone on its side keeps the pane beside the graph', async ({ pa
   await page.getByTestId('stats-toggle').click()
   expect((await box(pane)).left).toBeGreaterThan(400)
 })
+
+// E2E-106: On a phone workbooks stack upright, so the graph fills the tall canvas instead of a strip across it
+test('E2E-106: the graph is laid out for a tall canvas on a phone', async ({ page }) => {
+  await load(page)
+  const islands = await page.getByTestId('island').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+  const height = Math.max(...islands.map((r) => r.bottom)) - Math.min(...islands.map((r) => r.top))
+  expect(height).toBeGreaterThan(400)
+  const sheet = await box(page.getByTestId('sheet-node').first())
+  expect(sheet.right - sheet.left).toBeGreaterThan(60)
+})

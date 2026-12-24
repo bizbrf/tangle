@@ -681,9 +681,11 @@ export function applyLayoutAlgorithm(
   algorithm: LayoutAlgorithm,
   direction: LayoutDirection = 'LR',
   seed: number = 1,
+  /** Width over height of the canvas; only islands use it. */
+  aspect?: number,
 ): Node<NodeData>[] {
   if (algorithm === 'structured') return nodes;
-  if (algorithm === 'islands') return islandsLayout(nodes, edges, direction);
+  if (algorithm === 'islands') return islandsLayout(nodes, edges, direction, aspect);
   if (algorithm === 'classic') return classicLayout(nodes, edges, direction, seed);
   if (algorithm === 'radial') return radialLayout(nodes, edges, direction, seed);
   return organicLayout(nodes, edges, direction, seed);

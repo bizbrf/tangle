@@ -7,6 +7,7 @@ import {
   type InternalNode,
 } from '@xyflow/react';
 import { useCardScale } from './sheetCard';
+import { bundlePath, type Trunk } from '../../lib/bundles';
 import type { EdgeData, NodeData } from '../../lib/graph';
 import { C, alpha } from './constants';
 import { EDGE_KINDS, getNodeIntersection, getEdgePosition, edgeAccentColor } from './edge-helpers';
@@ -31,6 +32,11 @@ function ensureFlowStyles() {
 }
 
 type Box = { x: number; y: number; w: number; h: number };
+
+function rectOf(node: InternalNode) {
+  const { x, y, w, h } = boxOf(node);
+  return { x, y, width: w, height: h };
+}
 
 function boxOf(node: InternalNode): Box {
   return {
@@ -98,7 +104,9 @@ function WeightedEdgeImpl({
     tx = tgtPt.x; ty = tgtPt.y; tp = getEdgePosition(targetNode, tgtPt);
   }
 
-  const [edgePath, labelX, labelY] = (sourceNode && targetNode && skipArc(sourceNode, targetNode)) || getBezierPath({
+  const trunk = edgeData?.trunk as Trunk | undefined;
+  const bundled = trunk && sourceNode && targetNode ? bundlePath(rectOf(sourceNode), rectOf(targetNode), trunk) : null;
+  const [edgePath, labelX, labelY] = (bundled && [bundled.path, bundled.label.x, bundled.label.y] as const) || (sourceNode && targetNode && skipArc(sourceNode, targetNode)) || getBezierPath({
     sourceX: sx, sourceY: sy, sourcePosition: sp,
     targetX: tx, targetY: ty, targetPosition: tp,
   });
@@ -112,7 +120,7 @@ function WeightedEdgeImpl({
           makes the transparent stroke hit-testable across browsers — without
           it, Chromium/Firefox on Linux occasionally drop clicks on the edge. */}
       <path
-        d={edgePath}
+        d={bundled?.ends ?? edgePath}
         fill="none"
         stroke="transparent"
         strokeWidth={20}
@@ -126,8 +134,11 @@ function WeightedEdgeImpl({
       <path
         id={id}
         className="react-flow__edge-path"
+        data-bundled={bundled ? '' : undefined}
         d={edgePath}
-        style={{ ...style, pointerEvents: 'none' }}
+        // Pointing at one end of a bundled link shows where it goes along the trunk,
+        // unless a selection, path, cycle or search has faded it
+        style={{ ...style, ...(bundled && hovered && !edgeData!.faded ? { stroke: edgeAccentColor(edgeData!.edgeKind), strokeWidth: strokeWidth + 1, opacity: 1 } : {}), pointerEvents: 'none' }}
         markerEnd={markerEnd as string}
         fill="none"
       />

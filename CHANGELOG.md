@@ -5,6 +5,12 @@ All notable changes to Tangle will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **Tangle works on a phone.** In a narrow window the header, search and Statistics lay on top of each other. The header now takes two rows, the link filters scroll sideways, and Statistics, Problems and a sheet's details open as a sheet along the bottom, with the graph moved clear of it. The file list opens over the graph, and a tap beside it closes it.
+
 ## [3.1.0] - 2026-12-23
 
 ### Added

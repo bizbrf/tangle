@@ -5,7 +5,7 @@ import { pressedStyle, toolbarButtonBaseStyle, toolbarDividerStyle, toolbarRowSt
 
 export type EdgeKindFilterState = Record<EdgeKind, boolean>;
 
-export function EdgeKindFilterBar({ filter, onFilterChange, showNamedRanges, showTables, counts, accessOnly }: {
+export function EdgeKindFilterBar({ filter, onFilterChange, showNamedRanges, showTables, counts, accessOnly, scrolls }: {
   filter: EdgeKindFilterState;
   onFilterChange: (f: EdgeKindFilterState) => void;
   showNamedRanges?: boolean;
@@ -14,6 +14,8 @@ export function EdgeKindFilterBar({ filter, onFilterChange, showNamedRanges, sho
   counts?: Partial<Record<EdgeKind, number>>;
   /** Only Access databases are loaded. */
   accessOnly?: boolean;
+  /** It sits in a row that scrolls sideways, so it stays on one line. */
+  scrolls?: boolean;
 }) {
   const crossOnly = !filter.internal && filter['cross-file'] && !filter.external;
   const visibleKinds = visibleEdgeKinds({ counts: counts ?? {}, showNamedRanges, showTables, accessOnly });
@@ -31,7 +33,7 @@ export function EdgeKindFilterBar({ filter, onFilterChange, showNamedRanges, sho
   }
 
   return (
-    <div role="group" aria-label="Link kinds" style={{ ...toolbarRowStyle, flexWrap: 'wrap' }}>
+    <div role="group" aria-label="Link kinds" style={{ ...toolbarRowStyle, ...(scrolls ? { flexShrink: 0 } : { flexWrap: 'wrap' }) }}>
       {/* Per-kind toggles */}
       {visibleKinds.map((kind) => {
         const { label, color } = EDGE_KINDS[kind];

@@ -346,3 +346,23 @@ test('E2E-94: a peek near the pane stays clear of it', async ({ page }) => {
   await expect(peek).toContainText('Assumptions')
   expect(Math.abs((await peek.boundingBox())!.x - first.x)).toBeLessThan(2)
 })
+
+// E2E-104: Links between the same two workbooks run together until a sheet is hovered.
+test('E2E-104: links between two workbooks are bundled at rest', async ({ page }) => {
+  await uploadFiles(page, ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`))
+  await waitForNodes(page)
+  await waitForStill(page, '.react-flow__viewport')
+  const bundled = page.locator('path[data-bundled]')
+  const atRest = await bundled.count()
+  expect(atRest).toBeGreaterThan(10)
+
+  // Hovering a sheet takes its own links out of their bundles
+  const macro = page.getByTestId('sheet-node').filter({ hasText: 'Financing' })
+  await macro.hover()
+  await expect.poll(() => bundled.count()).toBeLessThan(atRest)
+
+  // Focus lays links out in columns, with no islands to run between
+  await macro.click()
+  await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
+  await expect(bundled).toHaveCount(0)
+})

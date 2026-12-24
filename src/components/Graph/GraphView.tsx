@@ -23,7 +23,7 @@ import '@xyflow/react/dist/style.css';
 import { toPng } from 'html-to-image';
 
 import type { WorkbookFile } from '../../types';
-import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, islandBounds } from '../../lib/islands';
+import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, islandBounds, type Island } from '../../lib/islands';
 import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
 import { applyLayoutAlgorithm, buildGraph, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
@@ -47,6 +47,7 @@ import { SearchBox } from './SearchBox';
 import { glassStyle, pressedStyle, toolbarButtonBaseStyle, toolbarRowStyle } from './toolbarStyles';
 import { parseUrlState, withUrlState } from './urlState';
 import { emphasisFor, isEdgeEmphasized } from './emphasis';
+import { bundleLinks } from '../../lib/bundles';
 import { findHubs, type HubCount } from '../../lib/hubs';
 import { linksToCsv } from '../../lib/linksCsv';
 import { searchModel, type SearchResult } from '../../lib/search';
@@ -136,11 +137,7 @@ function exportArea(viewport: HTMLElement, zoom: number): { x: number; y: number
 }
 
 /** Workbook islands drawn under the nodes, in canvas coordinates. */
-function IslandLayer({ nodes, edges, dimmed }: { nodes: Node<NodeData>[]; edges: Edge<EdgeData>[]; dimmed: Set<string> | null }) {
-  const islands = useMemo(
-    () => islandBounds(nodes, edges, (n) => ({ width: n.measured?.width ?? CAPSULE_W, height: n.measured?.height ?? CAPSULE_H })),
-    [nodes, edges],
-  );
+function IslandLayer({ islands, dimmed }: { islands: Island[]; dimmed: Set<string> | null }) {
   const fade = (workbookName: string): CSSProperties => ({ opacity: dimmed?.has(workbookName) ? 0.45 : 1, transition: 'opacity 0.25s' });
   return (
     <ViewportPortal>
@@ -850,6 +847,16 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     return findHubs(edges.filter((e) => edgeKindFilter[e.data?.edgeKind ?? 'internal']));
   }, [hubsFaded, focus, edges, edgeKindFilter]);
 
+  const islands = useMemo(
+    () => (islandsShown ? islandBounds(nodes, edges, (n) => ({ width: n.measured?.width ?? CAPSULE_W, height: n.measured?.height ?? CAPSULE_H })) : []),
+    [islandsShown, nodes, edges],
+  );
+  // Links between the same two workbooks share a trunk, on a busy graph
+  const trunks = useMemo(
+    () => (islands.length > 1 && edges.length > BUSY_LINKS ? bundleLinks(nodes, edges.filter((e) => edgeKindFilter[e.data?.edgeKind ?? 'internal']), islands) : null),
+    [islands, nodes, edges, edgeKindFilter],
+  );
+
   // Apply edge filter + styles
   const styledEdges = useMemo(() => {
     const hasSelection = selectedNodeIds.size > 0 || selectedEdge !== null;
@@ -901,7 +908,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         },
         // A selected sheet's links stay solid; only a path or a cycle being traced moves.
         animated: inCycle || inPath,
-        data: { ...edgeData, highlighted: highlight || inCycle || inPath } as EdgeData,
+        // A lit link leaves its bundle, so it can be followed from sheet to sheet
+        data: { ...edgeData, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized ? undefined : trunks?.get(edge.id) } as EdgeData,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: inCycle ? C.amber : strokeColor,
@@ -910,7 +918,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         },
       };
     });
-  }, [edges, selectedNodeIds, selectedEdge, edgeKindFilter, emphasis, softEmphasis, cycleLinks, pathResult, focus, searchMatchIds, hoveredNodeId, hubs]);
+  }, [edges, selectedNodeIds, selectedEdge, edgeKindFilter, emphasis, softEmphasis, cycleLinks, pathResult, focus, searchMatchIds, hoveredNodeId, hubs, trunks]);
 
   // Dim nodes outside the active emphasis
   const styledNodes = useMemo((): Node<NodeData>[] => {
@@ -1059,7 +1067,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         defaultEdgeOptions={defaultEdgeOptions}
       >
         <Background variant={BackgroundVariant.Dots} color={'var(--tg-canvas-pattern)'} gap={22} size={1} />
-        {islandsShown && <IslandLayer nodes={nodes} edges={edges} dimmed={dimmedIslands} />}
+        {islandsShown && <IslandLayer islands={islands} dimmed={dimmedIslands} />}
         {focus && <FocusLabels labels={focus.labels} />}
         <Controls
           position="bottom-right"

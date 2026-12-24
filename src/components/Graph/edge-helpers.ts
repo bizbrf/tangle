@@ -99,3 +99,35 @@ export function getEdgePosition(node: InternalNode, pt: { x: number; y: number }
   }
   return dy > 0 ? Position.Bottom : Position.Top;
 }
+
+type Rect = { x: number; y: number; width: number; height: number };
+const PATH_STEPS = 40;
+
+/**
+ * Where a link's label can stand clear of `box`: the middle of the longest part
+ * of the curve outside it. Null when the box
+ * covers none of the curve, so the label can stay where it is, or all of it.
+ */
+export function labelOutside(path: string, box: Rect): { x: number; y: number } | null {
+  // Every link is one cubic curve: M x y C x y x y x y
+  const n = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)?.map(Number) ?? [];
+  if (n.length !== 8) return null;
+  const at = (t: number) => {
+    const u = 1 - t;
+    const mix = (i: number) => u * u * u * n[i] + 3 * u * u * t * n[i + 2] + 3 * u * t * t * n[i + 4] + t * t * t * n[i + 6];
+    return { x: mix(0), y: mix(1) };
+  };
+  const covered = ({ x, y }: { x: number; y: number }) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+  let best: [number, number] | null = null;
+  let start: number | null = null;
+  let any = false;
+  for (let i = 0; i <= PATH_STEPS + 1; i++) {
+    const inside = i > PATH_STEPS || covered(at(i / PATH_STEPS));
+    if (inside) {
+      if (i <= PATH_STEPS) any = true;
+      if (start !== null && (!best || i - 1 - start > best[1] - best[0])) best = [start, i - 1];
+      start = null;
+    } else start ??= i;
+  }
+  return any && best ? at((best[0] + best[1]) / 2 / PATH_STEPS) : null;
+}

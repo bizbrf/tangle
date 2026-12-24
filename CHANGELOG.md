@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **See what changed in a new version.** Drop a newer version of a workbook that is already loaded, and a **Changes** pane lists what is different: sheets added, removed or hidden, links that are new or gone, changed formulas that read another sheet or file with the old and new one side by side, and changed names. Click a row to go to its sheet, or save the list as CSV. **Changes in new versions** under Statistics opens it again. Values aren't compared.
+
 ### Changed
 
 - **Tangle works on a phone.** In a narrow window the header, search and Statistics lay on top of each other. The header now takes two rows, the link filters scroll sideways, and Statistics, Problems and a sheet's details open as a sheet along the bottom, with the graph moved clear of it. The file list opens over the graph, and a tap beside it closes it.

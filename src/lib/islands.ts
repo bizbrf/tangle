@@ -21,11 +21,14 @@ const COL_GAP = 44;      // between capsule columns in an island
 const ROW_GAP = 24;      // between capsule rows in an island
 const BAND_GAP = 18;     // between bands when an island wraps its columns
 const MAX_COLS = 5;      // columns per band before an island wraps
+const UPRIGHT_COLS = 3;  // the same on a canvas taller than wide, when data flows across it
 const MAX_ROWS = 12;     // sheets in a column before it is split into columns side by side
 const ISLAND_GAP = 40;   // between islands
 const MIN_RISE = 60;     // an island moves up beside a taller one only when it gains this much
 /** Width over height of the space the graph is usually fitted into, beside the side pane. */
 export const CANVAS_ASPECT = 1.45;
+/** The same on a phone held upright, below its header. */
+export const PHONE_ASPECT = 0.6;
 /** Extra room above an island whose links arc over its sheets. */
 export const ARC_ROOM = 56;
 
@@ -454,21 +457,21 @@ function split<T>(list: T[], max: number): T[][] {
 }
 
 /**
- * An island's columns in bands of up to MAX_COLS. When a column is longer than
+ * An island's columns in bands of up to `maxCols`. When a column is longer than
  * MAX_ROWS (a database with hundreds of tables), long columns are split into
  * columns side by side and bands widen, taking the split whose island comes out
  * closest to the canvas's shape, so fit-to-view draws it largest.
  * `across` and `down` are the steps along and across the flow, and `aspect` the
  * canvas's length along the flow over its length across it.
  */
-function toBands(columns: string[][], across: number, down: number, aspect: number): string[][][] {
+function toBands(columns: string[][], across: number, down: number, aspect: number, maxCols: number): string[][][] {
   const chunk = (cols: string[][], size: number) => {
     const bands: string[][][] = [];
     for (let i = 0; i < cols.length; i += size) bands.push(cols.slice(i, i + size));
     return bands;
   };
   const longest = Math.max(...columns.map((c) => c.length));
-  if (longest <= MAX_ROWS) return chunk(columns, MAX_COLS);
+  if (longest <= MAX_ROWS) return chunk(columns, maxCols);
   let best: { bands: string[][][]; cost: number } | null = null;
   const tried = new Set<number>();
   for (let parts = 1; ; parts++) {
@@ -479,8 +482,8 @@ function toBands(columns: string[][], across: number, down: number, aspect: numb
     // Bands of whole fractions of the columns, so the last band is not a stub
     let narrower = false;
     for (let count = 1; !narrower; count++) {
-      const size = Math.max(MAX_COLS, Math.ceil(cols.length / count));
-      narrower = size === MAX_COLS;
+      const size = Math.max(maxCols, Math.ceil(cols.length / count));
+      narrower = size === maxCols;
       const bands = chunk(cols, size);
       const length = Math.min(size, cols.length) * across;
       const breadth = bands.reduce((sum, band) => sum + Math.max(...band.map((c) => c.length)) * down + BAND_GAP, 0);
@@ -499,7 +502,8 @@ function isSheet(node: Node<NodeData>): boolean {
  * Groups nodes into one island per workbook. Inside an island, sheets sit in
  * columns by how far down the workbook's own chain they are; islands are
  * ordered by where their first sheet falls in the whole graph and packed into
- * rows. The same input always gives the same positions.
+ * rows that suit a canvas `aspect` times wider than tall. The same input always
+ * gives the same positions.
  */
 export function islandsLayout(
   nodes: Node<NodeData>[],
@@ -526,12 +530,13 @@ export function islandsLayout(
 
   // Each island's sheets in columns by how far down the workbook's own chain they
   // are, wrapped into bands. Inside a column, tab order to start.
+  const maxCols = !tb && aspect < 1 ? UPRIGHT_COLS : MAX_COLS;
   const islands = [...groups.entries()].map(([name, members]) => {
     const ids = members.map((n) => n.id);
     const depth = depths(ids, edges, back, edgeIndex);
     const columns: string[][] = [];
     for (const id of ids) (columns[depth.get(id)!] ??= []).push(id);
-    const bands = toBands(columns.filter((c) => c && c.length > 0), across, down, tb ? 1 / aspect : aspect);
+    const bands = toBands(columns.filter((c) => c && c.length > 0), across, down, tb ? 1 / aspect : aspect, maxCols);
     return {
       name,
       ids,

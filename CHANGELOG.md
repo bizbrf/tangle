@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - **Tangle works on a phone.** In a narrow window the header, search and Statistics lay on top of each other. The header now takes two rows, the link filters scroll sideways, and Statistics, Problems and a sheet's details open as a sheet along the bottom, with the graph moved clear of it. The file list opens over the graph, and a tap beside it closes it.
+- **Links between two workbooks run together.** On a busy graph, three or more links from one workbook to another now join into one line between their islands and fan out to their sheets inside, so you can see at a glance which file feeds which. The more links, the stronger the line. Point at a link's end to trace it, or at a sheet to draw its own links straight to where they go.
 
 ## [3.1.0] - 2026-12-23
 

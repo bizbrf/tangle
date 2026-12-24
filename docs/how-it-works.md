@@ -43,6 +43,7 @@ src/
     accessParser.ts    Access: tables, linked tables and queries, and which tables each query reads or writes
     graph.ts           turns workbooks into nodes and edges; the Classic, Layered, force and Radial layouts
     islands.ts         the default layout: one island per workbook, sheets in the order data flows
+    bundles.ts         the shared line that links between two workbooks run along
     focus.ts           focus mode: inputs in columns on the left, readers on the right
     matrix.ts          the who-reads-whom grid
     pathfinder.ts      paths between two sheets, and sheet loops

@@ -50,7 +50,7 @@ src/lib/              the core: plain TypeScript, no React
   problems.ts         the Problems list (circular refs, #REF!, files not loaded, INDIRECT, hidden sheets, unlinked files) and its CSV
   storage.ts          IndexedDB copies of imported files, keyed by id
 src/components/
-  useCompact.ts       whether the window is phone-sized (760 px or less): two-row header, panes as a bottom sheet
+  useCompact.ts       whether the window is phone-sized: two-row header, panes as a bottom sheet
   FilePanel/          upload, file list, hide, locate, remove; importUtils.ts names copies
   Graph/              GraphView (the canvas and its state) and its toolbar, panels, nodes and edges
     constants.ts      theme tokens `C`, node kinds and their accents

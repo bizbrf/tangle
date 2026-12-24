@@ -580,7 +580,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   // On a phone, Statistics and Problems take the bottom of the canvas. A selection's details don't count: its sheet slides clear instead.
   const canvasSize = `${windowSize}${compact && pane !== null ? ' with sheet' : ''}`;
   const selectedRef = useRef(false);
-  useEffect(() => { selectedRef.current = selectedNodes.length > 0; }, [selectedNodes]);
+  useEffect(() => { selectedRef.current = selectedNodes.length === 1; }, [selectedNodes]);
   const fittedSizeRef = useRef(canvasSize);
   useEffect(() => {
     if (fittedSizeRef.current === canvasSize) return;

@@ -79,3 +79,14 @@ test('E2E-99: tapping beside the sidebar closes it on a phone', async ({ page })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByTestId('sidebar-backdrop')).toHaveCount(0)
 })
+
+// E2E-103: A phone on its side is too short for a bottom sheet, so the pane stays on the right
+test('E2E-103: a phone on its side keeps the pane beside the graph', async ({ page }) => {
+  await page.setViewportSize({ width: 740, height: 360 })
+  await load(page)
+  await expect(page.getByTestId('search-bar')).toBeVisible()
+  const search = await box(page.getByTestId('search-bar'))
+  expect(search.right).toBeLessThanOrEqual(740)
+  const pane = page.getByRole('complementary', { name: 'Statistics' })
+  expect((await box(pane)).left).toBeGreaterThan(400)
+})

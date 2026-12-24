@@ -1002,7 +1002,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     const top = chromeBottom() + 8, bottom = box.height - (compact ? paneBottom + 8 : 56);
     const dx = x1 > right ? right - x1 : x0 < left ? left - x0 : 0;
     const dy = y1 > bottom ? bottom - y1 : y0 < top ? top - y0 : 0;
-    if (dx !== 0 || dy !== 0) setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 300 });
+    // The smooth path zooms out a little on its way, which would stick when another slide interrupts this one
+    if (dx !== 0 || dy !== 0) setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 300, interpolate: 'linear' });
   }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom, compact, paneRight, paneBottom, compactSize]);
 
   const fileWords = useMemo(() => statsWords(workbooks), [workbooks]);

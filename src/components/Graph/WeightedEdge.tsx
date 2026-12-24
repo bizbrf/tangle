@@ -105,8 +105,8 @@ function WeightedEdgeImpl({
 
   // The open card of a sheet at either end covers part of the link; its count moves onto the rest.
   const { cardNodeId } = useContext(SheetCardContext);
-  const cardScale = useCardScale();
   const cardNode = cardNodeId === source ? sourceNode : cardNodeId === target ? targetNode : undefined;
+  const cardScale = useCardScale(cardNode !== undefined);
   const clear = cardNode && labelOutside(edgePath, {
     ...cardNode.internals.positionAbsolute, width: CARD_W * cardScale, height: CARD_H * cardScale,
   });

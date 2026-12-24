@@ -23,12 +23,14 @@ function Match({ text, query }: { text: string; query: string }) {
 }
 
 /** The search field and the list under it: type, pick with the arrows or the mouse, and the canvas goes there. */
-export function SearchBox({ inputRef, query, results, access, onQueryChange, onPick }: {
+export function SearchBox({ inputRef, query, results, access, compact, onQueryChange, onPick }: {
   inputRef: RefObject<HTMLInputElement | null>;
   query: string;
   results: SearchResult[];
   /** Only databases are loaded, so sheets are called objects and workbooks databases. */
   access: boolean;
+  /** On a phone the field takes what its row has left. */
+  compact: boolean;
   onQueryChange: (query: string) => void;
   onPick: (result: SearchResult) => void;
 }) {
@@ -72,7 +74,7 @@ export function SearchBox({ inputRef, query, results, access, onQueryChange, onP
   const what = access ? 'Search objects and databases' : 'Search sheets, workbooks, names and tables';
 
   return (
-    <div style={{ position: 'relative', width: 210, minWidth: 36, flexShrink: 1, pointerEvents: 'auto' }}>
+    <div style={{ position: 'relative', ...(compact ? { flex: '1 1 0', minWidth: 60 } : { width: 210, minWidth: 36, flexShrink: 1 }), pointerEvents: 'auto' }}>
       <label
         data-testid="search-bar"
         style={{ ...glassStyle, display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', boxSizing: 'border-box', borderRadius: 18, color: C.textSecondary }}
@@ -91,7 +93,7 @@ export function SearchBox({ inputRef, query, results, access, onQueryChange, onP
           onKeyDown={onKeyDown}
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
-          placeholder={access ? 'Search' : 'Search sheets, names…'}
+          placeholder={access || compact ? 'Search' : 'Search sheets, names…'}
           aria-label={what}
           title={`${what} (/)`}
           style={{ flex: 1, minWidth: 0, border: 0, outline: 0, background: 'transparent', fontSize: 13, color: C.textPrimary, caretColor: C.accent }}

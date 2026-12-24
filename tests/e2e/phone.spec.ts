@@ -1,0 +1,96 @@
+import { test, expect, type Locator, type Page } from '@playwright/test'
+import { uploadFiles, waitForNodes, waitForStill } from './helpers'
+
+// A phone: narrow, and a first visit, so the sidebar starts closed.
+test.use({ viewport: { width: 390, height: 780 }, storageState: { cookies: [], origins: [] } })
+
+const MODEL = ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`)
+
+async function box(locator: Locator) {
+  const b = await locator.boundingBox()
+  expect(b).not.toBeNull()
+  return { left: b!.x, top: b!.y, right: b!.x + b!.width, bottom: b!.y + b!.height }
+}
+
+async function load(page: Page) {
+  await page.goto('/')
+  await uploadFiles(page, MODEL)
+  await waitForNodes(page)
+  await waitForStill(page, '.react-flow__viewport')
+}
+
+// E2E-97: At phone width nothing in the header overlaps or runs off the window
+test('E2E-97: the header fits a phone', async ({ page }) => {
+  await load(page)
+  const parts = ['sidebar-toggle', 'view-graph', 'view-matrix', 'reorganize', 'cycle-warning-badge', 'theme-cycle', 'stats-toggle', 'problems-toggle', 'search-bar', 'filter-strip']
+  const boxes = await Promise.all(parts.map((id) => box(page.getByTestId(id))))
+  boxes.forEach((a, i) => {
+    expect(a.left, parts[i]).toBeGreaterThanOrEqual(0)
+    expect(a.right, parts[i]).toBeLessThanOrEqual(390)
+    boxes.slice(i + 1).forEach((b, j) => {
+      const apart = a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1
+      expect(apart, `${parts[i]} and ${parts[i + 1 + j]}`).toBe(true)
+    })
+  })
+
+  // Both menus open inside the window
+  for (const [button, menu] of [['reorganize', page.getByRole('menu', { name: 'View options' })], ['cycle-warning-badge', page.getByTestId('cycle-warning-panel')]] as const) {
+    await page.getByTestId(button).click()
+    const m = await box(menu)
+    expect(m.left).toBeGreaterThanOrEqual(0)
+    expect(m.right).toBeLessThanOrEqual(390)
+    await page.getByTestId(button).click()
+  }
+})
+
+// E2E-98: On a phone the graph starts uncovered, and details open as a sheet along the bottom
+test('E2E-98: the pane is a bottom sheet on a phone', async ({ page }) => {
+  await load(page)
+  const pane = page.getByRole('complementary', { name: /Statistics|Selection details/ })
+  await expect(pane).toHaveCount(0)
+
+  await page.getByTestId('stats-toggle').click()
+  const stats = await box(pane)
+  expect(stats.left).toBeLessThan(20)
+  expect(stats.right).toBeGreaterThan(370)
+  expect(stats.top).toBeGreaterThan(390)
+  // The graph moves up into what is left
+  await expect.poll(async () => Math.max(...await page.getByTestId('island').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().bottom)))).toBeLessThanOrEqual(stats.top)
+  await page.getByTestId('stats-toggle').click()
+  await expect(pane).toHaveCount(0)
+
+  // A picked sheet's card stays clear of its details
+  await waitForStill(page, '.react-flow__viewport')
+  await page.getByTestId('sheet-node').filter({ hasText: 'Dashboard' }).click()
+  await waitForStill(page, '.react-flow__viewport')
+  const card = await box(page.getByTestId('sheet-card'))
+  expect(card.left).toBeGreaterThanOrEqual(0)
+  expect(card.right).toBeLessThanOrEqual(390)
+  expect(card.bottom).toBeLessThanOrEqual((await box(pane)).top)
+
+  // Also after the window narrows under it
+  await page.setViewportSize({ width: 320, height: 780 })
+  await expect.poll(async () => (await box(page.getByTestId('sheet-card'))).right).toBeLessThanOrEqual(320)
+})
+
+// E2E-99: On a phone the sidebar covers the header, and a tap beside it closes it
+test('E2E-99: tapping beside the sidebar closes it on a phone', async ({ page }) => {
+  await load(page)
+  const toggle = page.getByTestId('sidebar-toggle')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await page.getByTestId('sidebar-backdrop').click({ position: { x: 360, y: 400 } })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('sidebar-backdrop')).toHaveCount(0)
+})
+
+// E2E-103: A phone on its side is too short for a bottom sheet, so the pane stays on the right
+test('E2E-103: a phone on its side keeps the pane beside the graph', async ({ page }) => {
+  await page.setViewportSize({ width: 740, height: 360 })
+  await load(page)
+  await expect(page.getByTestId('search-bar')).toBeVisible()
+  const search = await box(page.getByTestId('search-bar'))
+  expect(search.right).toBeLessThanOrEqual(740)
+  const pane = page.getByRole('complementary', { name: 'Statistics' })
+  expect((await box(pane)).left).toBeGreaterThan(400)
+})

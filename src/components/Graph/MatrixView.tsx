@@ -11,6 +11,7 @@ import { glassStyle, pressedStyle, toolbarButtonBaseStyle, toolbarRowStyle } fro
 const SORTS: MatrixSort[] = ['workbook', 'links', 'depth'];
 
 const ROW_HEAD = 190;
+const COMPACT_ROW_HEAD = 116;
 const COL_HEAD = 112;
 const BAND_STRIP = 18;
 /** Nearly solid, so cells don't show through the heads they scroll under. */
@@ -28,6 +29,8 @@ interface MatrixViewProps {
   emphasis: Emphasis | null;
   /** What the loaded files are made of: sheets in workbooks, or objects in databases. */
   words: Pick<StatsWords, 'excel' | 'file' | 'sheet' | 'loop'>;
+  /** On a phone the sheets' names take less of the width. */
+  compact: boolean;
   style: CSSProperties;
 }
 
@@ -37,7 +40,7 @@ function relation(kind: EdgeData['edgeKind'] | undefined, row: string, col: stri
 }
 
 /** Who reads whom: one row and one column per sheet; a filled cell means the row reads from the column. */
-export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasis, words, style }: MatrixViewProps) {
+export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasis, words, compact, style }: MatrixViewProps) {
   const [sort, setSort] = useState<MatrixSort>('workbook');
   const [hoverAt, setHover] = useState<{ row: number; col: number } | null>(null);
   const matrix = useMemo(() => buildMatrix(nodes, edges, sort), [nodes, edges, sort]);
@@ -49,7 +52,9 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
   const S = Math.max(18, Math.min(44, Math.floor(560 / Math.max(n, 1))));
   const inset = S > 30 ? 3 : 1.5;
   const gridW = n * S;
-  const left = BAND_STRIP + ROW_HEAD;
+  const rowHead = compact ? COMPACT_ROW_HEAD : ROW_HEAD;
+  const margin = compact ? 12 : 24;
+  const left = BAND_STRIP + rowHead;
 
   const onGridMove = (e: MouseEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -99,7 +104,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
 
   return (
     <div data-testid="matrix-view" style={{ ...glassStyle, background: SOLID, borderRadius: 24, overflow: 'auto', ...style }}>
-      <div style={{ padding: '20px 24px 0' }}>
+      <div style={{ padding: `20px ${margin}px 0` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 320px', minWidth: 0 }}>
             <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: '-0.01em', color: C.textPrimary }}>Who reads whom</h2>
@@ -125,7 +130,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
         </div>
       </div>
 
-      <div style={{ position: 'relative', margin: '8px 24px 24px', width: left + gridW + 88 }}>
+      <div style={{ position: 'relative', margin: `8px ${margin}px 24px`, width: left + gridW + 88 }}>
         {/* Column heads stay in view while the rows scroll under them */}
         <div data-testid="matrix-heads" style={{ position: 'sticky', top: 0, zIndex: 3, height: COL_HEAD, background: SOLID, borderRadius: 10 }}>
           {hover && <div aria-hidden="true" style={{ ...cross, left: left + hover.col * S, top: 0, width: S, height: COL_HEAD, borderRadius: '8px 8px 0 0' }} />}
@@ -173,7 +178,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
                 </div>
               </div>
             ))}
-            {hover && <div aria-hidden="true" style={{ ...cross, left: BAND_STRIP, top: hover.row * S, width: ROW_HEAD, height: S, borderRadius: '8px 0 0 8px' }} />}
+            {hover && <div aria-hidden="true" style={{ ...cross, left: BAND_STRIP, top: hover.row * S, width: rowHead, height: S, borderRadius: '8px 0 0 8px' }} />}
             {order.map((r, i) => {
               const on = hover?.row === i;
               return (
@@ -182,7 +187,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
                   data-testid="matrix-row"
                   title={`${r.data.label} · ${r.data.workbookName}`}
                   style={{
-                    position: 'absolute', left: BAND_STRIP, top: i * S, width: ROW_HEAD - 12, height: S, opacity: faded(r.id) ? 0.35 : 1,
+                    position: 'absolute', left: BAND_STRIP, top: i * S, width: rowHead - 12, height: S, opacity: faded(r.id) ? 0.35 : 1,
                     display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-end', overflow: 'hidden',
                   }}
                 >
@@ -195,7 +200,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
                 </div>
               );
             })}
-            <div style={{ position: 'absolute', left: BAND_STRIP, top: n * S + 6, width: ROW_HEAD - 12, textAlign: 'right', fontSize: 11, color: C.textMuted }}>Read by</div>
+            <div style={{ position: 'absolute', left: BAND_STRIP, top: n * S + 6, width: rowHead - 12, textAlign: 'right', fontSize: 11, color: C.textMuted }}>Read by</div>
           </div>
 
           {/* Hover cross-hair over the grid */}
@@ -255,7 +260,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
         </div>
       </div>
 
-      <p style={{ margin: '0 24px 20px', fontSize: 12, color: C.textMuted }}>
+      <p style={{ margin: `0 ${margin}px 20px`, fontSize: 12, color: C.textMuted }}>
         Hover a cell to trace its row and column. {words.excel ? 'Click a filled cell to see its formulas.' : 'Click a filled cell for its details.'} Dashed rings mark {words.sheet}s that read each other in a loop.
       </p>
     </div>

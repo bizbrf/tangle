@@ -1164,7 +1164,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           aria-label="Statistics"
           title={pane === 'stats' && !hasSelection ? 'Hide statistics' : 'Show statistics'}
           style={{
-            ...glassStyle, width: 42, height: 36, border: 0, borderRadius: 18, padding: 0, cursor: 'pointer', pointerEvents: 'auto',
+            ...glassStyle, width: 42, height: 36, flexShrink: 0, border: 0, borderRadius: 18, padding: 0, cursor: 'pointer', pointerEvents: 'auto',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             color: pane === 'stats' && !hasSelection ? C.accent : C.textPrimary,
           }}
@@ -1181,7 +1181,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           aria-label={`Problems: ${problems.length}`}
           title={pane === 'problems' && !hasSelection ? 'Hide problems' : `Show problems (${problems.length})`}
           style={{
-            ...glassStyle, minWidth: 42, height: 36, border: 0, borderRadius: 18, padding: '0 12px', cursor: 'pointer', pointerEvents: 'auto',
+            ...glassStyle, minWidth: 42, height: 36, flexShrink: 0, border: 0, borderRadius: 18, padding: '0 12px', cursor: 'pointer', pointerEvents: 'auto',
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums',
             color: pane === 'problems' && !hasSelection ? C.accent : problems.length ? C.amber : C.textPrimary,
           }}

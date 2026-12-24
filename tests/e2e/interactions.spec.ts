@@ -152,3 +152,39 @@ test('E2E-77: a tangle of sheets is listed and lit as one group', async ({ page 
   await page.getByTestId('cycle-warning-badge').click()
   await expect(page.locator('[data-kind="group"]')).toContainText('10 read each other')
 })
+
+// E2E-102: Escape steps back one thing at a time: a menu, focus, the selection, a highlighted loop.
+test('E2E-102: Escape closes the menu, then focus, then the card', async ({ page }) => {
+  const dir = 'models/three-statement/'
+  await uploadFiles(page, ['Board-Pack.xlsx', 'DCF-Valuation.xlsx', 'Drivers.xlsx', 'Operating-Model.xlsx'].map((f) => dir + f))
+  await waitForNodes(page)
+  await page.getByTestId('sheet-node').filter({ hasText: 'Cost Drivers' }).click()
+  const card = page.getByTestId('sheet-card')
+  await card.getByRole('button', { name: 'Focus' }).click()
+  const focus = page.getByTestId('focus-panel')
+  await expect(focus).toBeVisible()
+  await page.getByTestId('reorganize').click()
+  const menu = page.getByRole('menu', { name: 'View options' })
+  await expect(menu).toBeVisible()
+
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(focus).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(focus).toBeHidden()
+  await expect(card).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(card).toBeHidden()
+  await expect(page.getByTestId('detail-panel')).toBeHidden()
+
+  // A highlighted loop goes too
+  await page.getByTestId('cycle-warning-badge').click()
+  await page.getByTestId('cycle-item-0').click()
+  const dimmed = () => page.locator('.react-flow__node').evaluateAll((els) => els.filter((el) => Number((el as HTMLElement).style.opacity || 1) < 1).length)
+  await expect.poll(dimmed).toBeGreaterThan(0)
+  await page.keyboard.press('Escape') // the menu stayed open to pick another
+  await expect(page.getByTestId('cycle-warning-panel')).toBeHidden()
+  expect(await dimmed()).toBeGreaterThan(0)
+  await page.keyboard.press('Escape')
+  await expect.poll(dimmed).toBe(0)
+})

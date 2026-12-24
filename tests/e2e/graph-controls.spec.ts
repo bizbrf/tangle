@@ -217,10 +217,22 @@ test('E2E-37: selecting a node keeps the user\'s zoom', async ({ page }) => {
   expect(zoomed).not.toBe(fitted)
 
   const scale = (matrix: string) => matrix.split(/[(,]/)[1]
+  // Watched on every frame: a slide that dips the zoom keeps the dip when a second one interrupts it
+  const scales = page.locator('.react-flow__viewport').evaluate((el) => new Promise<string[]>((resolve) => {
+    const seen = new Set<string>()
+    const until = performance.now() + 1500
+    const look = () => {
+      seen.add(getComputedStyle(el).transform)
+      if (performance.now() < until) requestAnimationFrame(look)
+      else resolve([...seen])
+    }
+    look()
+  }))
   await page.getByTestId('sheet-node').first().click()
   await expect(page.getByTestId('detail-panel')).toBeVisible()
-  await page.waitForTimeout(500) // longer than the 300 ms fit animation
-  expect(scale(await transform())).toBe(scale(zoomed))
+  const seen = await scales
+  expect(seen.length).toBeGreaterThan(2) // the sheet did slide clear of the pane
+  expect([...new Set(seen.map(scale))]).toEqual([scale(zoomed)])
 })
 
 // E2E-87: Resizing the window fits the graph to its new size, unless the user has moved the view.

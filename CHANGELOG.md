@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A phone on its side shows more graph.** In a very short window the link filters keep to one row, the legend is gone and Statistics waits to be opened, so the graph gets about twice the room.
 - **Links between two workbooks run together.** On a busy graph, three or more links from one workbook to another now join into one line between their islands and fan out to their sheets inside, so you can see at a glance which file feeds which. The more links, the stronger the line. Point at a link's end to trace it, or at a sheet to draw its own links straight to where they go.
 
+### Fixed
+
+- **Escape closes what is open.** It left a sheet's card, a selected link and a highlighted loop where they were. It now steps back one at a time: first a menu, then shown paths, then Focus, then the selection.
+- **Picking a sheet never changes the zoom.** Sliding a sheet clear of the pane zoomed out a little on the way, and picking another one mid-slide kept it that way.
+
 ## [3.1.0] - 2026-12-23
 
 ### Added

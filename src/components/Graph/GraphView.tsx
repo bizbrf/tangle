@@ -29,6 +29,7 @@ import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } f
 import { applyLayoutAlgorithm, buildGraph, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
 import { cycleLinkKeys, detectCycles, findAllPaths, loopGroups, type PathResult } from '../../lib/pathfinder';
 import { findCircularReferences, groupCircular, loopPathIds } from '../../lib/circular';
+import { useCompact } from '../useCompact';
 import { C, alpha, displayName } from './constants';
 import { edgeStrokeWidth, edgeAccentColor, kindRecord } from './edge-helpers';
 import { WeightedEdge } from './WeightedEdge';
@@ -94,6 +95,9 @@ const SIDEBAR_EDGE = 272;
 const SIDEBAR_BUTTON_EDGE = 112;
 /** The bottom of the header and the link-kind pills below it. */
 const HEADER_BOTTOM = 104;
+/** On a phone-sized window the header takes a second row, and the pane is a sheet over this share of the height. */
+const COMPACT_ROW = 40;
+const SHEET_SHARE = 0.44;
 /** Fitting a small graph stops at a little over actual size instead of filling the window. */
 const FIT_MAX_ZOOM = 1.25;
 /** Past this many links the graph counts as busy: links rest thin and light until a sheet is hovered or picked. */
@@ -222,7 +226,9 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const [selectedCycleIndex, setSelectedCycleIndex] = useState<number | null>(null);
   const [pathResult, setPathResult] = useState<PathResult | null>(null);
   // The right-hand pane when nothing is selected
-  const [pane, setPane] = useState<'stats' | 'problems' | null>('stats');
+  const compact = useCompact();
+  // On a phone it would cover half the graph, so it waits to be asked for
+  const [pane, setPane] = useState<'stats' | 'problems' | null>(compact ? null : 'stats');
   const [layoutAlgorithm, setLayoutAlgorithm] = useState<LayoutAlgorithm>('islands');
   const { getViewport, setViewport, getInternalNode, getNodes, getNodesBounds } = useReactFlow();
   const storeApi = useStoreApi();
@@ -243,14 +249,15 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }, [forgetFit]);
   const canvasRef = useRef<HTMLDivElement>(null);
   // The filter row wraps on a narrow window; the matrix starts below wherever it ends.
-  const [filterRowBottom, setFilterRowBottom] = useState(HEADER_BOTTOM);
+  const [filterRowBottom, setFilterRowBottom] = useState(0);
   const filterRowElRef = useRef<HTMLDivElement | null>(null);
   const focusChainRef = useRef<HTMLDivElement>(null);
+  const headerBottom = HEADER_BOTTOM + (compact ? COMPACT_ROW : 0);
   /** How far down the header and the filter rows reach right now: they wrap, and Focus adds a row. */
   const chromeBottom = useCallback(() => {
     const row = filterRowElRef.current;
-    return Math.max(HEADER_BOTTOM, row ? row.offsetTop + row.offsetHeight : 0);
-  }, []);
+    return Math.max(headerBottom, row ? row.offsetTop + row.offsetHeight : 0);
+  }, [headerBottom]);
   const filterRowRef = useCallback((row: HTMLDivElement | null) => {
     filterRowElRef.current = row;
     if (!row || typeof ResizeObserver === 'undefined') return;
@@ -261,17 +268,21 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
 
   // What the floating chrome leaves of the canvas: fitting and panning keep nodes inside it.
   const paneOpen = pane !== null || selectedNodes.length > 0 || selectedEdge !== null;
-  const canvasLeft = sidebarOpen ? SIDEBAR_EDGE : 24;
+  const canvasLeft = compact ? 8 : sidebarOpen ? SIDEBAR_EDGE : 24;
+  // What the pane takes of the canvas: its right side, or on a phone its bottom.
+  const canvasHeight = useStore((state) => state.height);
+  const paneRight = paneOpen && !compact ? PANE_WIDTH : 0;
+  const paneBottom = paneOpen && compact ? Math.round(canvasHeight * SHEET_SHARE) + 8 : 0;
   // Islands reach past their sheets: room for the label above and a margin around.
   const islandsShown = layoutAlgorithm === 'islands' && focusNodeId === null;
   const islandTop = islandsShown ? ISLAND_PAD.top + ARC_ROOM : 0;
   const islandSide = islandsShown ? ISLAND_PAD.x : 0;
   const viewPadding = useMemo<ViewPadding>(() => ({
-    top: `${HEADER_BOTTOM + 24 + islandTop}px`,
-    right: `${(paneOpen ? PANE_WIDTH + 40 : 40) + islandSide}px`,
-    bottom: `${72 + islandSide}px`,
-    left: `${canvasLeft + 16 + islandSide}px`,
-  }), [paneOpen, canvasLeft, islandTop, islandSide]);
+    top: `${headerBottom + (compact ? 12 : 24) + islandTop}px`,
+    right: `${paneRight + (compact ? 12 : 40 + islandSide)}px`,
+    bottom: `${paneBottom + (compact ? 24 : 72) + islandSide}px`,
+    left: `${canvasLeft + (compact ? 4 : 16 + islandSide)}px`,
+  }), [compact, headerBottom, paneRight, paneBottom, canvasLeft, islandTop, islandSide]);
   const paddingRef = useRef(viewPadding);
   useEffect(() => { paddingRef.current = viewPadding; }, [viewPadding]);
   // A fit of the whole graph measures the islands themselves, so it needs no
@@ -295,7 +306,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     const px = (value: Px) => parseFloat(value);
     const right = px(request.padding.right), left = px(request.padding.left);
     // Measured as the fit runs: the filter row may have wrapped, and Focus just added its row and the chain strip
-    let top = px(request.padding.top) + chromeBottom() - HEADER_BOTTOM;
+    let top = px(request.padding.top) + chromeBottom() - headerBottom;
     let bottom = Math.max(px(request.padding.bottom), (focusChainRef.current?.offsetHeight ?? 0) + 32);
     let bounds = getNodesBounds(shown);
     if (request.headingY !== undefined && request.headingY < bounds.y) {
@@ -323,7 +334,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
       Math.min(request.maxZoom ?? maxZoom, maxZoom),
     );
     setViewport(viewport, { duration: request.duration });
-  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom]);
+  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom, headerBottom]);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const reorganizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The algorithm drives the toolbar; the ref also holds the seed so a rebuilt
@@ -553,17 +564,23 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
 
   // A resized window gets the same fit again, unless auto-fit is off or the user has moved the view since.
   // Read from React Flow's store, so the fit runs with the size it has already taken in.
-  const canvasSize = useStore((state) => `${state.width}x${state.height}`);
+  const windowSize = useStore((state) => `${state.width}x${state.height}`);
+  // On a phone, Statistics and Problems take the bottom of the canvas. A selection's details don't count: its sheet slides clear instead.
+  const canvasSize = `${windowSize}${compact && pane !== null ? ' with sheet' : ''}`;
+  const selectedRef = useRef(false);
+  useEffect(() => { selectedRef.current = selectedNodes.length === 1; }, [selectedNodes]);
   const fittedSizeRef = useRef(canvasSize);
   useEffect(() => {
     if (fittedSizeRef.current === canvasSize) return;
     fittedSizeRef.current = canvasSize;
     const timer = setTimeout(() => {
       const shown = shownFitRef.current;
+      // On a phone a picked sheet has just slid clear of its details: leave it there
+      if (compact && selectedRef.current) return;
       if (shown && fitEnabledRef.current) fitView({ ...shown, padding: paddingRef.current, duration: 200 });
     }, 120); // once the window's edge has stopped moving
     return () => clearTimeout(timer);
-  }, [canvasSize, fitView]);
+  }, [canvasSize, compact, fitView]);
 
   // New graph data replaces the canvas. Picking a layout only moves nodes (applyLayout).
   useEffect(() => {
@@ -959,6 +976,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }, [clearSelection]);
 
 
+  // On a phone a resize doesn't refit a picked sheet, so the slide below follows the window instead.
+  const compactSize = compact ? windowSize : null;
   // A selected sheet slides into view, with its opened card, when the pane or the header would cover it.
   useEffect(() => {
     if (selectedNodes.length !== 1) return;
@@ -971,12 +990,12 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     const cardZoom = Math.max(vp.zoom, MIN_CARD_ZOOM);
     const x1 = x0 + Math.max((node.measured.width ?? 0) * vp.zoom, CARD_W * cardZoom);
     const y1 = y0 + Math.max((node.measured.height ?? 0) * vp.zoom, CARD_H * cardZoom);
-    const left = canvasLeft + 8, right = box.width - PANE_WIDTH - 24;
-    const top = chromeBottom() + 8, bottom = box.height - 56;
+    const left = canvasLeft + 8, right = box.width - paneRight - (compact ? 8 : 24);
+    const top = chromeBottom() + 8, bottom = box.height - (compact ? paneBottom + 8 : 56);
     const dx = x1 > right ? right - x1 : x0 < left ? left - x0 : 0;
     const dy = y1 > bottom ? bottom - y1 : y0 < top ? top - y0 : 0;
     if (dx !== 0 || dy !== 0) setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 300 });
-  }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom]);
+  }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom, compact, paneRight, paneBottom, compactSize]);
 
   const fileWords = useMemo(() => statsWords(workbooks), [workbooks]);
 
@@ -996,9 +1015,9 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     onFocus: focusOn,
     onClose: clearSelection,
     exporting,
-    rightInset: paneOpen ? PANE_WIDTH + 16 : 8,
+    rightInset: paneRight ? paneRight + 16 : 8,
     hubs: hubs?.counts ?? NO_HUBS,
-  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, exporting, paneOpen, hubs]);
+  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, exporting, paneRight, hubs]);
 
   // Islands whose sheets are all dimmed fade with them.
   const dimmedIslands = useMemo(() => {
@@ -1012,8 +1031,9 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const visibleBooks = workbooks.filter((wb) => !hiddenFiles?.has(wb.name));
   const shownWorkbooks = visibleBooks.length;
   const sheetCount = visibleBooks.reduce((sum, wb) => sum + wb.sheets.length, 0);
-  const subtitle = `${shownWorkbooks} ${fileWords.file}${shownWorkbooks === 1 ? '' : 's'}, ${sheetCount} ${fileWords.sheet}${sheetCount === 1 ? '' : 's'}, ${styledEdges.length} of ${edges.length} links shown`;
-  const headerLeft = sidebarOpen ? SIDEBAR_EDGE : SIDEBAR_BUTTON_EDGE;
+  const countOf = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const subtitle = `${countOf(shownWorkbooks, fileWords.file)}, ${countOf(sheetCount, fileWords.sheet)}, ${styledEdges.length} of ${edges.length} links shown`;
+  const headerLeft = compact ? 8 : sidebarOpen ? SIDEBAR_EDGE : SIDEBAR_BUTTON_EDGE;
   const slide = 'left 0.35s cubic-bezier(0.2,0.8,0.2,1)';
   const hasSelection = selectedNodes.length > 0 || selectedEdge !== null;
 
@@ -1057,13 +1077,14 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         <Background variant={BackgroundVariant.Dots} color={'var(--tg-canvas-pattern)'} gap={22} size={1} />
         {islandsShown && <IslandLayer nodes={nodes} edges={edges} dimmed={dimmedIslands} />}
         {focus && <FocusLabels labels={focus.labels} />}
-        <Controls
+        {/* Over a phone's open sheet they would sit on the selected card; fingers pan and zoom there */}
+        {!(compact && paneOpen) && <Controls
           position="bottom-right"
           showInteractive={false}
           showFitView={false}
           onZoomIn={forgetFit}
           onZoomOut={forgetFit}
-          style={{ right: paneOpen ? PANE_WIDTH + 12 : 4, bottom: 4, transition: 'right 0.3s' }}
+          style={{ right: paneRight ? paneRight + 12 : compact ? -4 : 4, bottom: compact ? -4 : 4, transition: 'right 0.3s' }}
         >
           <ControlButton
             className="react-flow__controls-fitview"
@@ -1075,7 +1096,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
               <path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" />
             </svg>
           </ControlButton>
-        </Controls>
+        </Controls>}
       </ReactFlow>
       {viewMode === 'matrix' && (
         <div style={{ position: 'absolute', inset: 0, zIndex: 5, background: C.bg }}>
@@ -1086,9 +1107,10 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
             onSelectEdge={selectEdgeById}
             emphasis={emphasis}
             words={fileWords}
+            compact={compact}
             style={{
-              position: 'absolute', top: Math.max(HEADER_BOTTOM, filterRowBottom + 8), bottom: 16, left: canvasLeft,
-              right: paneOpen ? PANE_WIDTH + 32 : 16, transition: slide,
+              position: 'absolute', top: Math.max(headerBottom, filterRowBottom + 8), bottom: compact ? paneBottom + 8 : 16, left: canvasLeft,
+              right: paneRight ? paneRight + 32 : compact ? 8 : 16, transition: slide,
             }}
           />
         </div>
@@ -1096,17 +1118,20 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
 
 
       {/* Header: title, tools, statistics, search */}
-      <header style={{ position: 'absolute', left: headerLeft, right: 8, top: 8, height: 48, display: 'flex', alignItems: 'center', gap: 8, zIndex: 40, pointerEvents: 'none', transition: slide }}>
-        <div style={{ paddingLeft: 6, minWidth: 0, overflow: 'hidden', pointerEvents: 'auto' }}>
+      <header style={{ position: 'absolute', left: headerLeft, right: 8, top: 8, ...(compact ? { flexWrap: 'wrap', rowGap: COMPACT_ROW - 36 } : { height: 48 }), display: 'flex', alignItems: 'center', gap: 8, zIndex: 40, pointerEvents: 'none', transition: slide }}>
+        {/* The first row on a phone; on a wider window one row holds everything */}
+        <div style={compact ? { flex: '0 0 100%', height: 48, display: 'flex', alignItems: 'center', gap: 8 } : { display: 'contents' }}>
+        <div style={{ paddingLeft: compact ? SIDEBAR_BUTTON_EDGE - 10 : 6, minWidth: 0, overflow: 'hidden', pointerEvents: 'auto' }}>
           <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: '-0.015em', color: C.textPrimary }}>Tangle</div>
-          <div data-testid="graph-subtitle" style={{ fontSize: 11, color: C.textSecondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{subtitle}</div>
+          <div data-testid="graph-subtitle" style={{ fontSize: 11, color: C.textSecondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{compact ? countOf(sheetCount, fileWords.sheet) : subtitle}</div>
         </div>
         {/* Graph | Overview, in the header's flow so it never covers the toolbar on a narrow window */}
         <div style={{ flex: 1 }} />
         <div style={{ pointerEvents: 'auto', flexShrink: 0 }}>
           <ViewTabs viewMode={viewMode} onViewModeChange={changeView} />
         </div>
-        <div style={{ flex: 1 }} />
+        {!compact && <div style={{ flex: 1 }} />}
+        </div>
         <Toolbar
           viewMode={viewMode}
           layoutDirection={layoutDirection}
@@ -1137,7 +1162,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           aria-label="Statistics"
           title={pane === 'stats' && !hasSelection ? 'Hide statistics' : 'Show statistics'}
           style={{
-            ...glassStyle, width: 42, height: 36, border: 0, borderRadius: 18, padding: 0, cursor: 'pointer', pointerEvents: 'auto',
+            ...glassStyle, width: 42, height: 36, flexShrink: 0, border: 0, borderRadius: 18, padding: 0, cursor: 'pointer', pointerEvents: 'auto',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             color: pane === 'stats' && !hasSelection ? C.accent : C.textPrimary,
           }}
@@ -1154,7 +1179,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           aria-label={`Problems: ${problems.length}`}
           title={pane === 'problems' && !hasSelection ? 'Hide problems' : `Show problems (${problems.length})`}
           style={{
-            ...glassStyle, minWidth: 42, height: 36, border: 0, borderRadius: 18, padding: '0 12px', cursor: 'pointer', pointerEvents: 'auto',
+            ...glassStyle, minWidth: 42, height: 36, flexShrink: 0, border: 0, borderRadius: 18, padding: '0 12px', cursor: 'pointer', pointerEvents: 'auto',
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums',
             color: pane === 'problems' && !hasSelection ? C.accent : problems.length ? C.amber : C.textPrimary,
           }}
@@ -1162,20 +1187,23 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></svg>
           {problems.length > 0 && problems.length.toLocaleString()}
         </button>
-        <SearchBox inputRef={searchInputRef} query={searchQuery} results={searchResults} access={!fileWords.excel} onQueryChange={setSearchQuery} onPick={handleSearchPick} />
+        <SearchBox inputRef={searchInputRef} query={searchQuery} results={searchResults} access={!fileWords.excel} compact={compact} onQueryChange={setSearchQuery} onPick={handleSearchPick} />
       </header>
 
 
       {/* Link kinds, and the named range and table toggles */}
       {/* Stops short of the right-hand pane and wraps, so the pane never covers a filter. */}
-      <div ref={filterRowRef} style={{ position: 'absolute', left: canvasLeft, right: paneOpen ? PANE_WIDTH + 16 : 8, top: 66, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8, zIndex: 30, pointerEvents: 'none', transition: slide }}>
-        <EdgeKindFilterBar filter={edgeKindFilter} onFilterChange={setEdgeKindFilter} showNamedRanges={showNamedRanges} showTables={showTables} counts={kindCounts} accessOnly={!fileWords.excel} />
+      <div ref={filterRowRef} style={{ position: 'absolute', left: canvasLeft, right: paneRight ? paneRight + 16 : 8, top: headerBottom - 38, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8, zIndex: 30, pointerEvents: 'none', transition: slide }}>
+        {/* On a phone the filters are one row that scrolls sideways, so they don't stack up over the graph */}
+        <div data-testid="filter-strip" style={compact ? { flex: '0 0 100%', display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none', pointerEvents: 'auto', borderRadius: 18 } : { display: 'contents' }}>
+        <EdgeKindFilterBar scrolls={compact} filter={edgeKindFilter} onFilterChange={setEdgeKindFilter} showNamedRanges={showNamedRanges} showTables={showTables} counts={kindCounts} accessOnly={!fileWords.excel} />
         {(hasNamedRanges || hasTables) && (
-          <div role="group" aria-label="Show as nodes" style={toolbarRowStyle}>
+          <div role="group" aria-label="Show as nodes" style={{ ...toolbarRowStyle, flexShrink: 0 }}>
             {hasNamedRanges && nodeToggle(showNamedRanges, C.emerald, 'Named ranges', () => setShowNamedRanges((v) => !v))}
             {hasTables && nodeToggle(showTables, C.violet, 'Tables', () => setShowTables((v) => !v))}
           </div>
         )}
+        </div>
         {/* Focus controls flow with the filters, so neither covers the other on a narrow window */}
         {focusNodeId && (
           <div data-testid="focus-panel" role="toolbar" aria-label="Focus" style={{
@@ -1217,17 +1245,18 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
         )}
       </div>
 
-      {viewMode === 'graph' && (focus && focusNodeId ? (
+      {/* A phone has no room for these over an open pane, and its filters already show the colours */}
+      {viewMode === 'graph' && !(compact && paneOpen) && (focus && focusNodeId ? (
         <FocusChain
           ref={focusChainRef}
           steps={focusChain}
           currentId={focusNodeId}
           focusName={focusChain.find((s) => s.id === focusNodeId)?.label ?? focusNodeId}
           left={canvasLeft}
-          right={paneOpen ? PANE_WIDTH + 72 : 64}
+          right={paneRight ? paneRight + 72 : 64}
           onJump={focusOn}
         />
-      ) : <Legend counts={kindCounts} left={canvasLeft} />)}
+      ) : !compact && <Legend counts={kindCounts} left={canvasLeft} />)}
 
 
       {/* Right pane */}
@@ -1236,7 +1265,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
           aria-label={hasSelection ? 'Selection details' : pane === 'problems' ? 'Problems' : 'Statistics'}
           style={{
             ...glassStyle,
-            position: 'absolute', right: 8, top: 64, bottom: 8, width: PANE_WIDTH, zIndex: 30,
+            position: 'absolute', right: 8, bottom: 8, zIndex: 30, ...(compact ? { left: 8, height: paneBottom - 8 } : { top: 64, width: PANE_WIDTH }),
             boxSizing: 'border-box', borderRadius: 20, overflowY: 'auto',
           }}
         >

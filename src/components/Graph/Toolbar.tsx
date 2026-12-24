@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import type { LayoutAlgorithm, LayoutDirection } from '../../lib/graph';
 import { C } from './constants';
+import { useCompact } from '../useCompact';
 import { useTheme } from '../../themes/useTheme';
 import { menuStyle, pressedStyle, toolbarButtonBaseStyle, toolbarGroupStyle, toolbarRowStyle } from './toolbarStyles';
 import type { statsWords } from './statsWords';
@@ -41,6 +42,16 @@ const ICONS = {
   options: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
 };
 
+/**
+ * Where the toolbar's menus open: under their button, reaching left. On a phone the
+ * toolbar is at the left edge, so they open from the toolbar's own left end instead.
+ */
+function useMenuAnchor(): { button: 'relative' | 'static'; menu: CSSProperties } {
+  return useCompact()
+    ? { button: 'static', menu: { left: 0, right: 'auto', boxSizing: 'border-box', maxWidth: 'calc(100vw - 16px)' } }
+    : { button: 'relative', menu: {} };
+}
+
 // ── Circular Reference Warning Badge ─────────────────────────────────────────
 
 /** One entry of the loops menu: a circular reference, a group of sheets that read each other, or one loop of them. */
@@ -75,6 +86,7 @@ function CycleWarningBadge({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
+  const anchor = useMenuAnchor();
   useDismiss(open, ref, () => setOpen(false));
 
   if (loops.length === 0) return null;
@@ -94,7 +106,7 @@ function CycleWarningBadge({
   );
 
   return (
-    <div ref={ref} style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+    <div ref={ref} style={{ position: anchor.button, display: 'flex', alignItems: 'center' }}>
       <button
         type="button"
         data-testid="cycle-warning-badge"
@@ -121,7 +133,7 @@ function CycleWarningBadge({
           style={{
             ...menuStyle,
             minWidth: 280,
-            maxWidth: 420,
+            maxWidth: 420, ...anchor.menu,
             maxHeight: 360,
             overflowY: 'auto',
             display: 'flex',
@@ -311,6 +323,7 @@ export function Toolbar({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const { theme, cycleTheme } = useTheme();
+  const anchor = useMenuAnchor();
   useDismiss(menuOpen, menuRef, () => setMenuOpen(false));
 
   const menuItemStyle = {
@@ -330,7 +343,7 @@ export function Toolbar({
       {/* Layout, direction, auto-fit and export live in one menu, so the header stays calm.
           The matrix has no canvas to lay out, fit or export. */}
       {graph && (
-        <div ref={menuRef} style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+        <div ref={menuRef} style={{ position: anchor.button, display: 'flex', alignItems: 'center' }}>
           <ToolbarBtn
             testId="reorganize"
             active={menuOpen}
@@ -349,7 +362,7 @@ export function Toolbar({
             <div
               role="menu"
               aria-label="View options"
-              style={{ ...menuStyle, minWidth: showAdvanced ? 420 : 230, display: 'flex', flexDirection: 'column', gap: 2, padding: 6 }}
+              style={{ ...menuStyle, ...anchor.menu, minWidth: showAdvanced ? 'min(420px, calc(100vw - 16px))' : 230, display: 'flex', flexDirection: 'column', gap: 2, padding: 6 }}
             >
               {!showAdvanced ? (
                 <>

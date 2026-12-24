@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Tangle works on a phone.** In a narrow window the header, search and Statistics lay on top of each other. The header now takes two rows, the link filters scroll sideways, and Statistics, Problems and a sheet's details open as a sheet along the bottom, with the graph moved clear of it. The file list opens over the graph, and a tap beside it closes it.
+
 ### Fixed
 
 - **Escape closes what is open.** It left a sheet's card, a selected link and a highlighted loop where they were. It now steps back one at a time: first a menu, then shown paths, then Focus, then the selection.

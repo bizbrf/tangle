@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, useCallback, type MouseEvent } from 'react';
+import { memo, useContext, useEffect, useState, useCallback, type MouseEvent } from 'react';
 import {
   EdgeLabelRenderer,
   getBezierPath,
@@ -6,11 +6,11 @@ import {
   type EdgeProps,
   type InternalNode,
 } from '@xyflow/react';
-import { useCardScale } from './sheetCard';
+import { CARD_H, CARD_W, SheetCardContext, useCardScale } from './sheetCard';
 import { bundlePath, type Trunk } from '../../lib/bundles';
 import type { EdgeData, NodeData } from '../../lib/graph';
 import { C, alpha } from './constants';
-import { EDGE_KINDS, getNodeIntersection, getEdgePosition, edgeAccentColor } from './edge-helpers';
+import { EDGE_KINDS, getNodeIntersection, getEdgePosition, edgeAccentColor, labelOutside } from './edge-helpers';
 
 const FLOW_STYLE_ID = 'tangle-edge-flow';
 
@@ -106,10 +106,19 @@ function WeightedEdgeImpl({
 
   const trunk = edgeData?.trunk as Trunk | undefined;
   const bundled = trunk && sourceNode && targetNode ? bundlePath(rectOf(sourceNode), rectOf(targetNode), trunk) : null;
-  const [edgePath, labelX, labelY] = (bundled && [bundled.path, bundled.label.x, bundled.label.y] as const) || (sourceNode && targetNode && skipArc(sourceNode, targetNode)) || getBezierPath({
+  const [edgePath, midX, midY] = (bundled && [bundled.path, bundled.label.x, bundled.label.y] as const) || (sourceNode && targetNode && skipArc(sourceNode, targetNode)) || getBezierPath({
     sourceX: sx, sourceY: sy, sourcePosition: sp,
     targetX: tx, targetY: ty, targetPosition: tp,
   });
+
+  // The open card of a sheet at either end covers part of the link; its count moves onto the rest.
+  const { cardNodeId } = useContext(SheetCardContext);
+  const cardNode = cardNodeId === source ? sourceNode : cardNodeId === target ? targetNode : undefined;
+  const cardScale = useCardScale(cardNode !== undefined);
+  const clear = cardNode && labelOutside(edgePath, {
+    ...cardNode.internals.positionAbsolute, width: CARD_W * cardScale, height: CARD_H * cardScale,
+  });
+  const labelX = clear?.x ?? midX, labelY = clear?.y ?? midY;
 
   const strokeColor = (style?.stroke as string) ?? C.border;
   const strokeWidth = (style?.strokeWidth as number) ?? 1.5;
@@ -176,6 +185,7 @@ function WeightedEdgeImpl({
         <EdgeLabelRenderer>
           <div
             className="nodrag nopan"
+            data-testid="link-count"
             style={{
               position: 'absolute',
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,

@@ -9,9 +9,10 @@ export const CARD_H = 150;
 /** Cards, peeks and tooltips never draw smaller than this share of full size, however far the graph is zoomed out. */
 export const MIN_CARD_ZOOM = 0.9;
 
-/** How much to enlarge a card drawn on the canvas so its text stays readable at the current zoom. */
-export function useCardScale(): number {
-  return useStore((state) => Math.max(1, MIN_CARD_ZOOM / state.transform[2]));
+/** How much to enlarge a card drawn on the canvas so its text stays readable at the current zoom. A caller with no card
+ *  open passes false, so zooming doesn't draw it again. */
+export function useCardScale(open = true): number {
+  return useStore((state) => (open ? Math.max(1, MIN_CARD_ZOOM / state.transform[2]) : 1));
 }
 
 /** Whether a peek opened from this sheet's left edge would run under the pane, or off the canvas. */

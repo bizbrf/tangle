@@ -347,6 +347,34 @@ test('E2E-94: a peek near the pane stays clear of it', async ({ page }) => {
   expect(Math.abs((await peek.boundingBox())!.x - first.x)).toBeLessThan(2)
 })
 
+// E2E-100: The open card of a focused sheet doesn't cover the counts on its links.
+test('E2E-100: link counts stand clear of the open card', async ({ page }) => {
+  await uploadFiles(page, ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`))
+  await waitForNodes(page)
+  await page.getByTestId('sheet-node').filter({ hasText: 'Cost Drivers' }).click()
+  await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
+  await expect(page.getByTestId('focus-chain')).toBeVisible()
+  await expect(page.getByTestId('link-count')).toHaveText(['5', '42'], { useInnerText: true })
+  await page.waitForTimeout(600) // the columns slide into place, then the canvas fits them
+  await waitForStill(page, '.react-flow__viewport')
+  const card = (await page.getByTestId('sheet-card').boundingBox())!
+  for (const count of await page.getByTestId('link-count').all()) {
+    const b = (await count.boundingBox())!
+    expect(b.x + b.width <= card.x || b.x >= card.x + card.width).toBe(true)
+  }
+})
+
+// E2E-101: The Matrix's first column name isn't cut by the corner it stands beside.
+test('E2E-101: the first Matrix column shows its whole name', async ({ page }) => {
+  await uploadFiles(page, ['Assumptions', 'Claims-Data', 'Reserving-Model', 'Board-Exhibits'].map((name) => `models/actuarial-reserving/${name}.xlsx`))
+  await waitForNodes(page)
+  await page.getByTestId('view-matrix').click()
+  const heads = page.getByTestId('matrix-heads')
+  const corner = (await heads.locator('> div').last().boundingBox())!
+  const first = (await page.getByTestId('matrix-col').first().boundingBox())!
+  expect(first.x).toBeGreaterThanOrEqual(corner.x + corner.width - 0.5)
+})
+
 // E2E-104: Links between the same two workbooks run together until a sheet is hovered.
 test('E2E-104: links between two workbooks are bundled at rest', async ({ page }) => {
   await uploadFiles(page, ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`))

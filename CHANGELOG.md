@@ -13,8 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Tangle works on a phone.** In a narrow window the header, search and Statistics lay on top of each other. The header now takes two rows, the link filters scroll sideways, and Statistics, Problems and a sheet's details open as a sheet along the bottom, with the graph moved clear of it. Workbooks stack below each other there, so sheets are up to twice as big. The file list opens over the graph, and a tap beside it closes it.
+- **Tangle works on a phone.** In a narrow window the header, search and Statistics lay on top of each other. The header now takes two rows, the link filters scroll sideways, and Statistics, Problems and a sheet's details open as a sheet along the bottom, with the graph moved clear of it. The file list opens over the graph, and a tap beside it closes it.
+- **A phone on its side shows more graph.** In a very short window the link filters keep to one row, the legend is gone and Statistics waits to be opened, so the graph gets about twice the room.
 - **Links between two workbooks run together.** On a busy graph, three or more links from one workbook to another now join into one line between their islands and fan out to their sheets inside, so you can see at a glance which file feeds which. The more links, the stronger the line. Point at a link's end to trace it, or at a sheet to draw its own links straight to where they go.
+- **Tangle works on a phone.** In a narrow window the header, search and Statistics lay on top of each other. The header now takes two rows, the link filters scroll sideways, and Statistics, Problems and a sheet's details open as a sheet along the bottom, with the graph moved clear of it. Workbooks stack below each other there, so sheets are up to twice as big. The file list opens over the graph, and a tap beside it closes it.
 
 ### Fixed
 

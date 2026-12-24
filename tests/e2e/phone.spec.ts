@@ -84,14 +84,24 @@ test('E2E-99: tapping beside the sidebar closes it on a phone', async ({ page })
   await expect(page.getByTestId('sidebar-backdrop')).toHaveCount(0)
 })
 
-// E2E-103: A phone on its side is too short for a bottom sheet, so the pane stays on the right
+// E2E-103: A phone on its side is too short for a bottom sheet, so the pane opens on the right
 test('E2E-103: a phone on its side keeps the pane beside the graph', async ({ page }) => {
   await page.setViewportSize({ width: 740, height: 360 })
   await load(page)
   await expect(page.getByTestId('search-bar')).toBeVisible()
   const search = await box(page.getByTestId('search-bar'))
   expect(search.right).toBeLessThanOrEqual(740)
+  // Short of height, so the filters keep to one row and nothing lies over the graph below them
+  const filters = await box(page.getByTestId('filter-strip'))
+  expect(filters.bottom - filters.top).toBeLessThan(44)
+  await expect(page.getByText('Hover a sheet to peek')).toHaveCount(0)
+  const islands = await page.getByTestId('island').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+  expect(Math.min(...islands.map((r) => r.top))).toBeGreaterThanOrEqual(filters.bottom - 1)
+  expect(Math.max(...islands.map((r) => r.bottom)) - Math.min(...islands.map((r) => r.top))).toBeGreaterThan(180)
+
   const pane = page.getByRole('complementary', { name: 'Statistics' })
+  await expect(pane).toHaveCount(0)
+  await page.getByTestId('stats-toggle').click()
   expect((await box(pane)).left).toBeGreaterThan(400)
 })
 

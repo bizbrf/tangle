@@ -52,7 +52,7 @@ src/lib/              the core: plain TypeScript, no React
   changes.ts          what differs between two versions of a workbook (sheets, links, linking formulas, names) and its CSV
   storage.ts          IndexedDB copies of imported files, keyed by id
 src/components/
-  useCompact.ts       whether the window is phone-sized: two-row header, panes as a bottom sheet
+  useCompact.ts       whether the window is phone-sized: two-row header, panes as a bottom sheet; or as short as a phone on its side
   FilePanel/          upload, file list, hide, locate, remove; importUtils.ts names copies
   Graph/              GraphView (the canvas and its state) and its toolbar, panels, nodes and edges
     constants.ts      theme tokens `C`, node kinds and their accents

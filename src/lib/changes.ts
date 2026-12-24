@@ -1,0 +1,140 @@
+// What differs between two versions of one workbook, as far as the graph is
+// concerned: its sheets, the links between them, the formulas behind those
+// links, and its names. Values, and formulas that stay on one sheet, are not
+// kept after parsing; only how many formulas each sheet has is compared.
+
+import type { ParsedSheet, SheetReference, WorkbookFile } from '../types';
+import { csvField } from './linksCsv';
+
+export type ChangeKind = 'sheet' | 'link-added' | 'link-removed' | 'formula' | 'name' | 'count';
+
+export interface Change {
+  kind: ChangeKind;
+  /** The sheet it is on; empty for a name. */
+  sheet: string;
+  /** Whether `sheet` is in the new version, so it can be shown on the graph. */
+  present: boolean;
+  /** The formula cell, where there is one. */
+  cell: string;
+  detail: string;
+  /** Formulas (or a name's target), without the leading =. */
+  before?: string;
+  after?: string;
+}
+
+/** The changes in one replaced workbook. */
+export interface VersionChanges {
+  /** WorkbookFile.name of the loaded, newer version. */
+  workbook: string;
+  changes: Change[];
+}
+
+/** Each kind's heading and one-line explanation, in the order the list shows them. */
+export const CHANGE_KINDS: Record<ChangeKind, { label: string; about: string }> = {
+  sheet: { label: 'Sheets', about: 'Added, removed, hidden or shown again. A renamed sheet counts as one removed and one added.' },
+  'link-added': { label: 'New links', about: 'Reads something it didn’t read before.' },
+  'link-removed': { label: 'Links gone', about: 'No longer reads what it used to.' },
+  formula: { label: 'Changed formulas', about: 'Formulas that read another sheet, file, name or table. Inserted rows move formulas, so cells below them count too.' },
+  name: { label: 'Named ranges', about: 'Added, removed or pointing somewhere else.' },
+  count: { label: 'Number of formulas', about: 'All formulas on the sheet, also those that stay on it.' },
+};
+
+export const CHANGE_KIND_ORDER = Object.keys(CHANGE_KINDS) as ChangeKind[];
+
+const fold = (s: string) => s.normalize('NFC').toLowerCase();
+const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+
+/** What a reference reads, for people: `Rates`, `Rates in Assumptions.xlsx`, or the name in a file that didn't say its sheet. */
+function targetLabel(ref: SheetReference): string {
+  const what = ref.targetSheet || ref.remoteName || ref.namedRangeName || ref.tableName || '';
+  if (!ref.targetWorkbook) return what;
+  return what ? `${what} in ${ref.targetWorkbook}` : ref.targetWorkbook;
+}
+
+interface Link { label: string; writes: boolean; cells: Set<string> }
+
+function linksOf(sheet: ParsedSheet): Map<string, Link> {
+  const links = new Map<string, Link>();
+  for (const ref of sheet.references) {
+    const label = targetLabel(ref);
+    if (!label || (!ref.targetWorkbook && fold(ref.targetSheet) === fold(sheet.sheetName))) continue;
+    const writes = ref.flow === 'writes';
+    const key = `${writes}\u0000${fold(label)}`;
+    let link = links.get(key);
+    if (!link) links.set(key, (link = { label, writes, cells: new Set() }));
+    link.cells.add(ref.sourceCell);
+  }
+  return links;
+}
+
+/** The formula of each cell that reads another place, or an Access query's SQL. */
+function formulasOf(sheet: ParsedSheet): Map<string, string> {
+  if (sheet.access) return new Map(sheet.access.sql ? [['', sheet.access.sql]] : []);
+  return new Map(sheet.references.filter((r) => r.formula).map((r) => [r.sourceCell, r.formula]));
+}
+
+const hiddenWord = (sheet: ParsedSheet) => (sheet.hidden === 'very' ? 'Very hidden' : sheet.hidden ? 'Hidden' : 'Shown');
+
+/** Compares two versions of a workbook. Sheets and names are matched as Excel does, in any case. */
+export function compareVersions(before: WorkbookFile, after: WorkbookFile): Change[] {
+  const out: Record<ChangeKind, Change[]> = { sheet: [], 'link-added': [], 'link-removed': [], formula: [], name: [], count: [] };
+  const old = new Map(before.sheets.map((s) => [fold(s.sheetName), s]));
+  const current = new Set(after.sheets.map((s) => fold(s.sheetName)));
+
+  for (const sheet of after.sheets) {
+    const at = { sheet: sheet.sheetName, present: true, cell: '' };
+    const was = old.get(fold(sheet.sheetName));
+    if (!was) {
+      out.sheet.push({ kind: 'sheet', ...at, detail: 'Added' });
+      continue; // everything on it is new
+    }
+    if (was.hidden !== sheet.hidden) out.sheet.push({ kind: 'sheet', ...at, detail: `${hiddenWord(sheet)}, was ${hiddenWord(was).toLowerCase()}` });
+
+    const oldLinks = linksOf(was), newLinks = linksOf(sheet);
+    const cellCount = (link: Link) => (sheet.access ? '' : ` (${plural(link.cells.size, 'cell')})`);
+    for (const [key, link] of newLinks) {
+      if (!oldLinks.has(key)) out['link-added'].push({ kind: 'link-added', ...at, detail: `Now ${link.writes ? 'writes' : 'reads'} ${link.label}${cellCount(link)}` });
+    }
+    for (const [key, link] of oldLinks) {
+      if (!newLinks.has(key)) out['link-removed'].push({ kind: 'link-removed', ...at, detail: `No longer ${link.writes ? 'writes' : 'reads'} ${link.label}${cellCount(link)}` });
+    }
+
+    const oldFormulas = formulasOf(was), newFormulas = formulasOf(sheet);
+    for (const cell of new Set([...newFormulas.keys(), ...oldFormulas.keys()])) {
+      const a = oldFormulas.get(cell), b = newFormulas.get(cell);
+      if (a === b) continue;
+      out.formula.push({
+        kind: 'formula', ...at, cell, before: a, after: b,
+        detail: sheet.access ? 'The query’s SQL changed' : a === undefined ? 'Now reads another place' : b === undefined ? 'No longer reads another place' : 'Changed',
+      });
+    }
+
+    const a = was.workload.totalFormulas, b = sheet.workload.totalFormulas;
+    if (a !== b && !sheet.access) out.count.push({ kind: 'count', ...at, detail: `${plural(b, 'formula')}, was ${a.toLocaleString()}` });
+  }
+  for (const sheet of before.sheets) {
+    if (!current.has(fold(sheet.sheetName))) out.sheet.push({ kind: 'sheet', sheet: sheet.sheetName, present: false, cell: '', detail: 'Removed' });
+  }
+
+  const nameKey = (n: WorkbookFile['namedRanges'][number]) => `${fold(n.scopeSheet ?? '')}\u0000${fold(n.name)}`;
+  const oldNames = new Map(before.namedRanges.map((n) => [nameKey(n), n]));
+  const newNames = new Map(after.namedRanges.map((n) => [nameKey(n), n]));
+  for (const key of new Set([...newNames.keys(), ...oldNames.keys()])) {
+    const a = oldNames.get(key), b = newNames.get(key);
+    if (a?.ref === b?.ref) continue;
+    const name = (b ?? a)!;
+    out.name.push({
+      kind: 'name', sheet: '', present: false, cell: '', before: a?.ref, after: b?.ref,
+      detail: `${name.name}${name.scopeSheet ? ` (on ${name.scopeSheet})` : ''}: ${!a ? 'added' : !b ? 'removed' : 'changed'}`,
+    });
+  }
+  return CHANGE_KIND_ORDER.flatMap((kind) => out[kind]);
+}
+
+const HEADER = ['Change', 'Workbook', 'Sheet', 'Cell', 'Details', 'Before', 'After'];
+
+/** The changes as a CSV table, one row each. */
+export function changesToCsv(versions: readonly VersionChanges[]): string {
+  const rows = [HEADER, ...versions.flatMap((v) => v.changes.map((c) => [CHANGE_KINDS[c.kind].label, v.workbook, c.sheet, c.cell, c.detail, c.before ?? '', c.after ?? '']))];
+  return rows.map((row) => row.map(csvField).join(',')).join('\r\n') + '\r\n';
+}

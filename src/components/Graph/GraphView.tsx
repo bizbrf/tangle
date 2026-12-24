@@ -41,6 +41,7 @@ import { Legend } from './Legend';
 import { FocusChain } from './FocusChain';
 import { StatsPanel } from './StatsPanel';
 import { ProblemsPanel } from './ProblemsPanel';
+import { ChangesPanel } from './ChangesPanel';
 import { EmptyState } from './EmptyState';
 import { MatrixView } from './MatrixView';
 import { SearchBox } from './SearchBox';
@@ -50,6 +51,7 @@ import { emphasisFor, isEdgeEmphasized } from './emphasis';
 import { findHubs, type HubCount } from '../../lib/hubs';
 import { linksToCsv } from '../../lib/linksCsv';
 import { searchModel, type SearchResult } from '../../lib/search';
+import { changesToCsv, type VersionChanges } from '../../lib/changes';
 import { findProblems, problemsToCsv } from '../../lib/problems';
 import { EDGE_KINDS } from './edge-helpers';
 import { viewportForBounds } from './fitViewport';
@@ -79,6 +81,8 @@ const defaultEdgeOptions = {
 
 interface GraphViewProps {
   workbooks: WorkbookFile[];
+  /** What changed in workbooks replaced by a newer version, latest first. */
+  changes?: VersionChanges[];
   highlightedFile?: string | null;
   onHighlightClear?: () => void;
   hiddenFiles?: Set<string>;
@@ -102,6 +106,7 @@ const BUSY_REST_WIDTH = 1.3;
 const BUSY_REST_OPACITY = 0.7;
 /** A hub's links at rest on a busy graph: just enough to see where they lead. Its chip has the count. */
 const HUB_REST_OPACITY = 0.24;
+const NO_CHANGES: VersionChanges[] = [];
 const NO_HUBS: Map<string, HubCount> = new Map();
 
 type Px = `${number}px`;
@@ -192,7 +197,7 @@ function FocusLabels({ labels }: { labels: FocusLayout['labels'] }) {
 type ViewPadding = { top: Px; right: Px; bottom: Px; left: Px };
 type FitRequest = { nodes?: { id: string }[]; padding: ViewPadding; maxZoom?: number; duration?: number; /** Canvas y of a heading above the nodes, to keep in view too. */ headingY?: number };
 
-function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFiles, onToggleHidden, sidebarOpen = false }: GraphViewProps) {
+function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHighlightClear, hiddenFiles, onToggleHidden, sidebarOpen = false }: GraphViewProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<NodeData>>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge<EdgeData>>([]);
   const [selectedNodes, setSelectedNodes] = useState<Node<NodeData>[]>([]);
@@ -222,7 +227,15 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   const [selectedCycleIndex, setSelectedCycleIndex] = useState<number | null>(null);
   const [pathResult, setPathResult] = useState<PathResult | null>(null);
   // The right-hand pane when nothing is selected
-  const [pane, setPane] = useState<'stats' | 'problems' | null>('stats');
+  const [chosenPane, setPane] = useState<'stats' | 'problems' | 'changes' | null>('stats');
+  // Clearing or removing the changed workbooks leaves nothing to list
+  const pane = chosenPane === 'changes' && changes.length === 0 ? 'stats' : chosenPane;
+  // A newer version of a file just replaced the old one: show what is different
+  const [shownChanges, setShownChanges] = useState(changes);
+  if (shownChanges !== changes) {
+    setShownChanges(changes);
+    if (changes.some((v) => v.changes.length > 0 && !shownChanges.includes(v))) setPane('changes');
+  }
   const [layoutAlgorithm, setLayoutAlgorithm] = useState<LayoutAlgorithm>('islands');
   const { getViewport, setViewport, getInternalNode, getNodes, getNodesBounds } = useReactFlow();
   const storeApi = useStoreApi();
@@ -933,7 +946,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     downloadCsv('tangle-links', linksToCsv(nodes, styledEdges as Edge<EdgeData>[], (kind) => EDGE_KINDS[kind].label));
   }, [nodes, styledEdges]);
   const handleExportProblems = useCallback(() => downloadCsv('tangle-problems', problemsToCsv(problems)), [problems]);
-  const openProblemSheet = useCallback((workbook: string, sheet: string) => {
+  const handleExportChanges = useCallback(() => downloadCsv('tangle-changes', changesToCsv(changes)), [changes]);
+  const openSheet = useCallback((workbook: string, sheet: string) => {
     handleNavigateToNode(`${workbook}::${sheet}`);
   }, [handleNavigateToNode]);
 
@@ -1237,7 +1251,7 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
       {/* Right pane */}
       {paneOpen && (
         <aside
-          aria-label={hasSelection ? 'Selection details' : pane === 'problems' ? 'Problems' : 'Statistics'}
+          aria-label={hasSelection ? 'Selection details' : pane === 'problems' ? 'Problems' : pane === 'changes' ? 'Changes' : 'Statistics'}
           style={{
             ...glassStyle,
             position: 'absolute', right: 8, top: 64, bottom: 8, width: PANE_WIDTH, zIndex: 30,
@@ -1264,8 +1278,10 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
               hiddenCount={workbooks.length - visibleWorkbooks.length}
               onClose={() => setPane(null)}
               onExport={handleExportProblems}
-              onOpenSheet={openProblemSheet}
+              onOpenSheet={openSheet}
             />
+          ) : pane === 'changes' ? (
+            <ChangesPanel versions={changes} onClose={() => setPane(null)} onExport={handleExportChanges} onOpenSheet={openSheet} />
           ) : (
             <StatsPanel
               workbooks={workbooks}
@@ -1277,6 +1293,8 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
               hiddenCount={workbooks.filter((wb) => hiddenFiles?.has(wb.name)).length}
               onClose={() => setPane(null)}
               onNavigateToNode={handleNavigateToNode}
+              changeCount={changes.length > 0 ? changes.reduce((sum, v) => sum + v.changes.length, 0) : undefined}
+              onShowChanges={() => setPane('changes')}
               showLinkFacts={viewMode === 'matrix'}
             />
           )}

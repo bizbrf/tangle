@@ -48,6 +48,7 @@ src/lib/              the core: plain TypeScript, no React
   search.ts           finds sheets, workbooks, named ranges and tables by name, best match first
   linksCsv.ts         the links on the graph as a CSV file, one row per formula
   problems.ts         the Problems list (circular refs, #REF!, files not loaded, INDIRECT, hidden sheets, unlinked files) and its CSV
+  changes.ts          what differs between two versions of a workbook (sheets, links, linking formulas, names) and its CSV
   storage.ts          IndexedDB copies of imported files, keyed by id
 src/components/
   FilePanel/          upload, file list, hide, locate, remove; importUtils.ts names copies

@@ -5,6 +5,12 @@ All notable changes to Tangle will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **See what changed in a new version.** Drop a newer version of a workbook that is already loaded, and a **Changes** pane lists what is different: sheets added, removed or hidden, links that are new or gone, changed formulas that read another sheet or file with the old and new one side by side, and changed names. Click a row to go to its sheet, or save the list as CSV. **Changes in new versions** under Statistics opens it again. Values aren't compared.
+
 ## [3.1.0] - 2026-12-23
 
 ### Added

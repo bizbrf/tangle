@@ -39,6 +39,7 @@ src/lib/              the core: plain TypeScript, no React
   names.ts            short names that tell apart sheets of the same name in different workbooks
   graph.ts            WorkbookFile[] → React Flow nodes and edges, and the Classic, Layered, force and Radial layouts
   islands.ts          the default layout: one island per workbook, sheets in flow order
+  bundles.ts          the shared trunk of links between the same two workbooks' islands, and the curve through it
   focus.ts            focus columns around one sheet, and the longest chain through it
   hubs.ts             sheets with so many links that a count chip stands for them
   matrix.ts           the who-reads-whom grid

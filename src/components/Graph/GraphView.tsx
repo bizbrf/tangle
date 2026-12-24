@@ -536,18 +536,6 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
     setPathResult(null);
   }, [selectedNodeIds]);
 
-  // Clear paths on Escape key
-  useEffect(() => {
-    if (!pathResult) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setPathResult(null);
-      }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pathResult]);
-
   // Auto-fit when a new layout is built or fit is switched on. Not on selection
   // or drag: those also change `nodes`, and refitting would move the canvas
   // under the pointer. A fit waits until the nodes are measured.
@@ -809,16 +797,24 @@ function GraphViewInner({ workbooks, highlightedFile, onHighlightClear, hiddenFi
   }, [focus, focusNodeId, base]);
   const focusNeighborIds = useMemo(() => (focus ? new Set(focus.level.keys()) : null), [focus]);
 
-  // Escape leaves focus, unless it is clearing a path or the search field first.
+  // Escape steps back one at a time: paths, then focus, then the selection and a highlighted
+  // loop. An open menu and the search field use it first.
   useEffect(() => {
-    if (!focusNodeId || pathResult) return;
     function onKeyDown(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (e.key === 'Escape' && tag !== 'INPUT' && tag !== 'TEXTAREA') exitFocus();
+      if (e.key !== 'Escape' || e.defaultPrevented || tag === 'INPUT' || tag === 'TEXTAREA') return;
+      e.stopPropagation(); // React Flow would also drop the selection of a node that has the keyboard
+      if (pathResult) setPathResult(null);
+      else if (focusNodeId) exitFocus();
+      else {
+        clearSelection();
+        setSelectedCycleIndex(null);
+      }
     }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [focusNodeId, pathResult, exitFocus]);
+    // On the way down: after an open menu's listener on the window, before React Flow's on the nodes
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [focusNodeId, pathResult, exitFocus, clearSelection]);
 
   // One selected sheet lights itself and the sheets it links with; the rest fade back.
   const selectionNeighborIds = useMemo(() => {

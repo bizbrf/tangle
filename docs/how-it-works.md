@@ -79,7 +79,7 @@ The arrows only point one way: `components` use `lib`, `lib` uses `types`, and `
 2. **Find the references.** For Excel, `parser.ts` walks every formula, strips out text in quotes, and matches references like `Sheet2!A1`, `'My Sheet'!B4`, `[Other.xlsx]Data!C1`, named ranges and table references (`Sales[Amount]`). External links stored as `[1]Sheet!A1` are resolved to real file names from the workbook's link parts. For Access, `accessParser.ts` rebuilds each query's SQL and reads which tables it uses.
 3. **Name it.** `planImport` drops a file that is already loaded byte for byte and lets a changed version replace the loaded one. `compareVersions` (`src/lib/changes.ts`) then lists what is different for the Changes pane. `resolveImportedWorkbooks` gives a second, different file of the same name added in the same upload a unique name (`Model (2).xlsx`).
 4. **Store it.** `App.tsx` adds it to the `workbooks` list and saves the bytes with `saveFile`.
-5. **Build the graph.** `GraphView` calls `buildGraph`, which makes one node per sheet and one edge per pair of sheets that reference each other, counting the formulas behind each edge and tagging its kind (cross-sheet, cross-file, external, named range, table, Access read or write). References to files you didn't load become external nodes.
+5. **Build the graph.** `GraphView` calls `connectSheets`, which makes one node per sheet and one edge per pair of sheets that reference each other, counting the formulas behind each edge and tagging its kind (cross-sheet, cross-file, external, named range, table, Access read or write). References to files you didn't load become external nodes.
 6. **Lay it out.** The islands layout groups sheets by workbook and orders them so data flows left to right. On a phone it packs them for a tall canvas, with fewer sheets side by side. The same input always gives the same positions.
 7. **Draw it.** React Flow draws the nodes and edges. Statistics, sheet loops and paths are all computed from those same edges, so the numbers always match the picture. Circular references are checked cell by cell instead (`circular.ts`), because two sheets can read each other without any cell depending on itself.
 
@@ -90,7 +90,7 @@ The arrows only point one way: `components` use `lib`, `lib` uses `types`, and `
 | A link is missing or wrong | `src/lib/parser.ts` (`extractReferences`); add a fixture that shows it |
 | An Access query links to the wrong table | `src/lib/accessParser.ts` (`sqlSources`) |
 | Sheets in the wrong place | `src/lib/islands.ts`, or `focus.ts` in focus mode |
-| Wrong counts in Statistics or Matrix | `src/lib/graph.ts` (`buildGraph`), then `matrix.ts` |
+| Wrong counts in Statistics or Matrix | `src/lib/graph.ts` (`connectSheets`), then `matrix.ts` |
 | A file doesn't come back after refresh | `src/lib/storage.ts` and the restore code in `App.tsx` |
 | Something looks off in one theme | `src/themes/themes.ts` |
 

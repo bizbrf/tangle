@@ -79,6 +79,53 @@ describe('traceCells', () => {
     expect(traceCells('Rates.xlsx::Curve', at('C5'), edges)).toMatchObject({ readBy: [], unsure: 0 })
   })
 
+  const salesBook = () => {
+    const b = new Book('Data.xlsx')
+    b.sheet('Data').table({ name: 'Sales', topLeft: 'A1', columns: ['Item', 'Amount', 'Rate'], rows: [['a', 1, 2], ['b', 3, 4]] })
+    return b
+  }
+
+  it.each([false, true])('takes the column a formula names, not its whole table (names and tables drawn: %s)', (drawn) => {
+    const here = salesBook()
+    here.sheet('Out').set('A1', '=SUM(Sales[Amount])').set('A2', '=SUM(Sales[Amount])/SUM(Sales[Rate])')
+    const reader = new Book('Reader.xlsx')
+    reader.sheet('Far').set('A1', '=SUM([Data.xlsx]!Sales[Amount])*MAX([Data.xlsx]!Sales[Rate])')
+    const books = [here, reader].map((b) => parseWorkbookFromBuffer(new Uint8Array(toXlsx(b).bytes).buffer, b.file, b.file))
+    const { edges } = buildGraph(books, 'graph', undefined, drawn, drawn)
+    const found = (cell: string) => traceCells('Data.xlsx::Data', at(cell), edges).readBy.flatMap((l) => l.formulas.map((f) => `${l.id} ${f.cells.join()} reads ${f.reads.join()}`)).sort()
+    expect(found('B2')).toEqual(['Data.xlsx::Out A1 reads B2:B3', 'Data.xlsx::Out A2 reads B2:C3', 'Reader.xlsx::Far A1 reads B2:C3'])
+    expect(found('C3')).toEqual(['Data.xlsx::Out A2 reads B2:C3', 'Reader.xlsx::Far A1 reads B2:C3'])
+    expect([...found('A2'), ...found('B1')]).toEqual([])
+  })
+
+  it('finds what every cell of an array formula reads', () => {
+    const b = new Book('Model.xlsx')
+    b.sheet('Inputs').set('B1', 1).set('B2', 2)
+    b.sheet('Out').array('A1:A2', '=Inputs!B1:B2')
+    const { edges } = graphOf([b])
+    for (const cell of ['A1', 'A2']) expect(traceCells('Model.xlsx::Out', at(cell), edges).reads).toMatchObject([{ id: 'Model.xlsx::Inputs', formulas: [{ cells: ['A1:A2'], reads: ['B1:B2'] }] }])
+    expect(traceCells('Model.xlsx::Out', at('A3'), edges).reads).toEqual([])
+  })
+
+  it('lists a formula once when it reads the cell by itself and through a drawn name', () => {
+    const b = new Book('Model.xlsx')
+    b.sheet('Inputs').set('B4', 1)
+    b.sheet('Out').set('A1', '=Inputs!B4+Growth')
+    b.name('Growth', 'Inputs!$B$4')
+    expect(readers(traceCells('Model.xlsx::Inputs', at('B4'), graphOf([b], true).edges))).toEqual([['Model.xlsx::Out', ['A1: Inputs!B4+Growth']]])
+  })
+
+  it.each([false, true])('follows a name in another file to every sheet it reads (names drawn: %s)', (names) => {
+    const model = new Book('Model.xlsx')
+    model.sheet('Data').set('B1', 1)
+    model.sheet('Lookup').set('A1', 2)
+    model.name('Pair', 'Data!$B$1+Lookup!$A$1')
+    const reader = new Book('Reader.xlsx')
+    reader.sheet('Out').set('A1', '=[Model.xlsx]!Pair')
+    const { edges } = graphOf([reader, model], names)
+    for (const [sheet, cell] of [['Data', 'B1'], ['Lookup', 'A1']]) expect(traceCells(`Model.xlsx::${sheet}`, at(cell), edges).readBy.map((l) => l.id)).toEqual(['Reader.xlsx::Out'])
+  })
+
   it('does not take a short name for a column', () => {
     const edge = { id: 'e', source: 'S', target: 'T', data: { edgeKind: 'cross-file' as const, refCount: 1, references: [{ sourceCell: 'A1', formula: '[Rates.xlsx]!Tax', targetCells: ['Tax'] }] } }
     expect(traceCells('S', at('TAX4'), [edge])).toEqual({ readBy: [], reads: [], unsure: 1 })

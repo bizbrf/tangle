@@ -31,13 +31,13 @@ function upperCase(formula: string): string {
 /** One entry per distinct formula, in the order the first of each comes. */
 export function groupFormulas(references: readonly EdgeReference[]): FormulaGroup[] {
   const groups = new Map<string, { formula: string; sheet?: string; inCells: boolean; cells: Set<string>; reads: Set<string> }>();
-  for (const { sourceCell, formula, targetCells, sourceNode } of references) {
+  for (const { sourceCell, outputCells, formula, targetCells, sourceNode } of references) {
     const at = parseAddress(sourceCell);
     const pattern = at ? shiftFormula(upperCase(formula), FAR_COL - at.col, FAR_ROW - at.row) : `${sourceCell}\u0000${formula}`;
     const key = `${sourceNode ?? ''}\u0000${pattern}`;
     let group = groups.get(key);
     if (!group) groups.set(key, (group = { formula, sheet: sourceNode, inCells: at !== null, cells: new Set(), reads: new Set() }));
-    group.cells.add(sourceCell);
+    group.cells.add(outputCells ?? sourceCell);
     for (const cells of targetCells) group.reads.add(cells);
   }
   return [...groups.values()].map(({ formula, sheet, inCells, cells, reads }) => ({

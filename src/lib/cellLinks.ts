@@ -51,10 +51,13 @@ export function traceCells(nodeId: string, cells: Box, edges: readonly Edge<Edge
   };
   return {
     readBy: follow(nodeId, 'source', 'target', edges, readsCells),
-    reads: follow(nodeId, 'target', 'source', edges, (ref) => touches(ref.sourceCell)),
+    reads: follow(nodeId, 'target', 'source', edges, (ref) => touches(ref.outputCells ?? ref.sourceCell)),
     unsure: unsure.size,
   };
 }
+
+/** Every formula listed under a sheet is on that sheet, whether or not its reference came through a drawn name. */
+const onOneSheet = (ref: EdgeReference): EdgeReference => ({ ...ref, sourceNode: undefined });
 
 type End = 'source' | 'target';
 
@@ -80,5 +83,5 @@ function follow(nodeId: string, near: End, far: End, edges: readonly Edge<EdgeDa
     const refs = between.get(edge[near]);
     if (refs?.size) add(edge, edge.data?.references.filter((ref) => refs.has(ref)) ?? []);
   }
-  return [...found].map(([id, { edgeId, refs }]) => ({ id, edgeId, formulas: groupFormulas(refs) }));
+  return [...found].map(([id, { edgeId, refs }]) => ({ id, edgeId, formulas: groupFormulas(refs.map(onOneSheet)) }));
 }

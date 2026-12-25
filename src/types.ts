@@ -4,8 +4,12 @@ export interface SheetReference {
   cells: string[];
   formula: string;
   sourceCell: string;
+  /** The range an array formula fills, from sourceCell on. */
+  outputCells?: string;
   namedRangeName?: string; // set when this ref was detected via a named range
   tableName?: string;      // set when this ref was detected via an Excel table
+  /** The part of a table in targetWorkbook each use reads, `Amount` in Sales[Amount]; only that workbook knows its cells. */
+  tableParts?: string[];
   /** The name is defined in targetWorkbook ([1]!Name). An empty targetSheet means the link did not say where it points. */
   externalName?: boolean;
   /** The sheet a sheet-scoped name belongs to (Jan for Jan!MonthNum). */
@@ -173,6 +177,8 @@ export interface SheetWorkload {
 
 export interface EdgeReference {
   sourceCell: string;
+  /** The range an array formula fills, from sourceCell on. */
+  outputCells?: string;
   targetCells: string[];
   formula: string;
   /** The formula's sheet, by node id, on the links through a drawn name or table: the one into it gathers several sheets. */

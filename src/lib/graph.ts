@@ -1,6 +1,7 @@
 import Dagre from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { AccessObject, WorkbookFile, EdgeReference, SheetReference, SheetWorkload, NamedRange } from '../types';
+import { structuredRanges } from './cellGraph';
 import { EXCEL_EXT_RE } from './fileKinds';
 import { islandsLayout } from './islands';
 import { distinguishingNames } from './names';
@@ -162,6 +163,21 @@ export function sheetOfName(wb: WorkbookFile, name: string): string {
   return namedRangeOf(wb, name)?.targetSheet ?? '';
 }
 
+/** What a name or table of `wb` covers when a formula in another file reads it: the cells, by sheet. */
+function remoteTargets(wb: WorkbookFile, name: string, ref: SheetReference): Map<string, string[]> {
+  const found = new Map<string, string[]>();
+  const add = (sheet: string, cells: string[]) => found.set(sheet, [...(found.get(sheet) ?? []), ...cells]);
+  const lower = name.toLowerCase();
+  const nr = wb.namedRanges.find((n) => n.scope === 'workbook' && !n.targetWorkbook && n.targetSheet && n.name.toLowerCase() === lower);
+  const table = nr ? undefined : wb.tables.find((t) => t.name.toLowerCase() === lower);
+  if (nr) {
+    for (const target of nr.targets ?? [nr]) if (!target.targetWorkbook && target.targetSheet) add(target.targetSheet, areas([target.cells]));
+  } else if (table) {
+    for (const part of ref.tableParts ?? ['']) add(table.targetSheet, structuredRanges(table, part, ref.sourceCell));
+  }
+  return found;
+}
+
 /** The graph in the layered layout: `connectSheets`, then dagre. */
 export function buildGraph(
   workbooks: WorkbookFile[],
@@ -263,6 +279,7 @@ export function connectSheets(
 
         const edgeRef: EdgeReference = {
           sourceCell: ref.sourceCell,
+          ...(ref.outputCells ? { outputCells: ref.outputCells } : {}),
           targetCells: areas(ref.cells),
           formula: ref.formula,
           ...((showNamedRanges && ref.namedRangeName) || (showTables && ref.tableName) ? { sourceNode: consumerId } : {}),
@@ -277,25 +294,25 @@ export function connectSheets(
           for (const targetWorkbook of visibleTargets) {
             // A name or table defined in the target workbook, whose sheet the link did not record
             const remoteName = ref.targetSheet ? undefined : (ref.remoteName ?? (ref.externalName ? (ref.namedRangeName ?? ref.tableName) : undefined));
-            const remote = remoteName ? namedRangeOf(targetWorkbook, remoteName) : null;
-            const targetSheet = remoteName ? remote?.targetSheet ?? '' : ref.targetSheet;
-            const sourceRef = remote ? { ...edgeRef, targetCells: areas([remote.cells]) } : edgeRef;
-            if (remoteName && !targetSheet) {
+            const remote = remoteName ? remoteTargets(targetWorkbook, remoteName, ref) : null;
+            if (remote?.size === 0) {
               const fileId = fileNodeId(targetWorkbook.originalName);
               if (!nodesMap.has(fileId)) nodesMap.set(fileId, makeFileNode(fileId, targetWorkbook.originalName));
               dataSourceIds.push(fileId);
               sourceBooks.push(targetWorkbook);
-              sourceRefs.push(sourceRef);
+              sourceRefs.push(edgeRef);
               continue;
             }
-            const dataSourceId = sheetNodeId(targetWorkbook.name, accessObjectName(targetWorkbook, targetSheet));
-            if (!nodesMap.has(dataSourceId)) {
-              nodesMap.set(dataSourceId, sheetNode(dataSourceId, targetWorkbook.name, targetSheet));
-            }
-            if (dataSourceId !== consumerId) {
-              dataSourceIds.push(dataSourceId);
-              sourceBooks.push(targetWorkbook);
-              sourceRefs.push(sourceRef);
+            for (const [targetSheet, targetCells] of remote ?? [[ref.targetSheet, edgeRef.targetCells] as const]) {
+              const dataSourceId = sheetNodeId(targetWorkbook.name, accessObjectName(targetWorkbook, targetSheet));
+              if (!nodesMap.has(dataSourceId)) {
+                nodesMap.set(dataSourceId, sheetNode(dataSourceId, targetWorkbook.name, targetSheet));
+              }
+              if (dataSourceId !== consumerId) {
+                dataSourceIds.push(dataSourceId);
+                sourceBooks.push(targetWorkbook);
+                sourceRefs.push(remote ? { ...edgeRef, targetCells } : edgeRef);
+              }
             }
           }
         } else {

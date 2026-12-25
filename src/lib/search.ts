@@ -51,10 +51,12 @@ function cellQuery(query: string): { file: string; sheet: string; cells: string 
 }
 
 /** That cell on every loaded sheet whose name matches. */
-function searchCells(nodes: readonly SearchNode[], { file, sheet, cells }: NonNullable<ReturnType<typeof cellQuery>>): SearchResult[] {
+function searchCells(workbooks: readonly WorkbookFile[], nodes: readonly SearchNode[], { file, sheet, cells }: NonNullable<ReturnType<typeof cellQuery>>): SearchResult[] {
+  // Two loaded copies of a file have names of their own, and a formula means both by the one they share
+  const books = new Set(workbooks.filter((wb) => [wb.name, wb.originalName].some((name) => normWb(name) === normWb(file))).map((wb) => wb.name));
   return nodes
     .filter(({ data }) => !data.isNamedRange && !data.isTable && !data.isFileNode && !data.isExternal && !data.access)
-    .filter(({ data }) => !file || normWb(data.workbookName) === normWb(file))
+    .filter(({ data }) => !file || books.has(data.workbookName))
     .map(({ id, data }) => ({ id, data, rank: rank(data.sheetName, sheet) }))
     .filter((n) => n.rank !== -1)
     .sort((a, b) => a.rank - b.rank || collator.compare(a.data.sheetName, b.data.sheetName) || collator.compare(a.data.workbookName, b.data.workbookName))
@@ -71,7 +73,7 @@ export function searchModel(workbooks: readonly WorkbookFile[], nodes: readonly 
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const cell = cellQuery(q);
-  if (cell) return searchCells(nodes, cell);
+  if (cell) return searchCells(workbooks, nodes, cell);
   const found: Array<SearchResult & { rank: number }> = [];
   const add = (r: SearchResult) => {
     const score = rank(r.label, q);

@@ -205,7 +205,7 @@ function WeightedEdgeImpl({
               boxShadow: 'var(--tg-card-shadow)',
               whiteSpace: 'nowrap',
             }}>
-              {refCount}
+              {refCount.toLocaleString()}
             </div>
           </div>
         </EdgeLabelRenderer>
@@ -324,7 +324,7 @@ function EdgeTooltip({
             {kindLabel}
           </span>
           <span style={{ fontSize: 11, color: C.textSecondary }}>
-            {edgeData.refCount} ref{edgeData.refCount !== 1 ? 's' : ''}
+            {edgeData.refCount.toLocaleString()} ref{edgeData.refCount !== 1 ? 's' : ''}
           </span>
         </div>
 

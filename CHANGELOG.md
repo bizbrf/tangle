@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Escape closes what is open.** It left a sheet's card, a selected link and a highlighted loop where they were. It now steps back one at a time: first a menu, then shown paths, then Focus, then the selection.
 - **Picking a sheet never changes the zoom.** Sliding a sheet clear of the pane zoomed out a little on the way, and picking another one mid-slide kept it that way.
 - **Link counts and Matrix headings aren't cut off.** The count on a link to the selected sheet sat half under that sheet's open card; it now stands on the part of the link you can see. The Matrix no longer cuts the first letter off its first column's name.
+- **A big Matrix opens where its links are.** With a few hundred tables and queries it opened on an empty corner. It now starts at the first link when none is in view, and a link opened from the side pane is brought into view.
+- **Large counts are easier to read.** Link counts have thousands separators, as the rest of the app does.
 
 ## [3.1.0] - 2026-12-23
 

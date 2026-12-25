@@ -8,24 +8,34 @@ import { noteStyle, pillStyle } from './paneStyles';
 
 /** Entries shown before "Show all". */
 const SHOWN = 10;
-/** Ranges named per entry; the rest are counted, and listed on hover. */
+/** Ranges named per entry until the rest are asked for. */
 const RANGES = 4;
 
 function Ranges({ label, ranges, note }: { label?: string; ranges: string[]; note?: string }) {
-  const more = ranges.length - RANGES;
+  const [all, setAll] = useState(false);
+  const more = all ? 0 : ranges.length - RANGES;
   return (
-    <div title={more > 0 ? ranges.join(', ') : undefined} style={{ display: 'flex', gap: 6, fontSize: 11, lineHeight: 1.5, color: C.textMuted }}>
+    <div style={{ display: 'flex', gap: 6, fontSize: 11, lineHeight: 1.5, color: C.textMuted }}>
       {label && <span style={{ width: 34, flexShrink: 0 }}>{label}</span>}
       <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-        <span style={{ fontFamily: 'var(--tg-font-mono)', color: C.textSecondary }}>{ranges.slice(0, RANGES).join(', ')}</span>
-        {more > 0 && ` and ${more.toLocaleString()} more`}
+        <span style={{ fontFamily: 'var(--tg-font-mono)', color: C.textSecondary }}>{ranges.slice(0, all ? undefined : RANGES).join(', ')}</span>
+        {more > 0 && (
+          <>
+            {' and '}
+            <button type="button" onClick={() => setAll(true)} style={{ border: 0, padding: 0, background: 'transparent', font: 'inherit', color: C.accent, cursor: 'pointer' }}>{more.toLocaleString()} more</button>
+          </>
+        )}
         {note && ` · ${note}`}
       </span>
     </div>
   );
 }
 
-export function LinkFormulas({ references }: { references: EdgeReference[] }) {
+export function LinkFormulas({ references, sheetName }: {
+  references: EdgeReference[];
+  /** Given for a link into a name or table, which gathers formulas of several sheets: what to call each. */
+  sheetName?: (nodeId: string) => string;
+}) {
   const [expanded, setExpanded] = useState(false);
   const groups = useMemo(() => groupFormulas(references), [references]);
   if (groups.length === 0) return null;
@@ -46,6 +56,12 @@ export function LinkFormulas({ references }: { references: EdgeReference[] }) {
               {group.formula && (
                 <div style={{ fontFamily: 'var(--tg-font-mono)', fontSize: 11, color: C.textPrimary, overflowWrap: 'anywhere', lineHeight: 1.5, marginBottom: 6 }}>
                   {group.formula}
+                </div>
+              )}
+              {sheetName && group.sheet && (
+                <div style={{ display: 'flex', gap: 6, fontSize: 11, lineHeight: 1.5, color: C.textMuted }}>
+                  <span style={{ width: 34, flexShrink: 0 }}>On</span>
+                  <span style={{ minWidth: 0, overflowWrap: 'anywhere', color: C.textSecondary }}>{sheetName(group.sheet)}</span>
                 </div>
               )}
               <Ranges label={inCells ? 'In' : undefined} ranges={group.cells} note={group.count > 1 ? `${group.count.toLocaleString()} cells` : undefined} />

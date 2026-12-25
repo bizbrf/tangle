@@ -505,6 +505,12 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
               {nameOf(id)}
             </span>
           );
+          const target = allNodes.find((n) => n.id === selectedEdge.target)?.data;
+          const intoName = target?.isNamedRange || target?.isTable;
+          const sheetOf = (id: string) => {
+            const info = nodeDisplayMap.get(id);
+            return info && info.workbookName !== target?.workbookName ? `${info.sheetName} · ${info.workbookName}` : nameOf(id);
+          };
           const writes = selectedEdge.data.edgeKind === 'writes';
           const [first, second] = writes ? [selectedEdge.source, selectedEdge.target] : [selectedEdge.target, selectedEdge.source];
           const circular = reaches(allEdges, selectedEdge.target, selectedEdge.source);
@@ -523,7 +529,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
               <Tile value={tileCount(count)} title={count.toLocaleString()} label={count === 1 ? 'Reference' : 'References'} />
               <Tile value={<span style={{ fontSize: 14, color: kind.color }}>{kind.label}</span>} label={circular ? 'Kind, in a sheet loop' : 'Kind'} />
             </div>
-            <LinkFormulas key={selectedEdge.id} references={selectedEdge.data.references} />
+            <LinkFormulas key={selectedEdge.id} references={selectedEdge.data.references} sheetName={target && intoName ? sheetOf : undefined} />
             <LinkFacts nodes={allNodes} edges={allEdges} onNavigateToNode={onNavigateToNode} />
           </div>
           );

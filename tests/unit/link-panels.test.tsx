@@ -65,6 +65,24 @@ describe('the formulas of a link', () => {
   });
 });
 
+describe('a link into a name', () => {
+  it('LINK-05: says which sheet each formula is on, and lists further ranges when asked', () => {
+    const nodes = ['Rates', 'Rate', 'Jan', 'Feb'].map(sheet);
+    nodes[1].data.isNamedRange = true;
+    const edge = link('Rates', 'Rate', 'named-range');
+    edge.data!.references = ['Jan', 'Feb'].flatMap((sourceNode) =>
+      [2, 4, 6, 8, 10, 12].map((r) => ({ sourceCell: `B${r}`, formula: 'Rate', targetCells: ['A1'], sourceNode })));
+    showLink(nodes, [edge], edge);
+    const shown = () => [...host.querySelectorAll('[data-testid="link-formula"]')].map((el) => el.textContent);
+    expect(shown()).toEqual([
+      'RateOnJanInB2, B4, B6, B8 and 2 more · 6 cellsReadsA1',
+      'RateOnFebInB2, B4, B6, B8 and 2 more · 6 cellsReadsA1',
+    ]);
+    act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === '2 more')!.click());
+    expect(shown()[0]).toBe('RateOnJanInB2, B4, B6, B8, B10, B12 · 6 cellsReadsA1');
+  });
+});
+
 describe('LinkFacts', () => {
   it('LINK-03: write links count for the heaviest link but not as reads', () => {
     const nodes = ['Q', 'T', 'R', 'S'].map(sheet);

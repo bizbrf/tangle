@@ -60,6 +60,14 @@ describe('groupFormulas', () => {
     expect(groupFormulas([ref('B2', 'Data!A2&"x"', 'A2'), ref('B3', 'Data!A3&"X"', 'A3')])).toHaveLength(2)
   })
 
+  it('keeps the sheets apart where a name or table gathers several', () => {
+    const on = (sheet: string, cell: string) => ({ ...ref(cell, 'Rate*2', '$A$1'), sourceNode: sheet })
+    expect(groupFormulas([on('Jan', 'B2'), on('Feb', 'B2'), on('Feb', 'B3')])).toEqual([
+      { formula: 'Rate*2', cells: ['B2'], count: 1, reads: ['A1'], sheet: 'Jan' },
+      { formula: 'Rate*2', cells: ['B2:B3'], count: 2, reads: ['A1'], sheet: 'Feb' },
+    ])
+  })
+
   it('has nothing to show for a link without formulas', () => {
     expect(groupFormulas([])).toEqual([])
   })

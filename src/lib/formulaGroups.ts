@@ -15,6 +15,8 @@ export interface FormulaGroup {
   count: number;
   /** The ranges all of them read through this link. */
   reads: string[];
+  /** The sheet it is on, by node id, where a link gathers several (EdgeReference.sourceNode). */
+  sheet?: string;
 }
 
 // Copies are compared as if moved to one far-off cell: far enough that no reference runs off the sheet.
@@ -28,17 +30,18 @@ function upperCase(formula: string): string {
 
 /** One entry per distinct formula, in the order the first of each comes. */
 export function groupFormulas(references: readonly EdgeReference[]): FormulaGroup[] {
-  const groups = new Map<string, { formula: string; inCells: boolean; cells: Set<string>; reads: Set<string> }>();
-  for (const { sourceCell, formula, targetCells } of references) {
+  const groups = new Map<string, { formula: string; sheet?: string; inCells: boolean; cells: Set<string>; reads: Set<string> }>();
+  for (const { sourceCell, formula, targetCells, sourceNode } of references) {
     const at = parseAddress(sourceCell);
-    const key = at ? shiftFormula(upperCase(formula), FAR_COL - at.col, FAR_ROW - at.row) : `${sourceCell}\u0000${formula}`;
+    const pattern = at ? shiftFormula(upperCase(formula), FAR_COL - at.col, FAR_ROW - at.row) : `${sourceCell}\u0000${formula}`;
+    const key = `${sourceNode ?? ''}\u0000${pattern}`;
     let group = groups.get(key);
-    if (!group) groups.set(key, (group = { formula, inCells: at !== null, cells: new Set(), reads: new Set() }));
+    if (!group) groups.set(key, (group = { formula, sheet: sourceNode, inCells: at !== null, cells: new Set(), reads: new Set() }));
     group.cells.add(sourceCell);
     for (const cells of targetCells) group.reads.add(cells);
   }
-  return [...groups.values()].map(({ formula, inCells, cells, reads }) => ({
-    formula, cells: inCells ? compactRanges(cells) : [...cells], count: cells.size, reads: compactRanges(reads),
+  return [...groups.values()].map(({ formula, sheet, inCells, cells, reads }) => ({
+    formula, cells: inCells ? compactRanges(cells) : [...cells], count: cells.size, reads: compactRanges(reads), ...(sheet ? { sheet } : {}),
   }));
 }
 

@@ -10,6 +10,7 @@ import {
   type ExternalLink,
 } from './workbookParts';
 import { numberXlsLinks, tidySheetRuns } from './xlsLinks';
+import { dropAddedSheets, numberXlsbLinks } from './xlsbLinks';
 
 /** The most #REF! and INDIRECT cells listed per sheet; the workload counts them all. */
 export const MAX_ISSUE_CELLS = 500;
@@ -803,11 +804,14 @@ function formulaDeps(
  * from IndexedDB).
  */
 export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fileId: string): WorkbookFile {
-  const xls = numberXlsLinks(new Uint8Array(data));
-  const wb = XLSX.read(xls?.stream ?? data, { type: 'array', cellFormula: true, cellText: false, cellHTML: false, bookFiles: true });
-  if (xls) tidySheetRuns(wb);
+  const bytes = new Uint8Array(data);
+  const xlsb = numberXlsbLinks(bytes);
+  const numbered = xlsb ?? numberXlsLinks(bytes);
+  const wb = XLSX.read(numbered?.stream ?? data, { type: 'array', cellFormula: true, cellText: false, cellHTML: false, bookFiles: true });
+  if (xlsb) dropAddedSheets(wb, xlsb.addedSheets);
+  if (numbered) tidySheetRuns(wb);
   const parts = new WorkbookParts(wb);
-  const externalLinks = xls?.links ?? readExternalLinks(parts);
+  const externalLinks = numbered?.links ?? readExternalLinks(parts);
   const linkMap = linkFiles(externalLinks);
   repairCellLikeSheetNames(wb, parts, externalLinks);
   const namedRanges = extractNamedRanges(wb, linkMap, externalLinks);

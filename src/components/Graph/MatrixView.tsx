@@ -61,15 +61,18 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
   const viewRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   // Data flows from the first sheets to later ones, so the corner a big matrix opens on is often empty.
-  // Bring in the picked link, or the first link when none is in view; once, so scrolling away stays possible.
-  const shown = useRef('');
+  // Bring in the picked link, or the first link when none is in view; once per
+  // set of links and pick, so scrolling away stays possible.
+  const shown = useRef({ links: '', picked: null as string | null });
   useLayoutEffect(() => {
     const view = viewRef.current;
     const box = view?.getBoundingClientRect();
     const grid = gridRef.current?.getBoundingClientRect();
-    const now = `${sort} ${n} ${selectedEdgeId}`;
-    if (!view || !box || !grid || shown.current === now) return;
-    shown.current = now;
+    if (!view || !box || !grid) return;
+    const links = JSON.stringify([order.map((node) => node.id), [...cells.keys()]]);
+    const pickedNow = selectedEdgeId !== shown.current.picked;
+    if (!pickedNow && links === shown.current.links) return;
+    shown.current = { links, picked: selectedEdgeId };
     const at = new Map(order.map((node, i) => [node.id, i]));
     const places = [...cells.values()].flatMap((cell) => {
       const row = at.get(cell.reader);
@@ -80,13 +83,15 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
     const room = { left: box.left + left, right: box.left + view.clientWidth, top: box.top + COL_HEAD, bottom: box.top + view.clientHeight };
     const inView = ({ row, col }: { row: number; col: number }) =>
       grid.left + col * S >= room.left && grid.left + (col + 1) * S <= room.right && grid.top + row * S >= room.top && grid.top + (row + 1) * S <= room.bottom;
-    const picked = places.find((p) => p.picked);
+    const picked = pickedNow ? places.find((p) => p.picked) : undefined;
     if (picked ? inView(picked) : places.some(inView)) return;
     const to = picked ?? places.sort((a, b) => a.row - b.row || a.col - b.col)[0];
     if (!to) return;
-    if (grid.top + to.row * S < room.top || grid.top + (to.row + 1) * S > room.bottom) view.scrollTop += grid.top + to.row * S - room.top - 2 * S;
-    if (grid.left + to.col * S < room.left || grid.left + (to.col + 1) * S > room.right) view.scrollLeft += grid.left + to.col * S - room.left - 2 * S;
-  }, [order, cells, sort, n, selectedEdgeId, S, left]);
+    // Two rows or columns of what comes before it, where there is room for them
+    const lead = (space: number) => Math.max(0, Math.min(2 * S, space - S));
+    if (grid.top + to.row * S < room.top || grid.top + (to.row + 1) * S > room.bottom) view.scrollTop += grid.top + to.row * S - room.top - lead(room.bottom - room.top);
+    if (grid.left + to.col * S < room.left || grid.left + (to.col + 1) * S > room.right) view.scrollLeft += grid.left + to.col * S - room.left - lead(room.right - room.left);
+  }, [order, cells, selectedEdgeId, S, left]);
 
   const onGridMove = (e: MouseEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect();

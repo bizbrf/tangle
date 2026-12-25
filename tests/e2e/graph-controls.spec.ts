@@ -161,6 +161,32 @@ test('E2E-110: a big Matrix opens where its links are', async ({ page }) => {
 
   await page.getByTestId('matrix-cell').last().evaluate((cell: HTMLElement) => cell.click())
   await expect.poll(async () => (await inView()).includes('true')).toBe(true)
+
+  // In a low window too, where two rows of lead-in don't fit
+  await page.getByRole('button', { name: 'Close', exact: true }).first().click()
+  await page.setViewportSize({ width: 1280, height: 270 })
+  await page.getByTestId('matrix-cell').first().evaluate((cell: HTMLElement) => cell.click())
+  await expect.poll(async () => (await inView()).includes('true')).toBe(true)
+})
+
+// E2E-111: Filtering a Matrix that keeps its size still leaves a link in view.
+test('E2E-111: a filtered Matrix shows a link that is left', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 400 })
+  await uploadFiles(page, ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`))
+  await waitForNodes(page)
+  await page.getByTestId('view-matrix').click()
+  const view = page.getByTestId('matrix-view')
+  const cells = page.getByTestId('matrix-cell')
+  const rows = await page.getByTestId('matrix-row').count()
+  // Look at the start, where Drivers' own sheets are
+  await view.evaluate((v) => v.scrollTo(0, 0))
+  await page.getByRole('button', { name: /^Cross-sheet/ }).first().click()
+  await expect(page.getByTestId('matrix-row')).toHaveCount(rows)
+  await expect.poll(() => cells.evaluateAll((all) => {
+    const v = document.querySelector('[data-testid="matrix-view"]')!.getBoundingClientRect()
+    const top = document.querySelector('[data-testid="matrix-heads"]')!.getBoundingClientRect().bottom
+    return all.some((c) => { const b = c.getBoundingClientRect(); return b.top >= top && b.bottom <= v.bottom && b.right <= v.right })
+  })).toBe(true)
 })
 
 // E2E-26: Structured ref fixture renders graph nodes correctly

@@ -58,7 +58,7 @@ src/
       Toolbar.tsx      header, tabs, view options
       SearchBox.tsx    the search field and its list of results
       SheetNode.tsx    a sheet capsule;  WeightedEdge.tsx  a link
-      DetailPanel.tsx  the right-hand pane for a selected sheet or link;  LinkFormulas.tsx  a link's formulas, copies shown once
+      DetailPanel.tsx  the right-hand pane for a selected sheet or link;  LinkFormulas.tsx  a link's formulas, copies shown once;  CellLookup.tsx  who reads a cell
       StatsPanel.tsx   the right-hand pane when nothing is selected
       MatrixView.tsx   the Matrix tab
       edge-helpers.ts  every link kind's name and color

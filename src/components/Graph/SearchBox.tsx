@@ -12,6 +12,7 @@ const KINDS: Record<SearchKind, { label: string; color: string }> = {
   file: { label: 'File', color: C.amber },
   name: { label: 'Name', color: C.emerald },
   table: { label: 'Table', color: C.violet },
+  cell: { label: 'Cell', color: C.accent },
 };
 
 /** The match in bold, so it is clear why a row is listed. */
@@ -71,7 +72,7 @@ export function SearchBox({ inputRef, query, results, access, compact, onQueryCh
     }
   };
   const kindLabel = (kind: SearchKind) => (access && kind === 'sheet' ? 'Object' : access && kind === 'workbook' ? 'Database' : KINDS[kind].label);
-  const what = access ? 'Search objects and databases' : 'Search sheets, workbooks, names and tables';
+  const what = access ? 'Search objects and databases' : 'Search sheets, workbooks, names and tables, or a cell such as Inputs!B4';
 
   return (
     <div style={{ position: 'relative', ...(compact ? { flex: '1 1 0', minWidth: 60 } : { width: 210, minWidth: 36, flexShrink: 1 }), pointerEvents: 'auto' }}>

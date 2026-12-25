@@ -203,6 +203,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge<EdgeData>>([]);
   const [selectedNodes, setSelectedNodes] = useState<Node<NodeData>[]>([]);
   const [selectedEdge, setSelectedEdge] = useState<Edge<EdgeData> | null>(null);
+  // The cell looked up in a sheet's details; another sheet starts empty.
+  const [lookup, setLookup] = useState<{ nodeId: string; cells: string } | null>(null);
   // Derived — kept as a Set so styledEdges/styledNodes can do O(1) hit-tests.
   const selectedNodeIds = useMemo(() => new Set(selectedNodes.map((n) => n.id)), [selectedNodes]);
 
@@ -545,6 +547,22 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
     });
   }, [nodes, setNodes, setEdges, fitView, getViewport]);
 
+  /** Go to a sheet and look up cells on it. */
+  const traceCellsOf = useCallback((nodeId: string, cells: string) => {
+    setLookup({ nodeId, cells });
+    handleNavigateToNode(nodeId);
+  }, [handleNavigateToNode]);
+
+  /** Select a link from the pane, and bring both its sheets into view. */
+  const openLink = useCallback((edgeId: string) => {
+    selectEdgeById(edgeId);
+    const edge = edges.find((e) => e.id === edgeId);
+    if (!edge || viewMode !== 'graph') return;
+    requestAnimationFrame(() => {
+      fitView({ nodes: [{ id: edge.source }, { id: edge.target }], padding: paddingRef.current, maxZoom: Math.max(getViewport().zoom, 1), duration: 400 });
+    });
+  }, [selectEdgeById, edges, viewMode, fitView, getViewport]);
+
   /** Select several nodes, such as a workbook's sheets, and bring them into view. */
   const showNodes = useCallback((ids: string[]) => {
     const picked = new Set(ids);
@@ -700,9 +718,10 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
   );
   const handleSearchPick = useCallback((result: SearchResult) => {
     setSearchQuery('');
-    if (result.nodeIds.length === 1) handleNavigateToNode(result.nodeIds[0]);
+    if (result.cells) traceCellsOf(result.nodeIds[0], result.cells);
+    else if (result.nodeIds.length === 1) handleNavigateToNode(result.nodeIds[0]);
     else if (result.nodeIds.length > 1) showNodes(result.nodeIds);
-  }, [handleNavigateToNode, showNodes]);
+  }, [handleNavigateToNode, traceCellsOf, showNodes]);
 
   const animateLayoutUpdate = useCallback((nextNodes: Node<NodeData>[], fitTo?: { ids: string[]; headingY: number }) => {
     setNodes((current) => {
@@ -1312,7 +1331,10 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
               allEdges={edges}
               allNodes={nodes}
               onNavigateToNode={handleNavigateToNode}
-              onOpenLink={selectEdgeById}
+              onOpenLink={openLink}
+              onTrace={traceCellsOf}
+              lookup={lookup && lookup.nodeId === selectedNodes[0]?.id ? lookup.cells : ''}
+              onLookup={(cells) => setLookup({ nodeId: selectedNodes[0].id, cells })}
               pathActive={pathResult !== null}
               onShowPaths={handleShowPaths}
               onClearPaths={handleClearPaths}

@@ -6,7 +6,7 @@
 // `[1]Sheet!A1`, the form an .xlsx uses.
 
 import * as XLSX from 'xlsx';
-import type { ExternalLink } from './workbookParts';
+import { decodeUriSafe, type ExternalLink } from './workbookParts';
 
 const BOF = 0x0809, EOF = 0x0a, FILE_PASS = 0x2f, CONTINUE = 0x3c, BOUND_SHEET = 0x85, SUP_BOOK = 0x01ae;
 const BIFF8 = 0x0600;
@@ -73,7 +73,8 @@ export function numberXlsLinks(file: Uint8Array): NumberedXls | null {
 
 /** SheetJS writes a run of sheets in a linked file as `[1]Jan:[1]Mar`; Excel names the file once. */
 export function tidySheetRuns(wb: XLSX.WorkBook): void {
-  const tidy = (formula: string) => formula.replace(/(\[(\d+)\][^'![\]]*:)\[\2\]/g, '$1');
+  // SheetJS puts every name with a bracket in quotes; text in a formula stays as it is
+  const tidy = (formula: string) => formula.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'/g, (quoted) => quoted.replace(/^('\[(\d+)\][^[\]]*:)\[\2\]/, '$1'));
   for (const name of wb.SheetNames) {
     const sheet = wb.Sheets[name];
     for (const cell in sheet) {
@@ -87,7 +88,8 @@ export function tidySheetRuns(wb: XLSX.WorkBook): void {
 function workbookStream(file: Uint8Array): Uint8Array | null {
   if (file[0] !== 0xd0 || file[1] !== 0xcf) return null;
   try {
-    const content = XLSX.CFB.find(XLSX.CFB.read(file, { type: 'array' }), 'Workbook')?.content;
+    // From the root: without the slash, an Excel object embedded in the file can come first
+    const content = XLSX.CFB.find(XLSX.CFB.read(file, { type: 'array' }), '/Workbook')?.content;
     return content ? Uint8Array.from(content as ArrayLike<number>) : null;
   } catch {
     return null; // damaged; SheetJS says so when it reads the file
@@ -148,7 +150,7 @@ function writeSupBook({ path, sheets }: SupBook, prefix: string): Uint8Array {
 /** The path of a linked file as people write it, from the coded form in the file ([MS-XLS] 2.5.277). */
 export function linkPath(stored: string): string {
   if (stored[0] !== '\x01') return stored;
-  if (stored[1] === '\x05') return stored.slice(3); // a web address, after its length
+  if (stored[1] === '\x05') return decodeUriSafe(stored.slice(3)); // a web address, after its length
   let out = '';
   for (let i = 1; i < stored.length; i++) {
     const char = stored[i];

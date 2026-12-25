@@ -337,7 +337,7 @@ edge Financials.xlsx::P&L -> Valuation.xlsx::Comparables cross-file refs=2
 edge [file]Unknown file 1 (Valuation.xlsx) -> Valuation.xlsx::Comparables external refs=1
 
 ## acme graph LR namedRanges+tables=true hidden=[]
-digest 7abd5e2f3544ce8f
+digest 91b498f187529233
 node Assumptions.xlsx::Global @60,1282.5 in=0 out=22
 node Assumptions.xlsx::Rates @700,1395.5 in=3 out=3
 node Assumptions.xlsx::Scenarios @1020,886.5 in=9 out=0
@@ -541,7 +541,7 @@ edge Financials.xlsx::P&L -> Valuation.xlsx::Comparables cross-file refs=2
 edge [file]Unknown file 1 (Valuation.xlsx) -> Valuation.xlsx::Comparables external refs=1
 
 ## acme graph TB namedRanges+tables=true hidden=[]
-digest ab21846a101913d1
+digest f62e63ab970273b1
 node Assumptions.xlsx::Global @1089,60 in=0 out=22
 node Assumptions.xlsx::Rates @1936,388 in=3 out=3
 node Assumptions.xlsx::Scenarios @726,552 in=9 out=0
@@ -1077,7 +1077,7 @@ edge finance-model.xlsx::Balance -> finance-model.xlsx::Summary internal refs=1
 edge finance-model.xlsx::CashFlow -> finance-model.xlsx::Summary internal refs=1
 
 ## mixed graph LR namedRanges+tables=true hidden=[]
-digest 048dcfd00f347023
+digest a8403c97626996a6
 node cross-sheet.xlsx::Sheet1 @380,795 in=1 out=0
 node cross-sheet.xlsx::Sheet2 @60,795 in=0 out=1
 node circular.xlsx::Sheet1 @60,652 in=1 out=1
@@ -1126,7 +1126,7 @@ edge finance-model.xlsx::Balance -> finance-model.xlsx::Summary internal refs=1
 edge finance-model.xlsx::CashFlow -> finance-model.xlsx::Summary internal refs=1
 
 ## mixed graph TB namedRanges+tables=true hidden=[]
-digest f39e300ae02500b5
+digest a0617fa7e1c5ad0a
 node cross-sheet.xlsx::Sheet1 @1210,224 in=1 out=0
 node cross-sheet.xlsx::Sheet2 @605,60 in=0 out=1
 node circular.xlsx::Sheet1 @363,60 in=1 out=1

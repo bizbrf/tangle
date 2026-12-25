@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { buildGraph } from '../../src/lib/graph';
 import { extractReferences } from '../../src/lib/parser';
 import type { ExcelTable, NamedRange, WorkbookFile } from '../../src/types';
-import { WorkbookParts, readExternalLinks, readTables, repairSharedFormulas, shiftFormula, splitSheetRef } from '../../src/lib/workbookParts';
+import { WorkbookParts, readExternalLinks, readTables, repairSharedFormulas, splitSheetRef } from '../../src/lib/workbookParts';
+import { shiftFormula } from '../../src/lib/shiftFormula';
 
 /** A workbook object carrying only the zip parts, the way SheetJS exposes them with bookFiles. */
 function fakeBook(files: Record<string, string>): XLSX.WorkBook {

@@ -504,7 +504,10 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
   const selectEdgeById = useCallback((edgeId: string) => {
     setSelectedNodes([]);
     setSelectedEdge(edges.find((e) => e.id === edgeId) ?? null);
-  }, [edges]);
+    // React Flow's own selected flags too, so the canvas shows what the pane lists
+    setNodes((current) => (current.some((n) => n.selected) ? current.map((n) => (n.selected ? { ...n, selected: false } : n)) : current));
+    setEdges((current) => current.map((e) => (!!e.selected === (e.id === edgeId) ? e : { ...e, selected: e.id === edgeId })));
+  }, [edges, setNodes, setEdges]);
 
   // ── Path finding handlers ────────────────────────────────────────────────────
   const handleShowPaths = useCallback(() => {
@@ -896,6 +899,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
     // a link lights up, at its full weight, once its sheet is hovered or picked.
     const busy = edges.length > BUSY_LINKS;
     return edges.filter((edge) => {
+      // The picked link is drawn even when it is filtered out: a sheet's details list those too
+      if (edge.id === selectedEdge?.id) return true;
       // Focus hides links to parked sheets, unless a path, cycle or search being shown needs them.
       if (focus && (focus.parked.has(edge.source) || focus.parked.has(edge.target))) {
         const onPath = pathResult?.pathEdgeIds.has(edge.id) ?? false;
@@ -1307,6 +1312,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
               allEdges={edges}
               allNodes={nodes}
               onNavigateToNode={handleNavigateToNode}
+              onOpenLink={selectEdgeById}
               pathActive={pathResult !== null}
               onShowPaths={handleShowPaths}
               onClearPaths={handleClearPaths}

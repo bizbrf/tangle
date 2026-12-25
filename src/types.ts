@@ -175,4 +175,6 @@ export interface EdgeReference {
   sourceCell: string;
   targetCells: string[];
   formula: string;
+  /** The formula's sheet, by node id, on the links through a drawn name or table: the one into it gathers several sheets. */
+  sourceNode?: string;
 }

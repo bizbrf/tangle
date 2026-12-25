@@ -313,6 +313,7 @@ export function connectSheets(
           // a workbook name or another sheet's name spelled the same.
           const name = ref.namedRangeName;
           const label = scopedName(name, ref.namedRangeScopeSheet);
+          edgeRef.sourceNode = consumerId;
           dataSourceIds.forEach((dataSourceId, i) => {
             const ownerBook = ref.externalName ? sourceBooks[i] : undefined;
             const owner = ref.externalName ? (ownerBook?.name ?? ref.targetWorkbook ?? wb.name) : wb.name;
@@ -334,6 +335,7 @@ export function connectSheets(
           // Table: when toggle is ON, create intermediate table node + two edges.
           // A table in another workbook ([1]!Sales[Amount]) belongs to that workbook.
           const tableName = ref.tableName;
+          edgeRef.sourceNode = consumerId;
           dataSourceIds.forEach((dataSourceId, i) => {
             const ownerBook = ref.externalName ? sourceBooks[i] : wb;
             const owner = ownerBook?.name ?? ref.targetWorkbook ?? wb.name;

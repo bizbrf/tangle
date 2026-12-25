@@ -136,6 +136,59 @@ test('E2E-25: clicking a matrix cell shows its formulas', async ({ page }) => {
   await expect(page.getByTestId('stats-panel')).toBeVisible()
 })
 
+// E2E-110: A Matrix too big for the window opens on links, not on an empty corner, in every order,
+// and a link opened from the pane is brought into view.
+test('E2E-110: a big Matrix opens where its links are', async ({ page }) => {
+  await uploadFile(page, 'access/large/Reporting_Large.accdb')
+  await waitForNodes(page)
+  await page.getByTestId('view-matrix').click()
+  /** Filled cells clear of the names along the top and left. */
+  const inView = () => page.getByTestId('matrix-view').evaluate((view) => {
+    const box = view.getBoundingClientRect()
+    const heads = view.querySelector('[data-testid="matrix-heads"]')!
+    const top = heads.getBoundingClientRect().bottom
+    const left = heads.lastElementChild!.getBoundingClientRect().right
+    return [...view.querySelectorAll<HTMLElement>('[data-testid="matrix-cell"]')].filter((cell) => {
+      const c = cell.getBoundingClientRect()
+      return c.left >= left && c.right <= box.right && c.top >= top && c.bottom <= box.bottom
+    }).map((cell) => cell.getAttribute('aria-pressed'))
+  })
+  await expect.poll(async () => (await inView()).length).toBeGreaterThan(0)
+  for (const sort of ['Most links', 'Depth']) {
+    await page.getByRole('button', { name: sort, exact: true }).click()
+    await expect.poll(async () => (await inView()).length).toBeGreaterThan(0)
+  }
+
+  await page.getByTestId('matrix-cell').last().evaluate((cell: HTMLElement) => cell.click())
+  await expect.poll(async () => (await inView()).includes('true')).toBe(true)
+
+  // In a low window too, where two rows of lead-in don't fit
+  await page.getByRole('button', { name: 'Close', exact: true }).first().click()
+  await page.setViewportSize({ width: 1280, height: 270 })
+  await page.getByTestId('matrix-cell').first().evaluate((cell: HTMLElement) => cell.click())
+  await expect.poll(async () => (await inView()).includes('true')).toBe(true)
+})
+
+// E2E-111: Filtering a Matrix that keeps its size still leaves a link in view.
+test('E2E-111: a filtered Matrix shows a link that is left', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 400 })
+  await uploadFiles(page, ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`))
+  await waitForNodes(page)
+  await page.getByTestId('view-matrix').click()
+  const view = page.getByTestId('matrix-view')
+  const cells = page.getByTestId('matrix-cell')
+  const rows = await page.getByTestId('matrix-row').count()
+  // Look at the start, where Drivers' own sheets are
+  await view.evaluate((v) => v.scrollTo(0, 0))
+  await page.getByRole('button', { name: /^Cross-sheet/ }).first().click()
+  await expect(page.getByTestId('matrix-row')).toHaveCount(rows)
+  await expect.poll(() => cells.evaluateAll((all) => {
+    const v = document.querySelector('[data-testid="matrix-view"]')!.getBoundingClientRect()
+    const top = document.querySelector('[data-testid="matrix-heads"]')!.getBoundingClientRect().bottom
+    return all.some((c) => { const b = c.getBoundingClientRect(); return b.top >= top && b.bottom <= v.bottom && b.right <= v.right })
+  })).toBe(true)
+})
+
 // E2E-26: Structured ref fixture renders graph nodes correctly
 test('E2E-26: structured-ref fixture renders nodes in graph', async ({ page }) => {
   await uploadFile(page, 'structured-ref.xlsx')

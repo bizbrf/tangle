@@ -259,7 +259,7 @@ export function LinkFacts({ nodes, edges, onNavigateToNode, sheetWord = 'sheet' 
         <Row
           label="Heaviest link"
           wrap
-          value={heaviest ? `${linkPhrase(heaviest, name)}, ${heaviest.data?.refCount ?? 0}` : 'None'}
+          value={heaviest ? `${linkPhrase(heaviest, name)}, ${(heaviest.data?.refCount ?? 0).toLocaleString()}` : 'None'}
           onClick={go(heaviest?.target)}
         />
         <Row label="Read by nothing" wrap value={unread.length === 0 ? 'None' : unread.length <= 2 ? unread.join(', ') : `${unread.slice(0, 2).join(', ')} +${unread.length - 2}`} />

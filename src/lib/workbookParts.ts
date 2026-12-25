@@ -199,7 +199,7 @@ export function readExternalLinks(parts: WorkbookParts): Map<string, ExternalLin
 }
 
 /** Percent-decode a link target's file name; a literal % (Rates 100%.xlsx) is kept as is. */
-function decodeUriSafe(s: string): string {
+export function decodeUriSafe(s: string): string {
   try {
     return decodeURIComponent(s);
   } catch {

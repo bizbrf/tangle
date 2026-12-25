@@ -30,6 +30,7 @@ CI runs every one of these except `tauri:build`, with end-to-end tests in all th
 src/lib/              the core: plain TypeScript, no React
   parser.ts           workbook bytes → WorkbookFile (sheets, references, named ranges, tables)
   workbookParts.ts    reads the .xlsx parts SheetJS CE skips: tables, external links and their names, raw shared formulas
+  xlsLinks.ts         names the linked file in an old .xls's formulas, which SheetJS drops
   accessParser.ts     Access bytes → WorkbookFile: tables, linked tables and queries as "sheets", query reads and writes as references
   fileKinds.ts        which files Tangle opens (extensions, lock files), without loading a reader
   formulaText.ts      masks the string literals in a formula

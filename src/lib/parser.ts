@@ -9,6 +9,7 @@ import {
   CELL_LIKE_SHEET_RE, WorkbookParts, readExternalLinks, readTables, repairSharedFormulas, splitSheetRef,
   type ExternalLink,
 } from './workbookParts';
+import { numberXlsLinks, tidySheetRuns } from './xlsLinks';
 
 /** The most #REF! and INDIRECT cells listed per sheet; the workload counts them all. */
 export const MAX_ISSUE_CELLS = 500;
@@ -793,9 +794,11 @@ function formulaDeps(
  * from IndexedDB).
  */
 export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fileId: string): WorkbookFile {
-  const wb = XLSX.read(data, { type: 'array', cellFormula: true, cellText: false, cellHTML: false, bookFiles: true });
+  const xls = numberXlsLinks(new Uint8Array(data));
+  const wb = XLSX.read(xls?.stream ?? data, { type: 'array', cellFormula: true, cellText: false, cellHTML: false, bookFiles: true });
+  if (xls) tidySheetRuns(wb);
   const parts = new WorkbookParts(wb);
-  const externalLinks = readExternalLinks(parts);
+  const externalLinks = xls?.links ?? readExternalLinks(parts);
   const linkMap = linkFiles(externalLinks);
   repairCellLikeSheetNames(wb, parts, externalLinks);
   const namedRanges = extractNamedRanges(wb, linkMap, externalLinks);

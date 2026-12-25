@@ -24,8 +24,8 @@ export interface NumberedXlsb {
 /** Number the linked files of an .xlsb. Null when it has none, or is another kind of file. */
 export function numberXlsbLinks(file: Uint8Array): NumberedXlsb | null {
   if (file[0] !== 0x50 || file[1] !== 0x4b) return null;
-  // Unpacking takes a while on a big file, and the list of parts at its end says whether there is any need
-  const directory = new TextDecoder('latin1').decode(file.subarray(-1_000_000));
+  // Unpacking takes a while on a big file, and its list of parts says whether there is any need
+  const directory = new TextDecoder('latin1').decode(file.subarray(directoryStart(file)));
   if (!/xl\/workbook\.bin/i.test(directory) || !/xl\/externalLinks\//i.test(directory)) return null;
   try {
     const zip = XLSX.CFB.read(file, { type: 'array' });
@@ -41,6 +41,17 @@ export function numberXlsbLinks(file: Uint8Array): NumberedXlsb | null {
   } catch {
     return null; // damaged; SheetJS says so when it reads the file
   }
+}
+
+/** Where a zip's list of parts starts: its last record says so. The start of the file when it doesn't. */
+function directoryStart(zip: Uint8Array): number {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  for (let at = zip.length - 22; at >= 0; at--) {
+    if (view.getUint32(at, true) !== 0x06054b50) continue;
+    const start = view.getUint32(at + 16, true);
+    return start < at ? start : 0;
+  }
+  return 0;
 }
 
 /** Take the added sheets out of what SheetJS read. */

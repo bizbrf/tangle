@@ -119,6 +119,27 @@ describe('links to other files in an .xlsb', () => {
     expect(model.linkTargets).toEqual([{ file: 'Rates.xlsb', path: 'file:///C:/Models/Rates.xlsb' }, { file: 'Other Book.xlsx', path: 'Other Book.xlsx' }]);
   });
 
+  it('finds the links in a file whose list of parts is long', () => {
+    // The first part, listed 20 times more with a long remark each
+    const file = linkedWorkbook();
+    const end = file.length - 22;
+    const view = new DataView(file.buffer);
+    const list = view.getUint32(end + 16, true);
+    const entry = bytesOf(file.subarray(list, list + 46 + view.getUint16(list + 28, true)), new Uint8Array(60_000));
+    new DataView(entry.buffer).setUint16(32, 60_000, true);
+    const more = 20;
+    const long = new Uint8Array(file.length + more * entry.length);
+    long.set(file.subarray(0, end));
+    for (let i = 0; i < more; i++) long.set(entry, end + i * entry.length);
+    long.set(file.subarray(end), long.length - 22);
+    const last = new DataView(long.buffer, long.length - 22);
+    const count = view.getUint16(end + 10, true) + more;
+    last.setUint16(8, count, true);
+    last.setUint16(10, count, true);
+    last.setUint32(12, view.getUint32(end + 12, true) + more * entry.length, true);
+    expect(numberXlsbLinks(long)?.links.size).toBe(2);
+  });
+
   it('leaves a file without links to other files alone', () => {
     expect(numberXlsbLinks(linkedWorkbook(false))).toBeNull();
     expect(numberXlsbLinks(new Uint8Array([0x50, 0x4b, 3, 4]))).toBeNull();

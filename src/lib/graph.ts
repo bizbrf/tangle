@@ -1,6 +1,7 @@
 import Dagre from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { AccessObject, WorkbookFile, EdgeReference, SheetReference, SheetWorkload, NamedRange } from '../types';
+import { structuredRanges } from './cellGraph';
 import { EXCEL_EXT_RE } from './fileKinds';
 import { islandsLayout } from './islands';
 import { distinguishingNames } from './names';
@@ -162,6 +163,21 @@ export function sheetOfName(wb: WorkbookFile, name: string): string {
   return namedRangeOf(wb, name)?.targetSheet ?? '';
 }
 
+/** What a name or table of `wb` covers when a formula in another file reads it: the cells, by sheet. */
+function remoteTargets(wb: WorkbookFile, name: string, ref: SheetReference): Map<string, string[]> {
+  const found = new Map<string, string[]>();
+  const add = (sheet: string, cells: string[]) => found.set(sheet, [...(found.get(sheet) ?? []), ...cells]);
+  const lower = name.toLowerCase();
+  const nr = wb.namedRanges.find((n) => n.scope === 'workbook' && !n.targetWorkbook && n.targetSheet && n.name.toLowerCase() === lower);
+  const table = nr ? undefined : wb.tables.find((t) => t.name.toLowerCase() === lower);
+  if (nr) {
+    for (const target of nr.targets ?? [nr]) if (!target.targetWorkbook && target.targetSheet) add(target.targetSheet, areas([target.cells]));
+  } else if (table) {
+    for (const part of ref.tableParts ?? ['']) add(table.targetSheet, structuredRanges(table, part, ref.sourceCell));
+  }
+  return found;
+}
+
 /** The graph in the layered layout: `connectSheets`, then dagre. */
 export function buildGraph(
   workbooks: WorkbookFile[],
@@ -263,32 +279,40 @@ export function connectSheets(
 
         const edgeRef: EdgeReference = {
           sourceCell: ref.sourceCell,
-          targetCells: ref.cells,
+          ...(ref.outputCells ? { outputCells: ref.outputCells } : {}),
+          targetCells: areas(ref.cells),
           formula: ref.formula,
+          ...((showNamedRanges && ref.namedRangeName) || (showTables && ref.tableName) ? { sourceNode: consumerId } : {}),
         };
 
         const dataSourceIds: string[] = [];
         // For an external name ([1]!Name): the loaded workbook each data source belongs to
         const sourceBooks: Array<WorkbookFile | undefined> = [];
+        // The reference as each data source has it: only its workbook knows a remote name's cells
+        const sourceRefs: EdgeReference[] = [];
         if (visibleTargets.length > 0) {
           for (const targetWorkbook of visibleTargets) {
             // A name or table defined in the target workbook, whose sheet the link did not record
             const remoteName = ref.targetSheet ? undefined : (ref.remoteName ?? (ref.externalName ? (ref.namedRangeName ?? ref.tableName) : undefined));
-            const targetSheet = remoteName ? sheetOfName(targetWorkbook, remoteName) : ref.targetSheet;
-            if (remoteName && !targetSheet) {
+            const remote = remoteName ? remoteTargets(targetWorkbook, remoteName, ref) : null;
+            if (remote?.size === 0) {
               const fileId = fileNodeId(targetWorkbook.originalName);
               if (!nodesMap.has(fileId)) nodesMap.set(fileId, makeFileNode(fileId, targetWorkbook.originalName));
               dataSourceIds.push(fileId);
               sourceBooks.push(targetWorkbook);
+              sourceRefs.push(edgeRef);
               continue;
             }
-            const dataSourceId = sheetNodeId(targetWorkbook.name, accessObjectName(targetWorkbook, targetSheet));
-            if (!nodesMap.has(dataSourceId)) {
-              nodesMap.set(dataSourceId, sheetNode(dataSourceId, targetWorkbook.name, targetSheet));
-            }
-            if (dataSourceId !== consumerId) {
-              dataSourceIds.push(dataSourceId);
-              sourceBooks.push(targetWorkbook);
+            for (const [targetSheet, targetCells] of remote ?? [[ref.targetSheet, edgeRef.targetCells] as const]) {
+              const dataSourceId = sheetNodeId(targetWorkbook.name, accessObjectName(targetWorkbook, targetSheet));
+              if (!nodesMap.has(dataSourceId)) {
+                nodesMap.set(dataSourceId, sheetNode(dataSourceId, targetWorkbook.name, targetSheet));
+              }
+              if (dataSourceId !== consumerId) {
+                dataSourceIds.push(dataSourceId);
+                sourceBooks.push(targetWorkbook);
+                sourceRefs.push(remote ? { ...edgeRef, targetCells } : edgeRef);
+              }
             }
           }
         } else {
@@ -300,6 +324,7 @@ export function connectSheets(
           if (dataSourceId !== consumerId) {
             dataSourceIds.push(dataSourceId);
             sourceBooks.push(undefined);
+            sourceRefs.push(edgeRef);
           }
         }
 
@@ -313,7 +338,6 @@ export function connectSheets(
           // a workbook name or another sheet's name spelled the same.
           const name = ref.namedRangeName;
           const label = scopedName(name, ref.namedRangeScopeSheet);
-          edgeRef.sourceNode = consumerId;
           dataSourceIds.forEach((dataSourceId, i) => {
             const ownerBook = ref.externalName ? sourceBooks[i] : undefined;
             const owner = ref.externalName ? (ownerBook?.name ?? ref.targetWorkbook ?? wb.name) : wb.name;
@@ -328,14 +352,13 @@ export function connectSheets(
               ));
             }
             // data source → NR node → consumer
-            addRef(edgesMap, dataSourceId, nrId, 'named-range', edgeRef);
-            addRef(edgesMap, nrId, consumerId, 'named-range', edgeRef);
+            addRef(edgesMap, dataSourceId, nrId, 'named-range', sourceRefs[i]);
+            addRef(edgesMap, nrId, consumerId, 'named-range', sourceRefs[i]);
           });
         } else if (showTables && ref.tableName) {
           // Table: when toggle is ON, create intermediate table node + two edges.
           // A table in another workbook ([1]!Sales[Amount]) belongs to that workbook.
           const tableName = ref.tableName;
-          edgeRef.sourceNode = consumerId;
           dataSourceIds.forEach((dataSourceId, i) => {
             const ownerBook = ref.externalName ? sourceBooks[i] : wb;
             const owner = ownerBook?.name ?? ref.targetWorkbook ?? wb.name;
@@ -348,16 +371,16 @@ export function connectSheets(
               nodesMap.set(tableId, makeTableNode(tableId, owner, name, table?.cells ?? ref.cells.join(', '), table?.targetSheet ?? ref.targetSheet, cols));
             }
             // data source → table node → consumer
-            addRef(edgesMap, dataSourceId, tableId, 'table', edgeRef);
-            addRef(edgesMap, tableId, consumerId, 'table', edgeRef);
+            addRef(edgesMap, dataSourceId, tableId, 'table', sourceRefs[i]);
+            addRef(edgesMap, tableId, consumerId, 'table', sourceRefs[i]);
           });
         } else {
           // Standard direct edge: data SOURCE → data CONSUMER. An action query
           // is the source of the table it changes.
-          for (const dataSourceId of dataSourceIds) {
-            if (ref.flow === 'writes') addRef(edgesMap, consumerId, dataSourceId, edgeKind, edgeRef);
-            else addRef(edgesMap, dataSourceId, consumerId, edgeKind, edgeRef);
-          }
+          dataSourceIds.forEach((dataSourceId, i) => {
+            if (ref.flow === 'writes') addRef(edgesMap, consumerId, dataSourceId, edgeKind, sourceRefs[i]);
+            else addRef(edgesMap, dataSourceId, consumerId, edgeKind, sourceRefs[i]);
+          });
         }
       }
     }
@@ -568,6 +591,11 @@ function accessObjectName(wb: WorkbookFile, name: string): string {
 }
 
 type EdgeMap = Map<string, { source: string; target: string; data: EdgeData }>;
+
+/** A name can cover several areas, `$C$3, $C$9`: each is a range of its own. */
+function areas(cells: string[]): string[] {
+  return cells.some((c) => c.includes(',')) ? cells.flatMap((c) => c.split(/,\s*/)) : cells;
+}
 
 /** Record one reference on the source → target edge, creating the edge on first use. */
 function addRef(edges: EdgeMap, source: string, target: string, edgeKind: EdgeKind, ref: EdgeReference) {

@@ -49,3 +49,34 @@ test('E2E-89: results can be picked with the arrows or the mouse', async ({ page
   await expect(field).toHaveValue('')
   await expect(page.getByTestId('search-results')).toBeHidden()
 })
+
+test('E2E-108: searching a cell lists the formulas on other sheets that read it', async ({ page }) => {
+  const field = page.getByRole('combobox')
+  await field.fill('macro!c6')
+  await expect(page.getByRole('option')).toHaveText(/Macro!C6/)
+  await field.press('Enter')
+  await expect(page.getByTestId('cell-lookup-input')).toHaveValue('C6')
+  await expect(page.getByTestId('cell-read-by')).toContainText('C6 is read by')
+  await expect(page.getByTestId('cell-read-by')).toContainText('Debt Schedule')
+
+  // On to the cell that reads it, on its own sheet
+  await page.getByTestId('cell-read-by').getByRole('button', { name: 'C19' }).click()
+  await expect(page.getByTestId('detail-panel')).toContainText('Operating-Model.xlsx')
+  await expect(page.getByTestId('cell-lookup-input')).toHaveValue('C19')
+  await expect(page.getByTestId('cell-reads')).toContainText('Macro')
+  // And from there to the link between them, with both its sheets in view
+  await page.getByTestId('cell-reads').getByRole('button', { name: /^Macro/ }).click()
+  await expect(page.getByTestId('edge-title')).toHaveText('Debt Schedule reads Macro')
+  for (const name of ['Debt Schedule', 'Macro']) await expect(page.getByTestId('sheet-node').filter({ hasText: name })).toBeInViewport({ ratio: 0.99 })
+  await page.getByTestId('edge-title').getByText('Macro').click()
+
+  // Another cell, one nothing reads, and Escape empties the field without closing the pane
+  const cell = page.getByTestId('cell-lookup-input')
+  await cell.fill('zz9')
+  await expect(page.getByTestId('cell-lookup')).toContainText('No other sheet reads ZZ9')
+  await cell.fill('rate')
+  await expect(page.getByTestId('cell-lookup')).toContainText('Type a cell or range')
+  await cell.press('Escape')
+  await expect(cell).toHaveValue('')
+  await expect(page.getByTestId('detail-panel')).toBeVisible()
+})

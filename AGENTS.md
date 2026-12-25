@@ -36,6 +36,7 @@ src/lib/              the core: plain TypeScript, no React
   formulaText.ts      masks the string literals in a formula
   shiftFormula.ts     moves a formula's relative references, as copying it does
   formulaGroups.ts    the formulas behind a link, copies of one formula as one entry
+  cellLinks.ts        which formulas on other sheets read a cell, and what it reads from them
   importFile.ts       picks the Excel or Access reader by extension; refuses bytes that aren't a workbook
   parseAsync.ts       parses imports in Web Workers (parseWorker.ts), a few at a time; on the page where workers can't run
   sheetOrder.ts       the order sheets are listed in: by workbook, then Excel's tab order
@@ -49,7 +50,7 @@ src/lib/              the core: plain TypeScript, no React
   pathfinder.ts       paths between two nodes; sheet loops, and the groups of sheets they run through, in the built edges
   cellGraph.ts        cell-level dependencies of one workbook, built while parsing
   circular.ts         circular references (a cell that depends on itself), across loaded workbooks
-  search.ts           finds sheets, workbooks, named ranges and tables by name, best match first
+  search.ts           finds sheets, workbooks, named ranges and tables by name, best match first, and cells (Inputs!B4)
   linksCsv.ts         the links on the graph as a CSV file, one row per formula
   problems.ts         the Problems list (circular refs, #REF!, files not loaded, INDIRECT, hidden sheets, unlinked files) and its CSV
   changes.ts          what differs between two versions of a workbook (sheets, links, linking formulas, names) and its CSV

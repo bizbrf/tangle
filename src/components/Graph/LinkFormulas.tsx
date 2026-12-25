@@ -1,8 +1,8 @@
-// The formulas behind the selected link, copies of one formula shown once.
+// The formulas behind a link, or the ones that read a cell; copies of one formula shown once.
 
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { EdgeReference } from '../../types';
-import { groupFormulas } from '../../lib/formulaGroups';
+import { addressBox, groupFormulas, type FormulaGroup } from '../../lib/formulaGroups';
 import { C } from './constants';
 import { noteStyle, pillStyle } from './paneStyles';
 
@@ -11,32 +11,82 @@ const SHOWN = 10;
 /** Ranges named per entry until the rest are asked for. */
 const RANGES = 4;
 
-function Ranges({ label, ranges, note }: { label?: string; ranges: string[]; note?: string }) {
-  const [all, setAll] = useState(false);
-  const more = all ? 0 : ranges.length - RANGES;
+const inlineButton: CSSProperties = { border: 0, padding: 0, background: 'transparent', font: 'inherit', color: C.accent, cursor: 'pointer' };
+
+/** Looks cells up on their sheet; undefined where they can't be. */
+type LookUp = ((cells: string) => void) | undefined;
+
+function Line({ label, children }: { label?: string; children: ReactNode }) {
   return (
     <div style={{ display: 'flex', gap: 6, fontSize: 11, lineHeight: 1.5, color: C.textMuted }}>
       {label && <span style={{ width: 34, flexShrink: 0 }}>{label}</span>}
-      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-        <span style={{ fontFamily: 'var(--tg-font-mono)', color: C.textSecondary }}>{ranges.slice(0, all ? undefined : RANGES).join(', ')}</span>
-        {more > 0 && (
-          <>
-            {' and '}
-            <button type="button" onClick={() => setAll(true)} style={{ border: 0, padding: 0, background: 'transparent', font: 'inherit', color: C.accent, cursor: 'pointer' }}>{more.toLocaleString()} more</button>
-          </>
-        )}
-        {note && ` · ${note}`}
-      </span>
+      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{children}</span>
     </div>
   );
 }
 
-export function LinkFormulas({ references, sheetName }: {
-  references: EdgeReference[];
-  /** Given for a link into a name or table, which gathers formulas of several sheets: what to call each. */
+function Ranges({ label, ranges, note, lookUp }: { label?: string; ranges: string[]; note?: string; lookUp?: LookUp }) {
+  const [all, setAll] = useState(false);
+  const more = all ? 0 : ranges.length - RANGES;
+  return (
+    <Line label={label}>
+      <span style={{ fontFamily: 'var(--tg-font-mono)', color: C.textSecondary }}>
+        {ranges.slice(0, all ? undefined : RANGES).map((range, i) => (
+          <Fragment key={range}>
+            {i > 0 && ', '}
+            {lookUp && addressBox(range)
+              ? <button type="button" onClick={() => lookUp(range)} title={`Look up ${range} on its sheet`} style={inlineButton}>{range}</button>
+              : range}
+          </Fragment>
+        ))}
+      </span>
+      {more > 0 && <> and <button type="button" onClick={() => setAll(true)} style={inlineButton}>{more.toLocaleString()} more</button></>}
+      {note && ` · ${note}`}
+    </Line>
+  );
+}
+
+/** A card with one entry per formula: its text, the cells it is in and the cells it reads. */
+export function FormulaCard({ groups, limit = SHOWN, sheetName, lookUpCells, lookUpReads }: {
+  groups: FormulaGroup[];
+  limit?: number;
+  /** Given where the entries are on several sheets: what to call each. */
   sheetName?: (nodeId: string) => string;
+  /** For the cells an entry is in. */
+  lookUpCells?: (group: FormulaGroup) => LookUp;
+  /** For the cells the entries read. */
+  lookUpReads?: LookUp;
 }) {
   const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <div style={{ borderRadius: 14, background: C.surface, padding: '0 12px', marginTop: 8 }}>
+        {groups.slice(0, expanded ? undefined : limit).map((group, i) => {
+          const inCells = group.reads.length > 0;
+          return (
+            <div key={i} data-testid="link-formula" style={{ padding: '10px 0', borderTop: i ? `1px solid ${C.border}` : 'none' }}>
+              {group.formula && (
+                <div style={{ fontFamily: 'var(--tg-font-mono)', fontSize: 11, color: C.textPrimary, overflowWrap: 'anywhere', lineHeight: 1.5, marginBottom: 6 }}>
+                  {group.formula}
+                </div>
+              )}
+              {sheetName && group.sheet && <Line label="On"><span style={{ color: C.textSecondary }}>{sheetName(group.sheet)}</span></Line>}
+              <Ranges label={inCells ? 'In' : undefined} ranges={group.cells} note={group.count > 1 ? `${group.count.toLocaleString()} cells` : undefined} lookUp={lookUpCells?.(group)} />
+              {inCells && <Ranges label="Reads" ranges={group.reads} lookUp={lookUpReads} />}
+            </div>
+          );
+        })}
+      </div>
+      {groups.length > limit && (
+        <button type="button" onClick={() => setExpanded((on) => !on)} style={{ ...pillStyle, marginTop: 6, marginLeft: 4 }}>
+          {expanded ? 'Show fewer' : `Show all ${groups.length.toLocaleString()}`}
+        </button>
+      )}
+    </>
+  );
+}
+
+export function LinkFormulas({ references, ...card }: { references: EdgeReference[] } & Pick<Parameters<typeof FormulaCard>[0], 'sheetName' | 'lookUpCells' | 'lookUpReads'>) {
   const groups = useMemo(() => groupFormulas(references), [references]);
   if (groups.length === 0) return null;
   return (
@@ -48,33 +98,7 @@ export function LinkFormulas({ references, sheetName }: {
       {groups.some((g) => g.count > 1) && (
         <div style={{ ...noteStyle, color: C.textMuted, marginLeft: 4 }}>A formula copied to other cells is shown once, as its first cell has it.</div>
       )}
-      <div style={{ borderRadius: 14, background: C.surface, padding: '0 12px', marginTop: 8 }}>
-        {groups.slice(0, expanded ? undefined : SHOWN).map((group, i) => {
-          const inCells = group.reads.length > 0;
-          return (
-            <div key={i} data-testid="link-formula" style={{ padding: '10px 0', borderTop: i ? `1px solid ${C.border}` : 'none' }}>
-              {group.formula && (
-                <div style={{ fontFamily: 'var(--tg-font-mono)', fontSize: 11, color: C.textPrimary, overflowWrap: 'anywhere', lineHeight: 1.5, marginBottom: 6 }}>
-                  {group.formula}
-                </div>
-              )}
-              {sheetName && group.sheet && (
-                <div style={{ display: 'flex', gap: 6, fontSize: 11, lineHeight: 1.5, color: C.textMuted }}>
-                  <span style={{ width: 34, flexShrink: 0 }}>On</span>
-                  <span style={{ minWidth: 0, overflowWrap: 'anywhere', color: C.textSecondary }}>{sheetName(group.sheet)}</span>
-                </div>
-              )}
-              <Ranges label={inCells ? 'In' : undefined} ranges={group.cells} note={group.count > 1 ? `${group.count.toLocaleString()} cells` : undefined} />
-              {inCells && <Ranges label="Reads" ranges={group.reads} />}
-            </div>
-          );
-        })}
-      </div>
-      {groups.length > SHOWN && (
-        <button type="button" onClick={() => setExpanded((on) => !on)} style={{ ...pillStyle, marginTop: 6, marginLeft: 4 }}>
-          {expanded ? 'Show fewer' : `Show all ${groups.length.toLocaleString()}`}
-        </button>
-      )}
+      <FormulaCard groups={groups} {...card} />
     </section>
   );
 }

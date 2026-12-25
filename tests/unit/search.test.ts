@@ -134,4 +134,31 @@ describe('searchModel', () => {
     other.sheet('Debt').set('A1', 1);
     expect(search([model(), parse(other)], 'debt').slice(0, 2).map((r) => r.detail)).toEqual(['Model.xlsx', 'Other.xlsx']);
   });
+
+  it('finds a cell by its sheet, as a formula writes it or by part of the name', () => {
+    expect(search([model()], "'Debt Schedule'!$A$1")).toEqual([
+      { key: 'Model.xlsx::Debt Schedule cell', kind: 'cell', label: 'Debt Schedule!A1', detail: 'Model.xlsx', nodeIds: ['Model.xlsx::Debt Schedule'], cells: 'A1' },
+    ]);
+    expect(search([model()], 'debt!b2:c4').map((r) => r.label)).toEqual(['Debt!B2:C4', 'Debt Schedule!B2:C4', 'Net Debt!B2:C4', 'Indebted!B2:C4']);
+    expect(search([model()], '=inputs!a1')[0]).toMatchObject({ kind: 'cell', label: 'Inputs!A1' });
+  });
+
+  it('finds a cell in the file named in brackets only', () => {
+    const other = new Book('Other.xlsx');
+    other.sheet('Debt').set('A1', 1);
+    const both = [model(), parse(other)];
+    expect(search(both, 'debt!a1').slice(0, 2).map((r) => r.detail)).toEqual(['Model.xlsx', 'Other.xlsx']);
+    for (const typed of ['[Other.xlsx]Debt!A1', "'[other]Debt'!A1"]) expect(search(both, typed).map((r) => r.detail)).toEqual(['Other.xlsx']);
+  });
+
+  it('finds a cell in every loaded copy of the file a formula names', () => {
+    const copy = { ...model(), name: 'Model (2).xlsx' };
+    expect(search([model(), copy], '[Model.xlsx]Inputs!A1').map((r) => r.detail).sort()).toEqual(['Model (2).xlsx', 'Model.xlsx']);
+    expect(search([model(), copy], '[Model (2).xlsx]Inputs!A1').map((r) => r.detail)).toEqual(['Model (2).xlsx']);
+  });
+
+  it('finds no cell in a file that is not loaded, or where there is none', () => {
+    expect(search([model()], 'prior!a1')).toEqual([]);
+    for (const typed of ['inputs!', 'inputs!zzzz', '!a1']) expect(search([model()], typed)).toEqual([]);
+  });
 });

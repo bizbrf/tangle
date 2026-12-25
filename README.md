@@ -32,7 +32,7 @@ Spreadsheet models grow into webs of links: one sheet reads another, which reads
 1. Open **[bizbrf.github.io/tangle](https://bizbrf.github.io/tangle/)**.
 2. Drag one or more files anywhere onto the window. Drop a whole model at once so Tangle can join the links between files.
 3. Every sheet becomes a box, grouped by workbook. Every link between sheets becomes a line.
-4. Click a sheet to see what it reads from and what it feeds. Click a line to see the formulas behind it.
+4. Click a sheet to see what it reads from and what it feeds. Click a line, or the count beside a linked sheet, to see the formulas behind it.
 
 Prefer a desktop app? Download **[Tangle-Setup.exe](https://github.com/bizbrf/tangle/releases/latest/download/Tangle-Setup.exe)** (or the [.msi](https://github.com/bizbrf/tangle/releases/latest/download/Tangle-Setup.msi)) for Windows. It is the same app and needs no internet.
 

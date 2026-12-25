@@ -33,6 +33,8 @@ src/lib/              the core: plain TypeScript, no React
   accessParser.ts     Access bytes → WorkbookFile: tables, linked tables and queries as "sheets", query reads and writes as references
   fileKinds.ts        which files Tangle opens (extensions, lock files), without loading a reader
   formulaText.ts      masks the string literals in a formula
+  shiftFormula.ts     moves a formula's relative references, as copying it does
+  formulaGroups.ts    the formulas behind a link, copies of one formula as one entry
   importFile.ts       picks the Excel or Access reader by extension; refuses bytes that aren't a workbook
   parseAsync.ts       parses imports in Web Workers (parseWorker.ts), a few at a time; on the page where workers can't run
   sheetOrder.ts       the order sheets are listed in: by workbook, then Excel's tab order

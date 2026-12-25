@@ -111,3 +111,20 @@ test('E2E-91: a link that slides under a resting pointer opens no tooltip', asyn
   await page.waitForTimeout(200) // the count that appears on the link must not take the pointer from it
   await expect(page.getByTestId('link-tooltip')).toBeVisible()
 })
+
+// E2E-107: The count beside a linked sheet opens that link, with its formulas
+test("E2E-107: a linked sheet's count opens the link and its formulas", async ({ page }) => {
+  await uploadFile(page, 'cross-sheet.xlsx')
+  await waitForNodes(page)
+
+  await waitForDetailPanel(page, page.getByTestId('sheet-node').filter({ hasText: 'Sheet1' }))
+  await page.getByTestId('open-link').first().click()
+  await expect(page.getByTestId('edge-title')).toHaveText('Sheet1 reads Sheet2')
+  await expect(page.getByTestId('link-formula')).toContainText(['Sheet2!'])
+  // The canvas shows the link as picked, not the sheet
+  await expect(page.locator('.react-flow__edge.selected')).toHaveCount(1)
+  await expect(page.locator('.react-flow__node.selected')).toHaveCount(0)
+
+  await page.getByTestId('detail-panel-close').click()
+  await expect(page.getByTestId('stats-panel')).toBeVisible()
+})

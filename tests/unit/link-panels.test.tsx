@@ -48,6 +48,23 @@ describe('selected link', () => {
   });
 });
 
+describe('the formulas of a link', () => {
+  it('LINK-04: shows ten distinct formulas until asked for all, and a copied one once', () => {
+    const nodes = ['A', 'B'].map(sheet);
+    const edge = link('A', 'B');
+    edge.data!.references = [
+      ...Array.from({ length: 300 }, (_, i) => ({ sourceCell: `B${i + 2}`, formula: `A!C${i + 2}`, targetCells: [`C${i + 2}`] })),
+      ...Array.from({ length: 11 }, (_, i) => ({ sourceCell: `D${i + 2}`, formula: `A!$C$${i + 2}`, targetCells: [`$C$${i + 2}`] })),
+    ];
+    showLink(nodes, [edge], edge);
+    const shown = () => [...host.querySelectorAll('[data-testid="link-formula"]')].map((el) => el.textContent);
+    expect(shown()).toHaveLength(10);
+    expect(shown()[0]).toBe('A!C2InB2:B301 · 300 cellsReadsC2:C301');
+    act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show all 12')!.click());
+    expect(shown()).toHaveLength(12);
+  });
+});
+
 describe('LinkFacts', () => {
   it('LINK-03: write links count for the heaviest link but not as reads', () => {
     const nodes = ['Q', 'T', 'R', 'S'].map(sheet);

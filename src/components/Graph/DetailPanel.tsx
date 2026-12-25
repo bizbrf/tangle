@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 import type { Node, Edge } from '@xyflow/react';
-import type { EdgeReference } from '../../types';
 import type { NodeData, EdgeData, EdgeKind } from '../../lib/graph';
 import { accessSections } from './neighbourSections';
 import { C, accessColor, accessLabel, alpha, nodeAccent, tileCount } from './constants';
 import { EDGE_KINDS } from './edge-helpers';
 import { LinkFacts, Row, Tile } from './StatsPanel';
+import { LinkFormulas } from './LinkFormulas';
 
 interface DetailPanelProps {
   selectedNodes: Node<NodeData>[];
@@ -16,6 +16,8 @@ interface DetailPanelProps {
   allEdges: Edge<EdgeData>[];
   allNodes: Node<NodeData>[];
   onNavigateToNode?: (nodeId: string) => void;
+  /** Select a link, to see its formulas. */
+  onOpenLink?: (edgeId: string) => void;
   pathActive?: boolean;
   onShowPaths?: () => void;
   onClearPaths?: () => void;
@@ -31,7 +33,7 @@ const navLinkStyle: React.CSSProperties = {
   transition: 'color 0.15s, text-decoration-color 0.15s',
 };
 
-export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidden, hiddenFiles, allEdges, allNodes, onNavigateToNode, pathActive, onShowPaths, onClearPaths }: DetailPanelProps) {
+export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidden, hiddenFiles, allEdges, allNodes, onNavigateToNode, onOpenLink, pathActive, onShowPaths, onClearPaths }: DetailPanelProps) {
   const node = selectedNodes.length === 1 ? selectedNodes[0] : null;
 
   // Build a lookup map from node ID to display info
@@ -52,6 +54,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
       const kind = data?.edgeKind ?? 'internal';
       return {
         id: otherId,
+        edgeId: edge.id,
         name: info ? info.sheetName : otherId,
         workbook: info && info.workbookName !== node.data.workbookName ? info.workbookName : null,
         hint: info?.nameHint ?? null,
@@ -417,6 +420,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
                 items={section.items}
                 empty={section.empty}
                 onPick={onNavigateToNode}
+                onOpenLink={onOpenLink}
               />
             ))}
             {neighbours && !node.data.access && !node.data.isNamedRange && !node.data.isTable && (
@@ -428,12 +432,14 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
                     ? 'Not loaded, so Tangle cannot see inside it.'
                     : node.data.workload?.totalFormulas ? 'No other sheet found in its formulas.' : 'Nothing. This sheet is an input.'}
                   onPick={onNavigateToNode}
+                  onOpenLink={onOpenLink}
                 />
                 <NeighbourList
                   title={`Feeds (${neighbours.feeds.length})`}
                   items={neighbours.feeds}
                   empty="Nothing reads this sheet."
                   onPick={onNavigateToNode}
+                  onOpenLink={onOpenLink}
                 />
               </>
             )}
@@ -517,40 +523,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
               <Tile value={tileCount(count)} title={count.toLocaleString()} label={count === 1 ? 'Reference' : 'References'} />
               <Tile value={<span style={{ fontSize: 14, color: kind.color }}>{kind.label}</span>} label={circular ? 'Kind, in a sheet loop' : 'Kind'} />
             </div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, margin: '4px 0 0 4px' }}>
-              Formulas
-            </div>
-            <div style={{ maxHeight: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {selectedEdge.data.references.map((ref: EdgeReference, i: number) => (
-                <div key={i} style={{
-                  background: C.surface, border: `1px solid ${C.border}`,
-                  borderRadius: 10, padding: '10px 12px',
-                }}>
-                  <div style={{
-                    fontFamily: 'var(--tg-font-mono)', fontSize: 11,
-                    color: C.accent, wordBreak: 'break-all', lineHeight: 1.5,
-                    marginBottom: 6,
-                  }}>
-                    {ref.formula}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, color: C.textMuted }}>
-                    {[ref.sourceCell, '→', ref.targetCells.join(', ')].map((seg, j) =>
-                      seg === '→' ? (
-                        <span key={j}>{seg}</span>
-                      ) : (
-                        <span key={j} style={{
-                          fontFamily: 'var(--tg-font-mono)',
-                          background: C.surfaceHi, borderRadius: 4,
-                          padding: '2px 5px', color: C.textSecondary,
-                        }}>
-                          {seg}
-                        </span>
-                      ),
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <LinkFormulas key={selectedEdge.id} references={selectedEdge.data.references} />
             <LinkFacts nodes={allNodes} edges={allEdges} onNavigateToNode={onNavigateToNode} />
           </div>
           );
@@ -585,6 +558,8 @@ function reaches(edges: Edge<EdgeData>[], from: string, to: string): boolean {
 
 interface Neighbour {
   id: string;
+  /** The link between the two. */
+  edgeId: string;
   name: string;
   /** Set when the other sheet is in another workbook. */
   workbook: string | null;
@@ -596,36 +571,48 @@ interface Neighbour {
   edgeKind: EdgeKind;
 }
 
-/** A titled card of linked sheets; each row selects that sheet. */
-function NeighbourList({ title, items, empty, onPick }: { title: string; items: Neighbour[]; empty: string; onPick?: (id: string) => void }) {
+/** A titled card of linked sheets: a row's name selects that sheet, and its count opens the link, with its formulas. */
+function NeighbourList({ title, items, empty, onPick, onOpenLink }: { title: string; items: Neighbour[]; empty: string; onPick?: (id: string) => void; onOpenLink?: (edgeId: string) => void }) {
+  const button: React.CSSProperties = { border: 0, background: 'transparent', font: 'inherit', fontSize: 12, textAlign: 'left' };
   return (
     <div>
       <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, margin: '4px 0 8px 4px' }}>{title}</div>
       <div style={{ borderRadius: 14, background: C.surface, padding: '2px 6px', fontSize: 12 }}>
         {items.length === 0 && <div style={{ padding: '8px 6px', color: C.textMuted }}>{empty}</div>}
-        {items.map((item, i) => (
-          <button
-            type="button"
-            key={`${item.id}-${i}`}
-            onClick={() => onPick?.(item.id)}
-            title={`${item.kind}, ${item.count} reference${item.count === 1 ? '' : 's'}`}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '7px 6px', border: 0,
-              borderTop: i === 0 ? 'none' : `1px solid ${C.border}`, background: 'transparent',
-              cursor: onPick ? 'pointer' : 'default', font: 'inherit', fontSize: 12, color: C.textPrimary, textAlign: 'left',
-            }}
-          >
-            <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0, background: item.color }} />
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', overflowWrap: 'anywhere' }}>
-                {item.name}
-                {item.hint && <span style={{ color: C.textMuted }}> · {item.hint}</span>}
-              </span>
-              {item.workbook && <span style={{ display: 'block', fontSize: 11, color: C.textMuted, overflowWrap: 'anywhere' }}>{item.workbook}</span>}
-            </span>
-            {item.count > 1 && <span style={{ color: C.textMuted, fontVariantNumeric: 'tabular-nums' }}>×{item.count}</span>}
-          </button>
-        ))}
+        {items.map((item, i) => {
+          const references = `${item.count.toLocaleString()} reference${item.count === 1 ? '' : 's'}`;
+          return (
+            <div key={item.edgeId} style={{ display: 'flex', alignItems: 'stretch', borderTop: i === 0 ? 'none' : `1px solid ${C.border}` }}>
+              <button
+                type="button"
+                onClick={() => onPick?.(item.id)}
+                title={`${item.kind}, ${references}`}
+                style={{ ...button, display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, padding: '7px 6px', cursor: onPick ? 'pointer' : 'default', color: C.textPrimary }}
+              >
+                <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0, background: item.color }} />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', overflowWrap: 'anywhere' }}>
+                    {item.name}
+                    {item.hint && <span style={{ color: C.textMuted }}> · {item.hint}</span>}
+                  </span>
+                  {item.workbook && <span style={{ display: 'block', fontSize: 11, color: C.textMuted, overflowWrap: 'anywhere' }}>{item.workbook}</span>}
+                </span>
+              </button>
+              {onOpenLink && (
+                <button
+                  type="button"
+                  data-testid="open-link"
+                  onClick={() => onOpenLink(item.edgeId)}
+                  aria-label={`See the ${references} linking ${item.name}`}
+                  title={`See the ${references}`}
+                  style={{ ...button, flexShrink: 0, padding: '7px 6px 7px 10px', cursor: 'pointer', color: C.accent, fontVariantNumeric: 'tabular-nums' }}
+                >
+                  ×{item.count.toLocaleString()}
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

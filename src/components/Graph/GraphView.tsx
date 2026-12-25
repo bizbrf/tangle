@@ -504,7 +504,10 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
   const selectEdgeById = useCallback((edgeId: string) => {
     setSelectedNodes([]);
     setSelectedEdge(edges.find((e) => e.id === edgeId) ?? null);
-  }, [edges]);
+    // React Flow's own selected flags too, so the canvas shows what the pane lists
+    setNodes((current) => (current.some((n) => n.selected) ? current.map((n) => (n.selected ? { ...n, selected: false } : n)) : current));
+    setEdges((current) => current.map((e) => (!!e.selected === (e.id === edgeId) ? e : { ...e, selected: e.id === edgeId })));
+  }, [edges, setNodes, setEdges]);
 
   // ── Path finding handlers ────────────────────────────────────────────────────
   const handleShowPaths = useCallback(() => {
@@ -1307,6 +1310,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
               allEdges={edges}
               allNodes={nodes}
               onNavigateToNode={handleNavigateToNode}
+              onOpenLink={selectEdgeById}
               pathActive={pathResult !== null}
               onShowPaths={handleShowPaths}
               onClearPaths={handleClearPaths}

@@ -7,7 +7,8 @@ const ERRORS = new Set<ProblemKind>(['circular', 'broken', 'missing-file']);
 
 /**
  * Everything in the loaded workbooks that needs a look, grouped by kind, with
- * a CSV export. Clicking a row with a sheet selects that sheet on the graph.
+ * a CSV export. Clicking a row with a sheet selects that sheet on the graph
+ * and looks up what reads the cell.
  */
 export function ProblemsPanel({ problems, hiddenCount = 0, onClose, onExport, onOpenSheet }: {
   problems: Problem[];
@@ -15,8 +16,8 @@ export function ProblemsPanel({ problems, hiddenCount = 0, onClose, onExport, on
   hiddenCount?: number;
   onClose: () => void;
   onExport: () => void;
-  /** Select a sheet on the graph. */
-  onOpenSheet: (workbook: string, sheet: string) => void;
+  /** Select a sheet on the graph, and look up the cell when there is one. */
+  onOpenSheet: (workbook: string, sheet: string, cell: string) => void;
 }) {
   const kinds = PROBLEM_KIND_ORDER.filter((k) => problems.some((p) => p.kind === k));
 
@@ -38,7 +39,7 @@ export function ProblemsPanel({ problems, hiddenCount = 0, onClose, onExport, on
           rows={problems.filter((p) => p.kind === kind).map((p) => ({
             text: problemPlace(p),
             title: p.formula ? `=${p.formula}` : undefined,
-            onClick: p.sheet ? () => onOpenSheet(p.workbook, p.sheet) : undefined,
+            onClick: p.sheet ? () => onOpenSheet(p.workbook, p.sheet, p.cell) : undefined,
             note: kind !== 'unchecked' && (
               <div style={{ ...noteStyle, ...(p.note?.startsWith('=') ? formulaStyle : {}) }}>{p.note ?? p.detail}</div>
             ),

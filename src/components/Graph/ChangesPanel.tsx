@@ -23,14 +23,14 @@ function Details({ change }: { change: Change }) {
 
 /**
  * What differs in each workbook whose newer version replaced the loaded one.
- * Clicking a row selects its sheet on the graph.
+ * Clicking a row selects its sheet on the graph and looks up what reads the cell.
  */
 export function ChangesPanel({ versions, onClose, onExport, onOpenSheet }: {
   versions: VersionChanges[];
   onClose: () => void;
   onExport: () => void;
-  /** Select a sheet on the graph. */
-  onOpenSheet: (workbook: string, sheet: string) => void;
+  /** Select a sheet on the graph, and look up the cell when there is one. */
+  onOpenSheet: (workbook: string, sheet: string, cell: string) => void;
 }) {
   const any = versions.some((v) => v.changes.length > 0);
   return (
@@ -54,7 +54,7 @@ export function ChangesPanel({ versions, onClose, onExport, onOpenSheet }: {
               rows={changes.filter((c) => c.kind === kind).map((c) => ({
                 text: place(c),
                 title: c.after ?? c.before,
-                onClick: c.present ? () => onOpenSheet(workbook, c.sheet) : undefined,
+                onClick: c.present ? () => onOpenSheet(workbook, c.sheet, c.cell) : undefined,
                 note: <Details change={c} />,
               }))}
             />

@@ -1,10 +1,12 @@
 // Search across what is loaded: sheets, workbooks, named ranges and Excel
-// tables, whether or not names and tables are drawn as nodes.
+// tables, whether or not names and tables are drawn as nodes, and cells (Inputs!B4).
 
 import type { WorkbookFile } from '../types';
+import { boxRange } from './cellGraph';
+import { parseCells } from './cellLinks';
 import { normWb, scopedName, sheetOfName, type NodeData } from './graph';
 
-export type SearchKind = 'sheet' | 'workbook' | 'file' | 'name' | 'table';
+export type SearchKind = 'sheet' | 'workbook' | 'file' | 'name' | 'table' | 'cell';
 
 export interface SearchResult {
   key: string;
@@ -15,6 +17,8 @@ export interface SearchResult {
   detail: string;
   /** The nodes to go to: one sheet, or every sheet of a workbook. Empty when nothing on the canvas stands for it. */
   nodeIds: string[];
+  /** For a cell: its address or range on the sheet, `B4`. */
+  cells?: string;
 }
 
 type SearchNode = { id: string; data: NodeData };
@@ -32,18 +36,42 @@ function rank(text: string, query: string): number {
   return 3;
 }
 
-const KIND_ORDER: Record<SearchKind, number> = { sheet: 0, workbook: 1, file: 2, name: 3, table: 4 };
+const KIND_ORDER: Record<SearchKind, number> = { sheet: 0, workbook: 1, file: 2, name: 3, table: 4, cell: 5 };
 
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+/** `Inputs!B4`, `'Net Debt'!$B$4` or `[Model.xlsx]Inputs!B4:B9` in parts, lower-cased; null for any other text. */
+function cellQuery(query: string): { file: string; sheet: string; cells: string } | null {
+  const bang = query.lastIndexOf('!');
+  const box = bang > 0 ? parseCells(query.slice(bang + 1)) : null;
+  if (!box) return null;
+  const place = query.slice(0, bang).replace(/^=/, '').replace(/^'(.*)'$/, '$1').replace(/''/g, "'");
+  const [, file = '', sheet] = /^(?:\[([^\]]*)\])?(.*)$/.exec(place)!;
+  return sheet.trim() ? { file, sheet: sheet.trim(), cells: boxRange(box) } : null;
+}
+
+/** That cell on every loaded sheet whose name matches. */
+function searchCells(nodes: readonly SearchNode[], { file, sheet, cells }: NonNullable<ReturnType<typeof cellQuery>>): SearchResult[] {
+  return nodes
+    .filter(({ data }) => !data.isNamedRange && !data.isTable && !data.isFileNode && !data.isExternal && !data.access)
+    .filter(({ data }) => !file || normWb(data.workbookName) === normWb(file))
+    .map(({ id, data }) => ({ id, data, rank: rank(data.sheetName, sheet) }))
+    .filter((n) => n.rank !== -1)
+    .sort((a, b) => a.rank - b.rank || collator.compare(a.data.sheetName, b.data.sheetName) || collator.compare(a.data.workbookName, b.data.workbookName))
+    .map(({ id, data }) => ({ key: `${id} cell`, kind: 'cell', label: `${data.sheetName}!${cells}`, detail: data.workbookName, nodeIds: [id], cells }));
+}
 
 /**
  * Everything whose name contains `query`, best match first; sheets come
  * before workbooks, names and tables that match as well. `workbooks` are the
- * ones shown, and `nodes` the graph built from them.
+ * ones shown, and `nodes` the graph built from them. A cell address lists that
+ * cell on the sheets it may mean instead.
  */
 export function searchModel(workbooks: readonly WorkbookFile[], nodes: readonly SearchNode[], query: string): SearchResult[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
+  const cell = cellQuery(q);
+  if (cell) return searchCells(nodes, cell);
   const found: Array<SearchResult & { rank: number }> = [];
   const add = (r: SearchResult) => {
     const score = rank(r.label, q);

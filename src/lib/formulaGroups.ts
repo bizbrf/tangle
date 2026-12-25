@@ -45,13 +45,17 @@ export function groupFormulas(references: readonly EdgeReference[]): FormulaGrou
   }));
 }
 
+/** An address in a formula as a box. Letters alone are a name whose cells aren't known (Tax), not a column, which is A:A. */
+export function addressBox(address: string): Box | null {
+  return /\d|:/.test(address) ? rangeBox(address) : null;
+}
+
 /** Joins ranges that touch or overlap: first down each column, then across. Anything that isn't a range follows, as it is. */
 export function compactRanges(ranges: Iterable<string>): string[] {
   const boxes: Box[] = [];
   const other = new Set<string>();
   for (const range of ranges) {
-    // Letters alone are a name whose cells aren't known (Tax), not a column, which is A:A
-    const box = /\d|:/.test(range) ? rangeBox(range) : null;
+    const box = addressBox(range);
     if (box) boxes.push(box);
     else other.add(range);
   }

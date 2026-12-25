@@ -629,21 +629,22 @@ export function extractReferences(
         const matchedName = tMatch[1] ?? tMatch[0].replace(/\[$/, '');
         const table = tableMap.get(matchedName.toLowerCase());
         if (!table) continue;
-        if (deps) {
-          const spec = bracketAt(namesFormula, tMatch.index + matchedName.length);
-          for (const range of structuredRanges(table, spec, cellAddr)) tableReads.push({ sheet: table.targetSheet, range });
-        }
+        const ranges = structuredRanges(table, bracketAt(namesFormula, tMatch.index + matchedName.length), cellAddr);
+        if (deps) for (const range of ranges) tableReads.push({ sheet: table.targetSheet, range });
         // Tables are local to the workbook; skip if same sheet as source
         if (table.targetSheet.toLowerCase() === selfSheet) {
           workload.withinSheetRefs++;
           continue;
         }
         const key = `TBL|${table.name}|${table.targetSheet}`;
-        if (!byTarget.has(key)) {
+        const known = byTarget.get(key);
+        if (known) {
+          for (const range of ranges) if (!known.cells.includes(range)) known.cells.push(range);
+        } else {
           byTarget.set(key, {
             targetWorkbook: null,
             targetSheet: table.targetSheet,
-            cells: [table.cells],
+            cells: ranges,
             formula: formulaText,
             sourceCell: cellAddr,
             tableName: table.name,
@@ -659,9 +660,14 @@ export function extractReferences(
       const [, wbQuoted, wbUnquoted, name] = match;
       const index = wbQuoted ?? wbUnquoted;
       const targetWorkbook = externalLinks.get(index)?.file ?? linkMap.get(index) ?? index;
-      if (deps) externalTableReads.push({ workbook: targetWorkbook, targetSheet: '', range: '', remoteName: name, spec: bracketAt(maskedFormula, match.index + match[0].length) });
+      const spec = bracketAt(maskedFormula, match.index + match[0].length);
+      if (deps) externalTableReads.push({ workbook: targetWorkbook, targetSheet: '', range: '', remoteName: name, spec });
       const key = `XT|${name.toLowerCase()}|${targetWorkbook}`;
-      if (byTarget.has(key)) continue;
+      const known = byTarget.get(key);
+      if (known) {
+        if (!known.tableParts?.includes(spec)) known.tableParts?.push(spec);
+        continue;
+      }
       byTarget.set(key, {
         targetWorkbook,
         targetSheet: '',
@@ -669,6 +675,7 @@ export function extractReferences(
         formula: formulaText,
         sourceCell: cellAddr,
         tableName: name,
+        tableParts: [spec],
         externalName: true,
       });
     }
@@ -739,7 +746,11 @@ export function extractReferences(
       });
     }
 
+    // An array formula fills a range; its other cells hold no formula of their own
+    const filled = (cell as XLSX.CellObject).F;
+    const output = filled && filled !== cellAddr ? filled : undefined;
     for (const ref of byTarget.values()) {
+      if (output) ref.outputCells = output;
       if (ref.targetWorkbook) {
         workload.crossFileRefs++;
       } else {
@@ -749,9 +760,7 @@ export function extractReferences(
     }
     if (deps) {
       const item = formulaDeps(sheetName, cellAddr, ownReads, tableReads, externalTableReads, byTarget.values(), (book) => book.toLowerCase().replace(EXCEL_EXT_RE, '') === selfWb);
-      // An array formula fills a range; its other cells hold no formula of their own
-      const output = (cell as XLSX.CellObject).F;
-      if (output && output !== cellAddr) item.output = output;
+      if (output) item.output = output;
       deps.push(item);
     }
   }

@@ -6,6 +6,7 @@ import { C, accessColor, accessLabel, alpha, nodeAccent, tileCount } from './con
 import { EDGE_KINDS } from './edge-helpers';
 import { LinkFacts, Row, Tile } from './StatsPanel';
 import { LinkFormulas } from './LinkFormulas';
+import { CellLookup } from './CellLookup';
 
 interface DetailPanelProps {
   selectedNodes: Node<NodeData>[];
@@ -18,6 +19,11 @@ interface DetailPanelProps {
   onNavigateToNode?: (nodeId: string) => void;
   /** Select a link, to see its formulas. */
   onOpenLink?: (edgeId: string) => void;
+  /** The cell looked up on the selected sheet, as typed. */
+  lookup?: string;
+  onLookup?: (cells: string) => void;
+  /** Go to a sheet and look up cells on it. */
+  onTrace?: (nodeId: string, cells: string) => void;
   pathActive?: boolean;
   onShowPaths?: () => void;
   onClearPaths?: () => void;
@@ -33,7 +39,7 @@ const navLinkStyle: React.CSSProperties = {
   transition: 'color 0.15s, text-decoration-color 0.15s',
 };
 
-export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidden, hiddenFiles, allEdges, allNodes, onNavigateToNode, onOpenLink, pathActive, onShowPaths, onClearPaths }: DetailPanelProps) {
+export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidden, hiddenFiles, allEdges, allNodes, onNavigateToNode, onOpenLink, lookup = '', onLookup, onTrace, pathActive, onShowPaths, onClearPaths }: DetailPanelProps) {
   const node = selectedNodes.length === 1 ? selectedNodes[0] : null;
 
   // Build a lookup map from node ID to display info
@@ -100,6 +106,12 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
     }
     return { incoming, outgoing };
   }, [node, allEdges, nodeDisplayMap]);
+
+  /** Looks up cells of a sheet, when it is one whose cells formulas name. */
+  const traceOn = (id: string) => {
+    const data = allNodes.find((n) => n.id === id)?.data;
+    return onTrace && data && hasCells(data) ? (cells: string) => onTrace(id, cells) : undefined;
+  };
 
   if (selectedNodes.length === 0 && !selectedEdge) return null;
   const isMulti = selectedNodes.length > 1;
@@ -395,6 +407,21 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
               </div>
             )}
 
+            {onLookup && hasCells(node.data) && (
+              <CellLookup
+                nodeId={node.id}
+                value={lookup}
+                onChange={onLookup}
+                edges={allEdges}
+                sheetLabel={(id) => {
+                  const info = nodeDisplayMap.get(id);
+                  return { name: info?.sheetName ?? id, workbook: info && info.workbookName !== node.data.workbookName ? info.workbookName : null };
+                }}
+                onOpenLink={onOpenLink}
+                traceOn={traceOn}
+              />
+            )}
+
             {/* Where this sheet's formulas point */}
             {node.data.workload && !node.data.access && (
               <div data-testid="workload-metrics" style={{ borderRadius: 14, background: C.surface, padding: '0 12px' }}>
@@ -529,7 +556,13 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
               <Tile value={tileCount(count)} title={count.toLocaleString()} label={count === 1 ? 'Reference' : 'References'} />
               <Tile value={<span style={{ fontSize: 14, color: kind.color }}>{kind.label}</span>} label={circular ? 'Kind, in a sheet loop' : 'Kind'} />
             </div>
-            <LinkFormulas key={selectedEdge.id} references={selectedEdge.data.references} sheetName={target && intoName ? sheetOf : undefined} />
+            <LinkFormulas
+              key={selectedEdge.id}
+              references={selectedEdge.data.references}
+              sheetName={target && intoName ? sheetOf : undefined}
+              lookUpCells={(group) => traceOn(group.sheet ?? selectedEdge.target)}
+              lookUpReads={traceOn(selectedEdge.source)}
+            />
             <LinkFacts nodes={allNodes} edges={allEdges} onNavigateToNode={onNavigateToNode} />
           </div>
           );
@@ -538,6 +571,9 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
     </div>
   );
 }
+
+/** A worksheet, rather than a name, a table, a file that isn't loaded or an Access object. */
+const hasCells = (data: NodeData) => !data.access && !data.isNamedRange && !data.isTable && !data.isFileNode;
 
 /** Whether a chain of links leads from one node to another: a link back from its target closes a loop. */
 function reaches(edges: Edge<EdgeData>[], from: string, to: string): boolean {

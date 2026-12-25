@@ -53,7 +53,7 @@ export type EdgeData = {
 
 export type LayoutMode = 'graph' | 'overview';
 export type LayoutDirection = 'LR' | 'TB';
-/** `islands` groups sheets by workbook; `structured` is the dagre layout buildGraph returns. */
+/** `islands` groups sheets by workbook; `structured` is dagre's layered layout. */
 export type LayoutAlgorithm = 'islands' | 'structured' | 'classic' | 'organic' | 'radial';
 type LayoutOptions = {
   preserveInputOrder?: boolean;
@@ -162,6 +162,7 @@ export function sheetOfName(wb: WorkbookFile, name: string): string {
   return namedRangeOf(wb, name)?.targetSheet ?? '';
 }
 
+/** The graph in the layered layout: `connectSheets`, then dagre. */
 export function buildGraph(
   workbooks: WorkbookFile[],
   layoutMode: LayoutMode = 'graph',
@@ -170,10 +171,29 @@ export function buildGraph(
   showTables: boolean = false,
   layoutDirection: LayoutDirection = 'LR',
 ): { nodes: Node<NodeData>[]; edges: Edge<EdgeData>[] } {
-  const visibleWorkbooks = hiddenFiles.size > 0
-    ? workbooks.filter((wb) => !hiddenFiles.has(wb.name))
-    : workbooks;
-  if (layoutMode === 'overview') return buildOverviewGraph(visibleWorkbooks);
+  const overview = layoutMode === 'overview';
+  const { nodes, edges } = overview
+    ? buildOverviewGraph(withoutHidden(workbooks, hiddenFiles))
+    : connectSheets(workbooks, hiddenFiles, showNamedRanges, showTables);
+  return { nodes: applyLayoutAlgorithm(nodes, edges, 'structured', overview ? 'LR' : layoutDirection), edges };
+}
+
+function withoutHidden(workbooks: WorkbookFile[], hiddenFiles: Set<string>): WorkbookFile[] {
+  return hiddenFiles.size > 0 ? workbooks.filter((wb) => !hiddenFiles.has(wb.name)) : workbooks;
+}
+
+/**
+ * The graph's nodes and edges, not yet placed: every node sits at the origin until
+ * `applyLayoutAlgorithm` lays it out. On big files a layout takes longer than all of
+ * this, so only the one that is shown gets computed.
+ */
+export function connectSheets(
+  workbooks: WorkbookFile[],
+  hiddenFiles: Set<string> = new Set(),
+  showNamedRanges: boolean = false,
+  showTables: boolean = false,
+): { nodes: Node<NodeData>[]; edges: Edge<EdgeData>[] } {
+  const visibleWorkbooks = withoutHidden(workbooks, hiddenFiles);
   const uploadedSheetIds = new Set<string>();
   const uploadedWorkbookAliases = new Map<string, WorkbookFile[]>();
   const visibleWorkbookAliases = new Map<string, WorkbookFile[]>();
@@ -352,7 +372,7 @@ export function buildGraph(
   }
 
   addNameHints(nodesMap.values());
-  return finalize(nodesMap, edgesMap, layoutDirection);
+  return finalize(nodesMap, edgesMap);
 }
 
 /** Gives each sheet, name or table whose name another workbook also uses its `nameHint`. */
@@ -515,7 +535,7 @@ function buildOverviewGraph(
     }
   }
 
-  return finalize(nodesMap, edgesMap, 'LR');
+  return finalize(nodesMap, edgesMap);
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -560,11 +580,10 @@ function addRef(edges: EdgeMap, source: string, target: string, edgeKind: EdgeKi
   edge.data.refCount = edge.data.references.length;
 }
 
-/** Count each node's edges, materialize the edges and lay the graph out. */
+/** Count each node's edges and materialize the edges. */
 function finalize(
   nodesMap: Map<string, Node<NodeData>>,
   edgesMap: EdgeMap,
-  direction: LayoutDirection,
 ): { nodes: Node<NodeData>[]; edges: Edge<EdgeData>[] } {
   const edges: Edge<EdgeData>[] = [];
   for (const [id, { source, target, data }] of edgesMap) {
@@ -581,11 +600,7 @@ function finalize(
       markerEnd: { type: 'arrowclosed', width: 7, height: 7 },
     });
   }
-  const nodes = dagreLayout(Array.from(nodesMap.values()), edges, direction, {
-    preserveInputOrder: false,
-    compactRanks: true,
-  });
-  return { nodes, edges };
+  return { nodes: Array.from(nodesMap.values()), edges };
 }
 
 function makeSheetNode(id: string, workbookName: string, sheetName: string, workload: SheetWorkload | null, tabIndex?: number, access?: AccessObject): Node<NodeData> {
@@ -684,7 +699,7 @@ export function applyLayoutAlgorithm(
   /** Width over height of the canvas; only islands use it. */
   aspect?: number,
 ): Node<NodeData>[] {
-  if (algorithm === 'structured') return nodes;
+  if (algorithm === 'structured') return dagreLayout(nodes, edges, direction, { preserveInputOrder: false, compactRanks: true });
   if (algorithm === 'islands') return islandsLayout(nodes, edges, direction, aspect);
   if (algorithm === 'classic') return classicLayout(nodes, edges, direction, seed);
   if (algorithm === 'radial') return radialLayout(nodes, edges, direction, seed);

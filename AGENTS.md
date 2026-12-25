@@ -39,7 +39,7 @@ src/lib/              the core: plain TypeScript, no React
   parseAsync.ts       parses imports in Web Workers (parseWorker.ts), a few at a time; on the page where workers can't run
   sheetOrder.ts       the order sheets are listed in: by workbook, then Excel's tab order
   names.ts            short names that tell apart sheets of the same name in different workbooks
-  graph.ts            WorkbookFile[] → React Flow nodes and edges, and the Classic, Layered, force and Radial layouts
+  graph.ts            WorkbookFile[] → React Flow nodes and edges (`connectSheets`), and the Classic, Layered, force and Radial layouts
   islands.ts          the default layout: one island per workbook, sheets in flow order
   bundles.ts          the shared trunk of links between the same two workbooks' islands, and the curve through it
   focus.ts            focus columns around one sheet, and the longest chain through it
@@ -69,7 +69,7 @@ docs/                 how-it-works.md (the code tour for newcomers) and the READ
 
 Dependencies point one way: components → lib → types. `src/lib` never imports React, components or themes, and imports React Flow only for types. `tests/unit/layers.test.ts` enforces this.
 
-How an import becomes a graph: FilePanel reads each file, `parseFileAsync` runs `parseFileFromBuffer` in a Web Worker to parse it with SheetJS or mdb-reader, and `resolveImportedWorkbooks` gives it a unique name. App adds it to `workbooks` and saves the bytes with `saveFile`. GraphView builds the graph with `buildGraph` in a `useMemo`, lays it out and hands it to React Flow.
+How an import becomes a graph: FilePanel reads each file, `parseFileAsync` runs `parseFileFromBuffer` in a Web Worker to parse it with SheetJS or mdb-reader, and `resolveImportedWorkbooks` gives it a unique name. App adds it to `workbooks` and saves the bytes with `saveFile`. GraphView connects the sheets with `connectSheets` in a `useMemo`, lays them out with `applyLayoutAlgorithm` (only the layout on show, since a layout is the slow part) and hands them to React Flow. `buildGraph` does both, with the layered layout; the tests and golden files use it.
 
 ## Decisions that constrain future work
 
@@ -78,7 +78,7 @@ How an import becomes a graph: FilePanel reads each file, `parseFileAsync` runs 
 - **Access is a workbook.** An Access database becomes a `WorkbookFile` with `format: 'access'`: each table, linked table and query is a sheet with `access` set. A query's references carry `flow`: `reads` (table → query, edge kind `query`) or `writes` (query → table, edge kind `writes`). Linked tables reference the file they link to, so Access and Excel files join up like linked workbooks. Access stores no SQL; `accessParser.ts` rebuilds it from `MSysQueries`.
 - **The page starts without the readers.** SheetJS, mdb-reader and the parsers load in the parse worker, or by `import()` where no worker runs, so the page's first download is about half the size. Components and the rest of `src/lib` import file kinds from `fileKinds.ts` and `formulaText.ts`, never from `parser.ts`, `accessParser.ts` or `importFile.ts`; `first-load.test.ts` checks it.
 - **No Node polyfills in the browser.** mdb-reader's decryption needs Node crypto polyfills that crash the page, so `vite.config.ts` aliases them to `mdbCryptoStub.ts`. Password-protected databases are refused with a message.
-- **One graph.** Sheet loops, paths and statistics come from the edges `buildGraph` produced, so they always match the canvas. Circular references are the exception: they come from the cells (`WorkbookFile.cellCheck`), because sheets that read each other on different cells are not circular. A workbook with more than `MAX_CELL_LINKS` links between formula cells is not checked cell by cell.
+- **One graph.** Sheet loops, paths and statistics come from the edges `connectSheets` produced, so they always match the canvas. Circular references are the exception: they come from the cells (`WorkbookFile.cellCheck`), because sheets that read each other on different cells are not circular. A workbook with more than `MAX_CELL_LINKS` links between formula cells is not checked cell by cell.
 - **Deterministic layout.** The same input gives the same positions. Inputs are sorted before dagre, and the randomized layouts take a seed.
 - **One workflow file**, `.github/workflows/ci.yml`. Never add another. (`.github/dependabot.yml` is configuration, not a workflow.)
 - **Stable installer names**, `Tangle-Setup.exe` and `Tangle-Setup.msi`. The README links to them under `releases/latest/download/`.

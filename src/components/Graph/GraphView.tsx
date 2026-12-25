@@ -26,7 +26,7 @@ import type { WorkbookFile } from '../../types';
 import { ARC_ROOM, CANVAS_ASPECT, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, PHONE_ASPECT, islandBounds, type Island } from '../../lib/islands';
 import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
-import { applyLayoutAlgorithm, buildGraph, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
+import { applyLayoutAlgorithm, connectSheets, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
 import { cycleLinkKeys, detectCycles, findAllPaths, loopGroups, type PathResult } from '../../lib/pathfinder';
 import { findCircularReferences, groupCircular, loopPathIds } from '../../lib/circular';
 import { useCompact, useShort } from '../useCompact';
@@ -356,10 +356,10 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
   useEffect(() => { aspectRef.current = compact ? PHONE_ASPECT : CANVAS_ASPECT; }, [compact]);
   const layoutRef = useRef<{ algorithm: LayoutAlgorithm; seed: number }>({ algorithm: 'islands', seed: 1 });
 
-  // The graph for the current inputs, before any alternative layout.
+  // The graph for the current inputs, before any layout.
   const base = useMemo(
-    () => buildGraph(workbooks, 'graph', hiddenFiles, showNamedRanges, showTables, layoutDirection),
-    [workbooks, hiddenFiles, showNamedRanges, showTables, layoutDirection],
+    () => connectSheets(workbooks, hiddenFiles, showNamedRanges, showTables),
+    [workbooks, hiddenFiles, showNamedRanges, showTables],
   );
 
   // Check if any loaded workbook has named ranges / Excel tables (for showing toggles)

@@ -85,6 +85,7 @@ test('E2E-105: replacing a workbook shows what changed in it', async ({ page }) 
   // A row goes to its sheet, and Statistics leads back to the list
   await panel.getByRole('button', { name: /Model!B2/ }).click()
   await expect(page.locator('.react-flow__node.selected').filter({ hasText: 'Model' })).toHaveCount(1)
+  await expect(page.getByTestId('cell-read-by')).toContainText('Model!B2')
   await page.getByTestId('detail-panel-close').click()
   await panel.getByRole('button', { name: 'Hide changes' }).click()
   await page.getByTestId('stats-toggle').click()

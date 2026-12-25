@@ -26,6 +26,7 @@ import type { WorkbookFile } from '../../types';
 import { ARC_ROOM, CANVAS_ASPECT, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, PHONE_ASPECT, islandBounds, type Island } from '../../lib/islands';
 import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
+import { parseCells } from '../../lib/cellLinks';
 import { applyLayoutAlgorithm, connectSheets, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
 import { cycleLinkKeys, detectCycles, findAllPaths, loopGroups, type PathResult } from '../../lib/pathfinder';
 import { findCircularReferences, groupCircular, loopPathIds } from '../../lib/circular';
@@ -997,9 +998,12 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
   }, [nodes, styledEdges]);
   const handleExportProblems = useCallback(() => downloadCsv('tangle-problems', problemsToCsv(problems)), [problems]);
   const handleExportChanges = useCallback(() => downloadCsv('tangle-changes', changesToCsv(changes)), [changes]);
-  const openSheet = useCallback((workbook: string, sheet: string) => {
-    handleNavigateToNode(`${workbook}::${sheet}`);
-  }, [handleNavigateToNode]);
+  /** Go to a sheet from a list; from one of its cells, with what reads that cell. */
+  const openSheet = useCallback((workbook: string, sheet: string, cell: string) => {
+    const nodeId = `${workbook}::${sheet}`;
+    if (parseCells(cell)) traceCellsOf(nodeId, cell);
+    else handleNavigateToNode(nodeId);
+  }, [handleNavigateToNode, traceCellsOf]);
 
   // Skip the no-op selection events React Flow fires during hover passes —
   // saves a styledEdges/styledNodes recompute on every hovered edge.

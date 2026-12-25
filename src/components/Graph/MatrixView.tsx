@@ -1,8 +1,8 @@
-import { useMemo, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import type { Edge, Node } from '@xyflow/react';
 import type { EdgeData, NodeData } from '../../lib/graph';
 import { buildMatrix, cellKey, type MatrixSort } from '../../lib/matrix';
-import { C, displayName } from './constants';
+import { C, compactCount, displayName } from './constants';
 import { EDGE_KINDS, edgeAccentColor } from './edge-helpers';
 import { isEdgeEmphasized, type Emphasis } from './emphasis';
 import type { StatsWords } from './statsWords';
@@ -58,6 +58,41 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
   const margin = compact ? 12 : 24;
   const left = BAND_STRIP + rowHead;
 
+  const viewRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  // Data flows from the first sheets to later ones, so the corner a big matrix opens on is often empty.
+  // Bring in the picked link, or the first link when none is in view; once per
+  // set of links and pick, so scrolling away stays possible.
+  const shown = useRef({ links: '', picked: null as string | null });
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    const box = view?.getBoundingClientRect();
+    const grid = gridRef.current?.getBoundingClientRect();
+    if (!view || !box || !grid) return;
+    const links = JSON.stringify([order.map((node) => node.id), [...cells.keys()]]);
+    const pickedNow = selectedEdgeId !== shown.current.picked;
+    if (!pickedNow && links === shown.current.links) return;
+    shown.current = { links, picked: selectedEdgeId };
+    const at = new Map(order.map((node, i) => [node.id, i]));
+    const places = [...cells.values()].flatMap((cell) => {
+      const row = at.get(cell.reader);
+      const col = at.get(cell.source);
+      return row === undefined || col === undefined ? [] : [{ row, col, picked: cell.edgeId === selectedEdgeId }];
+    });
+    // Where the grid shows, clear of the names along its top and left
+    const room = { left: box.left + left, right: box.left + view.clientWidth, top: box.top + COL_HEAD, bottom: box.top + view.clientHeight };
+    const inView = ({ row, col }: { row: number; col: number }) =>
+      grid.left + col * S >= room.left && grid.left + (col + 1) * S <= room.right && grid.top + row * S >= room.top && grid.top + (row + 1) * S <= room.bottom;
+    const picked = pickedNow ? places.find((p) => p.picked) : undefined;
+    if (picked ? inView(picked) : places.some(inView)) return;
+    const to = picked ?? places.sort((a, b) => a.row - b.row || a.col - b.col)[0];
+    if (!to) return;
+    // Two rows or columns of what comes before it, where there is room for them
+    const lead = (space: number) => Math.max(0, Math.min(2 * S, space - S));
+    if (grid.top + to.row * S < room.top || grid.top + (to.row + 1) * S > room.bottom) view.scrollTop += grid.top + to.row * S - room.top - lead(room.bottom - room.top);
+    if (grid.left + to.col * S < room.left || grid.left + (to.col + 1) * S > room.right) view.scrollLeft += grid.left + to.col * S - room.left - lead(room.right - room.left);
+  }, [order, cells, selectedEdgeId, S, left]);
+
   const onGridMove = (e: MouseEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const col = Math.floor((e.clientX - box.left) / S);
@@ -79,7 +114,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
       if (i === undefined || j === undefined) continue;
       const on = cell.edgeId === selectedEdgeId;
       const dimmed = emphasis !== null && !isEdgeEmphasized(emphasis, { id: cell.edgeId, source: cell.source, target: cell.reader });
-      const label = `${relation(cell.kind, displayName(order[i].data), displayName(order[j].data))}, ${cell.refCount} reference${cell.refCount === 1 ? '' : 's'}`;
+      const label = `${relation(cell.kind, displayName(order[i].data), displayName(order[j].data))}, ${cell.refCount.toLocaleString()} reference${cell.refCount === 1 ? '' : 's'}`;
       out.push(
         <button
           type="button"
@@ -97,7 +132,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
             opacity: dimmed ? 0.3 : 1,
           }}
         >
-          {S >= 24 ? cell.refCount : ''}
+          {S >= 24 ? compactCount(cell.refCount) : ''}
         </button>,
       );
     }
@@ -105,7 +140,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
   }, [cells, order, S, inset, selectedEdgeId, emphasis, onSelectEdge]);
 
   return (
-    <div data-testid="matrix-view" style={{ ...glassStyle, background: SOLID, borderRadius: 24, overflow: 'auto', ...style }}>
+    <div ref={viewRef} data-testid="matrix-view" style={{ ...glassStyle, background: SOLID, borderRadius: 24, overflow: 'auto', ...style }}>
       <div style={{ padding: `20px ${margin}px 0` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 320px', minWidth: 0 }}>
@@ -216,6 +251,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
 
           {/* Grid: empty cells are a background pattern, so a big model stays light */}
           <div
+            ref={gridRef}
             onMouseMove={onGridMove}
             onMouseLeave={() => setHover(null)}
             style={{
@@ -255,7 +291,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
               </span>
               <span style={{ fontSize: 11, color: C.textSecondary }}>
                 {hoverCell
-                  ? `${hoverCell.refCount} reference${hoverCell.refCount === 1 ? '' : 's'} · ${EDGE_KINDS[hoverCell.kind].label}${hoverCell.circular ? ` · ${words.loop}` : ''}`
+                  ? `${hoverCell.refCount.toLocaleString()} reference${hoverCell.refCount === 1 ? '' : 's'} · ${EDGE_KINDS[hoverCell.kind].label}${hoverCell.circular ? ` · ${words.loop}` : ''}`
                   : hover.row === hover.col ? `Same ${words.sheet}` : 'No link'}
               </span>
             </div>

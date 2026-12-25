@@ -53,6 +53,13 @@ describe('groupFormulas', () => {
     ])
   })
 
+  it('reads lower-case references as Excel does, but not lower-case text', () => {
+    // B3 is not B2 filled down: a1 would have become a2
+    expect(groupFormulas([ref('B2', 'Data!A2+a1', 'A2'), ref('B3', 'Data!A3+a1', 'A3')])).toHaveLength(2)
+    expect(groupFormulas([ref('B2', 'Data!A2+a1', 'A2'), ref('B3', 'data!A3+A2', 'A3')])).toMatchObject([{ formula: 'Data!A2+a1', count: 2 }])
+    expect(groupFormulas([ref('B2', 'Data!A2&"x"', 'A2'), ref('B3', 'Data!A3&"X"', 'A3')])).toHaveLength(2)
+  })
+
   it('has nothing to show for a link without formulas', () => {
     expect(groupFormulas([])).toEqual([])
   })
@@ -64,6 +71,9 @@ describe('compactRanges', () => {
   })
   it('keeps whole columns and rows', () => {
     expect(compactRanges(['$A:$A', 'B:B', '5:5'])).toEqual(['A:B', '5:5'])
+  })
+  it('does not take a short name for a column', () => {
+    expect(compactRanges(['Tax', 'FX', 'A:A'])).toEqual(['A:A', 'Tax', 'FX'])
   })
   it('keeps what is not a range, once', () => {
     expect(compactRanges(['WHERE', 'WHERE', 'A1'])).toEqual(['A1', 'WHERE'])

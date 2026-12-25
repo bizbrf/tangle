@@ -128,3 +128,18 @@ test("E2E-107: a linked sheet's count opens the link and its formulas", async ({
   await page.getByTestId('detail-panel-close').click()
   await expect(page.getByTestId('stats-panel')).toBeVisible()
 })
+
+// E2E-109: A link whose kind is filtered out still opens from a sheet's details, and is drawn while it is picked
+test('E2E-109: a filtered link opens from a sheet and shows while it is picked', async ({ page }) => {
+  await uploadFile(page, 'cross-sheet.xlsx')
+  await waitForNodes(page)
+  await page.getByRole('button', { name: /^Cross-sheet/ }).click()
+  await expect(page.locator('.react-flow__edge')).toHaveCount(0)
+
+  await waitForDetailPanel(page, page.getByTestId('sheet-node').filter({ hasText: 'Sheet1' }))
+  await page.getByTestId('open-link').first().click()
+  await expect(page.locator('.react-flow__edge.selected')).toHaveCount(1)
+  await expect(page.getByTestId('edge-title')).toHaveText('Sheet1 reads Sheet2')
+  await page.getByTestId('detail-panel-close').click()
+  await expect(page.locator('.react-flow__edge')).toHaveCount(0)
+})

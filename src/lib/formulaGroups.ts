@@ -21,12 +21,17 @@ export interface FormulaGroup {
 const FAR_COL = 20_000;
 const FAR_ROW = 2_000_000;
 
+/** Excel ignores case outside text, and some programs write references in lower case. */
+function upperCase(formula: string): string {
+  return formula.replace(/"(?:[^"]|"")*"|[^"]+/g, (part) => (part.startsWith('"') ? part : part.toUpperCase()));
+}
+
 /** One entry per distinct formula, in the order the first of each comes. */
 export function groupFormulas(references: readonly EdgeReference[]): FormulaGroup[] {
   const groups = new Map<string, { formula: string; inCells: boolean; cells: Set<string>; reads: Set<string> }>();
   for (const { sourceCell, formula, targetCells } of references) {
     const at = parseAddress(sourceCell);
-    const key = at ? shiftFormula(formula, FAR_COL - at.col, FAR_ROW - at.row) : `${sourceCell}\u0000${formula}`;
+    const key = at ? shiftFormula(upperCase(formula), FAR_COL - at.col, FAR_ROW - at.row) : `${sourceCell}\u0000${formula}`;
     let group = groups.get(key);
     if (!group) groups.set(key, (group = { formula, inCells: at !== null, cells: new Set(), reads: new Set() }));
     group.cells.add(sourceCell);
@@ -42,7 +47,8 @@ export function compactRanges(ranges: Iterable<string>): string[] {
   const boxes: Box[] = [];
   const other = new Set<string>();
   for (const range of ranges) {
-    const box = rangeBox(range);
+    // Letters alone are a name whose cells aren't known (Tax), not a column, which is A:A
+    const box = /\d|:/.test(range) ? rangeBox(range) : null;
     if (box) boxes.push(box);
     else other.add(range);
   }

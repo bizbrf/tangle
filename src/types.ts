@@ -18,7 +18,7 @@ export interface SheetReference {
   /**
    * External 3D references ([Book.xlsx]Jan:Mar!A1) starting at targetSheet: the sheet each
    * runs to and the ranges it reads. Only the loaded workbook knows the sheets between,
-   * so buildGraph adds them.
+   * so connectSheets adds them.
    */
   spanThrough?: Array<{ sheet: string; cells: string[] }>;
   /**

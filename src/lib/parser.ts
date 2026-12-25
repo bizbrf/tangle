@@ -652,7 +652,7 @@ export function extractReferences(
       }
     }
 
-    // Tables in other workbooks: [1]!Sales[Amount]. buildGraph finds the
+    // Tables in other workbooks: [1]!Sales[Amount]. connectSheets finds the
     // table's sheet in that workbook when it is loaded.
     EXTERNAL_TABLE_RE.lastIndex = 0;
     while (qualified && bracketed && (match = EXTERNAL_TABLE_RE.exec(maskedFormula)) !== null) {
@@ -718,7 +718,7 @@ export function extractReferences(
 
     // External defined names: [1]!TotalIBNR. The link part usually caches
     // where the name points; when it does not, the sheet is left empty and
-    // buildGraph resolves the name against the loaded workbook.
+    // connectSheets resolves the name against the loaded workbook.
     EXTERNAL_NAME_RE.lastIndex = 0;
     while (qualified && bracketed && (match = EXTERNAL_NAME_RE.exec(maskedFormula)) !== null) {
       const [, wbQuoted, wbUnquoted, name] = match;

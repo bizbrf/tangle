@@ -40,6 +40,7 @@ src/
     importFile.ts      picks the Excel or Access reader by file extension
     parser.ts          Excel: reads formulas with SheetJS and finds every reference in them
     workbookParts.ts   Excel: reads the parts SheetJS skips (tables, external links, shared formulas)
+    xlsLinks.ts        Excel 97-2003: names the linked file in formulas that read one
     accessParser.ts    Access: tables, linked tables and queries, and which tables each query reads or writes
     graph.ts           turns workbooks into nodes and edges; the Classic, Layered, force and Radial layouts
     islands.ts         the default layout: one island per workbook, sheets in the order data flows

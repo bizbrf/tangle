@@ -129,14 +129,14 @@ describe('problemRows', () => {
     const b = new Book('Book.xlsx');
     const s = b.sheet('S');
     for (let r = 5; r <= 14; r++) s.set(`J${r}`, `=INDIRECT($K$3&"!E"&A${r})`);
-    s.set('J16', '=INDIRECT(A16)');
+    s.set('J16', '=INDIRECT(A16)').set('L5', '=INDIRECT($K$3&"!E"&C5)');
     b.sheet('T').set('J5', '=INDIRECT($K$3&"!E"&A5)').set('B1', '=#REF!+1').set('B2', '=#REF!+1');
     b.name('Old', '#REF!');
     const list = problems(parse(b));
     const rows = (kind: string) => problemRows(list.filter((p) => p.kind === kind)).map(({ problem: p, count }) => `${p.sheet}!${p.cell} ${count} ${p.formula}`);
-    expect(rows('indirect')).toEqual(['S!J5:J14 10 INDIRECT($K$3&"!E"&A5)', 'S!J16 1 INDIRECT(A16)', 'T!J5 1 INDIRECT($K$3&"!E"&A5)']);
+    expect(rows('indirect')).toEqual(['S!J5:J14 10 INDIRECT($K$3&"!E"&A5)', 'S!L5 1 INDIRECT($K$3&"!E"&C5)', 'S!J16 1 INDIRECT(A16)', 'T!J5 1 INDIRECT($K$3&"!E"&A5)']);
     expect(rows('broken')).toEqual(['! 1 #REF!', 'T!B1:B2 2 #REF!+1']);
-    expect(problemsToCsv(list).split('\r\n').filter((l) => l.startsWith('INDIRECT'))).toHaveLength(12);
+    expect(problemsToCsv(list).split('\r\n').filter((l) => l.startsWith('INDIRECT'))).toHaveLength(13);
   });
 });
 

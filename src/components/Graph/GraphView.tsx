@@ -1164,6 +1164,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
             emphasis={emphasis}
             words={fileWords}
             compact={compact}
+            pinHeading={!compact && !short}
             style={{
               position: 'absolute', top: Math.max(headerBottom, filterRowBottom + 8), bottom: compact ? paneBottom + 8 : 16, left: canvasLeft,
               right: paneRight ? paneRight + 32 : compact ? 8 : 16, transition: slide,

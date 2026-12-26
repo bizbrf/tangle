@@ -5,7 +5,7 @@ import type { ParsedSheet, WorkbookFile } from '../../types';
 import { maskStringLiterals } from '../../lib/formulaText';
 import { C, displayName, tileCount } from './constants';
 import { EDGE_KINDS, EDGE_KIND_ORDER, kindRecord } from './edge-helpers';
-import { statsWords } from './statsWords';
+import { countLabel, statsWords } from './statsWords';
 
 interface StatsPanelProps {
   workbooks: WorkbookFile[];
@@ -93,7 +93,8 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
     for (const n of sheets) {
       if (n.data.outgoingCount > 0 && (!mostRead || n.data.outgoingCount > mostRead.data.outgoingCount)) mostRead = n;
     }
-    const externalFiles = new Set(nodes.filter((n) => n.data.isExternal).map((n) => n.data.workbookName)).size;
+    // A file that isn't loaded is one file node. A sheet missing from a loaded file is drawn as external too, and is no other file
+    const externalFiles = new Set(nodes.filter((n) => n.data.isExternal && n.data.isFileNode).map((n) => n.data.workbookName)).size;
     const named = workbooks.flatMap((wb) => wb.namedRanges.map((r) => r.name));
 
     // References Tangle cannot follow: #REF! errors (in formulas and names) and INDIRECT built at run time
@@ -140,8 +141,8 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
         <Tile value={stats.totalWorkbooks} label={words.files} />
-        <Tile value={stats.totalSheets} title={`${stats.totalSheets.toLocaleString()} ${words.sheetsTitle}`} label={words.sheets} />
-        <Tile value={tileCount(stats.totalFormulas)} title={`${stats.totalFormulas.toLocaleString()} ${words.formulas.toLowerCase()}`} label={words.formulas} />
+        <Tile value={stats.totalSheets} title={`${stats.totalSheets.toLocaleString()} ${words.sheetsTitle}`} label={countLabel(stats.totalSheets, words.sheets)} />
+        <Tile value={tileCount(stats.totalFormulas)} title={`${stats.totalFormulas.toLocaleString()} ${countLabel(stats.totalFormulas, words.formulas).toLowerCase()}`} label={countLabel(stats.totalFormulas, words.formulas)} />
       </div>
 
       <div>

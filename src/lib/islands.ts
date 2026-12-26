@@ -332,29 +332,6 @@ const SWEEPS = 8;
 
 type Point = { x: number; y: number };
 
-function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
-  const side = (p: Point, q: Point, r: Point) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
-  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
-}
-
-function segmentHitsBox(a: Point, b: Point, x0: number, y0: number, x1: number, y1: number): boolean {
-  let t0 = 0, t1 = 1;
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const p = [-dx, dx, -dy, dy];
-  const q = [a.x - x0, x1 - a.x, a.y - y0, y1 - a.y];
-  for (let i = 0; i < 4; i++) {
-    if (p[i] === 0) {
-      if (q[i] < 0) return false;
-      continue;
-    }
-    const t = q[i] / p[i];
-    if (p[i] < 0) t0 = Math.max(t0, t);
-    else t1 = Math.min(t1, t);
-    if (t0 > t1) return false;
-  }
-  return true;
-}
-
 /** How far a layout must zoom out to fit a canvas `aspect` times wider than tall. */
 function fitSize(position: Map<string, Point>, aspect: number): number {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -371,21 +348,60 @@ function fitSize(position: Map<string, Point>, aspect: number): number {
  * sheet centres. Lower is better.
  */
 export function layoutScore(position: Map<string, Point>, links: Edge<EdgeData>[]): number {
-  const centre = (id: string) => {
-    const p = position.get(id)!;
-    return { x: p.x + CAPSULE_W / 2, y: p.y + CAPSULE_H / 2 };
-  };
-  const segs = links.map((e) => ({ s: e.source, t: e.target, a: centre(e.source), b: centre(e.target) }));
+  // Runs for every sweep and compares every pair, so it works on flat arrays of numbers
+  const at = new Map<string, number>();
+  const px = new Float64Array(position.size), py = new Float64Array(position.size);
+  for (const [id, p] of position) {
+    const i = at.size;
+    px[i] = p.x;
+    py[i] = p.y;
+    at.set(id, i);
+  }
+  const n = links.length;
+  const from = new Int32Array(n), to = new Int32Array(n);
+  const ax = new Float64Array(n), ay = new Float64Array(n), bx = new Float64Array(n), by = new Float64Array(n);
+  const left = new Float64Array(n), right = new Float64Array(n), top = new Float64Array(n), bottom = new Float64Array(n);
+  links.forEach((e, i) => {
+    const s = from[i] = at.get(e.source)!, t = to[i] = at.get(e.target)!;
+    ax[i] = px[s] + CAPSULE_W / 2;
+    ay[i] = py[s] + CAPSULE_H / 2;
+    bx[i] = px[t] + CAPSULE_W / 2;
+    by[i] = py[t] + CAPSULE_H / 2;
+    left[i] = Math.min(ax[i], bx[i]);
+    right[i] = Math.max(ax[i], bx[i]);
+    top[i] = Math.min(ay[i], by[i]);
+    bottom[i] = Math.max(ay[i], by[i]);
+  });
   let score = 0;
-  for (let i = 0; i < segs.length; i++) {
-    for (let j = i + 1; j < segs.length; j++) {
-      const u = segs[i], v = segs[j];
-      if (u.s === v.s || u.s === v.t || u.t === v.s || u.t === v.t) continue;
-      if (segmentsCross(u.a, u.b, v.a, v.b)) score++;
+  for (let i = 0; i < n; i++) {
+    const s = from[i], t = to[i];
+    const x = ax[i], y = ay[i], dx = bx[i] - x, dy = by[i] - y;
+    const l = left[i], r = right[i], u = top[i], d = bottom[i];
+    for (let j = i + 1; j < n; j++) {
+      // Links whose bounds are apart don't cross
+      if (left[j] > r || right[j] < l || top[j] > d || bottom[j] < u) continue;
+      if (from[j] === s || from[j] === t || to[j] === s || to[j] === t) continue;
+      // They cross when each has its ends on both sides of the other
+      const cx = ax[j], cy = ay[j], ex = bx[j] - cx, ey = by[j] - cy;
+      const c = dx * (cy - y) - dy * (cx - x), e = dx * (by[j] - y) - dy * (bx[j] - x);
+      if (!((c < 0 && e > 0) || (c > 0 && e < 0))) continue;
+      const f = ex * (y - cy) - ey * (x - cx), g = ex * (by[i] - cy) - ey * (bx[i] - cx);
+      if ((f < 0 && g > 0) || (f > 0 && g < 0)) score++;
     }
-    for (const [id, p] of position) {
-      if (id === segs[i].s || id === segs[i].t) continue;
-      if (segmentHitsBox(segs[i].a, segs[i].b, p.x + 4, p.y + 4, p.x + CAPSULE_W - 4, p.y + CAPSULE_H - 4)) score++;
+    for (let k = 0; k < px.length; k++) {
+      const x0 = px[k] + 4, x1 = px[k] + CAPSULE_W - 4, y0 = py[k] + 4, y1 = py[k] + CAPSULE_H - 4;
+      if (x0 > r || x1 < l || y0 > d || y1 < u || k === s || k === t) continue;
+      // The stretch of the link, from 0 to 1, inside the sheet's width and inside its height
+      let t0 = 0, t1 = 1;
+      if (dx !== 0) {
+        t0 = Math.max(t0, Math.min((x0 - x) / dx, (x1 - x) / dx));
+        t1 = Math.min(t1, Math.max((x0 - x) / dx, (x1 - x) / dx));
+      }
+      if (dy !== 0) {
+        t0 = Math.max(t0, Math.min((y0 - y) / dy, (y1 - y) / dy));
+        t1 = Math.min(t1, Math.max((y0 - y) / dy, (y1 - y) / dy));
+      }
+      if (t0 <= t1) score++;
     }
   }
   return score;

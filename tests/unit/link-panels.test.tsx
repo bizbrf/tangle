@@ -9,7 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { Edge, Node } from '@xyflow/react';
 import type { EdgeData, NodeData } from '../../src/lib/graph';
 import { DetailPanel } from '../../src/components/Graph/DetailPanel';
-import { LinkFacts } from '../../src/components/Graph/StatsPanel';
+import { LinkFacts, StatsPanel } from '../../src/components/Graph/StatsPanel';
 
 function sheet(id: string): Node<NodeData> {
   return {
@@ -31,6 +31,18 @@ function showLink(nodes: Node<NodeData>[], edges: Edge<EdgeData>[], selected: Ed
   act(() => root.render(<DetailPanel selectedNodes={[]} selectedEdge={selected} onClose={() => {}} allEdges={edges} allNodes={nodes} />));
   return host.textContent ?? '';
 }
+
+describe('statistics', () => {
+  it('STATS-01: a sheet missing from a loaded file is not counted as another file', () => {
+    const outside = (id: string, workbookName: string, isFileNode: boolean) => {
+      const n = sheet(id);
+      return { ...n, data: { ...n.data, workbookName, isExternal: true, isFileNode } };
+    };
+    const book = { id: '1', name: 'Book.xlsx', originalName: 'Book.xlsx', sheets: [], namedRanges: [], tables: [] };
+    act(() => root.render(<StatsPanel workbooks={[book]} nodes={[sheet('A'), outside('Gone', 'Book.xlsx', false), outside('Rates', 'Rates.xlsx', true)]} edges={[]} onClose={() => {}} />));
+    expect(host.textContent).toContain('External files1, not loaded');
+  });
+});
 
 describe('selected link', () => {
   it('LINK-01: a link in a three-sheet loop is marked as in a sheet loop', () => {

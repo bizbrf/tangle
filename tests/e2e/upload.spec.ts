@@ -28,6 +28,25 @@ test('E2E-03: graph renders at least one node after upload', async ({ page }) =>
   await expect(page.getByTestId('sheet-node').first()).toBeVisible()
 })
 
+// E2E-113: A sheet in the sidebar goes to that sheet, again after another was picked on the graph, and not while its file is hidden.
+test('E2E-113: clicking a sheet in the sidebar opens it on the graph', async ({ page }) => {
+  await uploadFile(page, 'finance-model.xlsx')
+  await waitForNodes(page)
+  const row = page.getByTestId('sheet-list-item').filter({ hasText: 'Balance' })
+  await page.getByTestId('view-matrix').click()
+  await row.click()
+  await expect(page.getByTestId('detail-panel').getByText('Balance', { exact: true }).first()).toBeVisible()
+  await expect(page.getByTestId('sheet-node').filter({ hasText: 'Balance' })).toBeInViewport({ ratio: 1 })
+  await page.getByTestId('detail-panel-close').click()
+  await expect(page.getByTestId('detail-panel')).toBeHidden()
+  await row.click()
+  await expect(page.getByTestId('detail-panel').getByText('Balance', { exact: true }).first()).toBeVisible()
+
+  await page.getByTestId('file-list-item').first().hover()
+  await page.getByTestId('eye-toggle').click()
+  await expect(row).toBeDisabled()
+})
+
 // E2E-04: Multiple files upload and all appear in sidebar and graph
 test('E2E-04: multiple files upload and appear in sidebar and graph', async ({ page }) => {
   await uploadFiles(page, ['cross-sheet.xlsx', 'external-ref.xlsx'])

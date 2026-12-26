@@ -114,3 +114,41 @@ test('E2E-106: the graph is laid out for a tall canvas on a phone', async ({ pag
   const sheet = await box(page.getByTestId('sheet-node').first())
   expect(sheet.right - sheet.left).toBeGreaterThan(60)
 })
+
+// E2E-114: Sheets moved up under the title fade out, and the graph can still be dragged there
+for (const [name, width, height] of [['a phone', 390, 780], ['a wide window', 1280, 720]] as const) {
+  test(`E2E-114: the title stays readable over the graph on ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await load(page)
+    const title = await box(page.getByTestId('graph-subtitle'))
+    const viewport = page.locator('.react-flow__viewport')
+    const before = await viewport.getAttribute('style')
+    // Drag from beside the title, where the fade lies over the canvas
+    const y = title.top
+    await page.mouse.move(title.right + 14, y)
+    await page.mouse.down()
+    await page.mouse.move(title.right + 14, y + 60, { steps: 4 })
+    await page.mouse.up()
+    await expect(viewport).not.toHaveAttribute('style', before!)
+
+    // Bring a sheet under the title
+    const sheet = await box(page.getByTestId('sheet-node').first())
+    const from = { x: width / 2, y: height - 90 }
+    for (let left = sheet.top - title.top; left > 1; left -= 300) {
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await page.mouse.move(from.x, from.y - Math.min(left, 300), { steps: 4 })
+      await page.mouse.up()
+    }
+    await waitForStill(page, '.react-flow__viewport')
+    const moved = await box(page.getByTestId('sheet-node').first())
+    expect(moved.top).toBeLessThan(title.bottom)
+
+    // The fade is over the sheets, solid down to the title's last line
+    const fade = page.getByTestId('header-fade')
+    const area = await box(fade)
+    expect(area.top + (area.bottom - area.top) * 0.6).toBeGreaterThan(title.bottom)
+    const above = await fade.evaluate((el) => Number(getComputedStyle(el).zIndex) > Number(getComputedStyle(document.querySelector('.react-flow')!).zIndex))
+    expect(above).toBe(true)
+  })
+}

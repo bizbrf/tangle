@@ -53,7 +53,7 @@ export function CellLookup({ nodeId, value, onChange, edges, own, sheetLabel, on
       {own.length > 0 && (
         <div data-testid={title === 'Reads' ? 'own-reads' : 'own-read-by'} style={{ marginTop: links.length > 0 ? 8 : 0 }}>
           {links.length > 0 && <div style={{ fontSize: 12, color: C.textPrimary, padding: '0 4px' }}>This sheet</div>}
-          <FormulaCard key={cells} groups={own} limit={SHOWN} {...(title === 'Reads' ? { lookUpReads: here } : { lookUpCells: () => here })} />
+          <FormulaCard key={cells} groups={own} limit={SHOWN} lookUpReads={here} lookUpCells={() => here} />
         </div>
       )}
       {links.slice(0, expanded ? undefined : SHEETS).map((link) => {

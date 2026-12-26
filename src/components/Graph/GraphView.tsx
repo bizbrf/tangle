@@ -22,7 +22,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { toPng } from 'html-to-image';
 
-import type { WorkbookFile } from '../../types';
+import type { SheetReference, WorkbookFile } from '../../types';
 import { ARC_ROOM, CANVAS_ASPECT, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, PHONE_ASPECT, islandBounds, type Island } from '../../lib/islands';
 import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
@@ -366,8 +366,11 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
   );
 
   // Check if any loaded workbook has named ranges / Excel tables (for showing toggles)
-  const hasNamedRanges = useMemo(() => workbooks.some((wb) => wb.namedRanges.length > 0), [workbooks]);
-  const hasTables = useMemo(() => workbooks.some((wb) => wb.tables.length > 0), [workbooks]);
+  // Names and tables are drawn between the sheets of a link, so ones that no link goes through have nothing to show
+  const [hasNamedRanges, hasTables] = useMemo(() => {
+    const links = (test: (ref: SheetReference) => unknown) => workbooks.some((wb) => wb.sheets.some((s) => s.references.some(test)));
+    return [links((r) => r.namedRangeName), links((r) => r.tableName)];
+  }, [workbooks]);
 
   // ── Cycle detection ─────────────────────────────────────────────────────────
   // Circular references (a cell that depends on itself) come from the
@@ -1253,7 +1256,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
       <div ref={filterRowRef} style={{ position: 'absolute', left: canvasLeft, right: paneRight ? paneRight + 16 : 8, top: headerBottom - 38, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8, zIndex: 30, pointerEvents: 'none', transition: slide }}>
         {/* On a phone, held either way, the filters are one row that scrolls sideways, so they don't stack up over the graph */}
         <div data-testid="filter-strip" style={compact || short ? { flex: '0 0 100%', display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none', pointerEvents: 'auto', borderRadius: 18 } : { display: 'contents' }}>
-        <EdgeKindFilterBar scrolls={compact || short} filter={edgeKindFilter} onFilterChange={setEdgeKindFilter} showNamedRanges={showNamedRanges} showTables={showTables} counts={kindCounts} accessOnly={!fileWords.excel} />
+        <EdgeKindFilterBar scrolls={compact || short} filter={edgeKindFilter} onFilterChange={setEdgeKindFilter} showNamedRanges={showNamedRanges && hasNamedRanges} showTables={showTables && hasTables} counts={kindCounts} accessOnly={!fileWords.excel} />
         {(hasNamedRanges || hasTables) && (
           <div role="group" aria-label="Show as nodes" style={{ ...toolbarRowStyle, flexShrink: 0 }}>
             {hasNamedRanges && nodeToggle(showNamedRanges, C.emerald, 'Named ranges', () => setShowNamedRanges((v) => !v))}

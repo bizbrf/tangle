@@ -191,3 +191,23 @@ test('E2E-35: non-excel file shows error, input still available', async ({ page 
   // File input still present — app not crashed
   await expect(page.locator('input[type="file"]')).toBeAttached()
 })
+
+// E2E-115: The switch for names is there when a link goes through a name, not for names no other sheet reads
+test('E2E-115: Named ranges is offered only when a link goes through a name', async ({ page }) => {
+  const input = page.locator('input[type="file"]')
+  const book = (name: string, formula: string) => {
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, { '!ref': 'A1:A2', A1: { t: 'n', v: 1 }, A2: { t: 'n', v: 2 } }, 'Inputs')
+    XLSX.utils.book_append_sheet(wb, { '!ref': 'A1:A1', A1: { t: 'n', v: 1, f: formula } }, 'Model')
+    wb.Workbook = { Names: [{ Name: 'Rate', Ref: 'Inputs!$A$1' }] }
+    return [{ name, mimeType: 'application/octet-stream', buffer: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer }]
+  }
+  const toggle = page.getByRole('button', { name: 'Named ranges', exact: true })
+  await input.setInputFiles(book('Direct.xlsx', 'Inputs!A1*2'))
+  await waitForNodes(page)
+  await expect(toggle).toHaveCount(0)
+
+  await input.setInputFiles(book('Named.xlsx', 'Rate*2'))
+  await toggle.click()
+  await expect(page.locator('.react-flow__node').filter({ hasText: 'Rate' })).toHaveCount(1)
+})

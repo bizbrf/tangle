@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Named ranges and Tables switches only where they do something.** A workbook whose names no other sheet reads through still offered **Named ranges**, which drew nothing and added an empty filter. A workbook that reads names in other files, without names of its own, now has the switch.
 - **Numbered files read in number order.** Files Tangle only knows from formulas, and workbooks that start at the same step, were drawn 1, 10, 11, 2. The graph and the Matrix now list them 1, 2, 10, 11.
 - **Binary .xlsb files link to other files.** A formula in an `.xlsb` that read another file showed up as a read of a sheet called `SH33TJSSRC355`. It now links to the sheet and file it names.
 - **Old .xls files link to other files.** A formula in an Excel 97-2003 workbook that read another file showed up as a read of a sheet in its own workbook that isn't there, and the link between the two files was missing. Names from another file are still not followed in this format.

@@ -5,6 +5,7 @@ import { accessSections } from './neighbourSections';
 import { C, accessColor, accessLabel, alpha, nodeAccent, tileCount } from './constants';
 import { EDGE_KINDS } from './edge-helpers';
 import { LinkFacts, Row, Tile } from './StatsPanel';
+import { countLabel } from './statsWords';
 import { LinkFormulas } from './LinkFormulas';
 import { CellLookup } from './CellLookup';
 
@@ -378,7 +379,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
 
             {/* Headline numbers */}
             <div style={{ display: 'grid', gridTemplateColumns: `repeat(${node.data.workload && !node.data.access ? 3 : 2}, minmax(0, 1fr))`, gap: 6 }}>
-              {node.data.workload && !node.data.access && <Tile value={tileCount(node.data.workload.totalFormulas)} title={`${node.data.workload.totalFormulas.toLocaleString()} formulas`} label="Formulas" />}
+              {node.data.workload && !node.data.access && <Tile value={tileCount(node.data.workload.totalFormulas)} title={`${node.data.workload.totalFormulas.toLocaleString()} ${countLabel(node.data.workload.totalFormulas, 'formulas')}`} label={countLabel(node.data.workload.totalFormulas, 'Formulas')} />}
               <Tile value={node.data.outgoingCount} label={node.data.access ? 'Links out' : 'Feeds'} />
               <Tile value={node.data.incomingCount} label={node.data.access ? 'Links in' : 'Reads from'} />
             </div>

@@ -210,4 +210,8 @@ test('E2E-115: Named ranges is offered only when a link goes through a name', as
   await input.setInputFiles(book('Named.xlsx', 'Rate*2'))
   await toggle.click()
   await expect(page.locator('.react-flow__node').filter({ hasText: 'Rate' })).toHaveCount(1)
+
+  // With the workbook that reads the name hidden there is nothing to switch on
+  await page.getByTestId('file-list-item').filter({ hasText: 'Named.xlsx' }).getByRole('button', { name: /^Hide/ }).click()
+  await expect(toggle).toHaveCount(0)
 })

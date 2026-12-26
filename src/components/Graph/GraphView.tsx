@@ -368,9 +368,9 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
   // Check if any loaded workbook has named ranges / Excel tables (for showing toggles)
   // Names and tables are drawn between the sheets of a link, so ones that no link goes through have nothing to show
   const [hasNamedRanges, hasTables] = useMemo(() => {
-    const links = (test: (ref: SheetReference) => unknown) => workbooks.some((wb) => wb.sheets.some((s) => s.references.some(test)));
+    const links = (test: (ref: SheetReference) => unknown) => workbooks.some((wb) => !hiddenFiles?.has(wb.name) && wb.sheets.some((s) => s.references.some(test)));
     return [links((r) => r.namedRangeName), links((r) => r.tableName)];
-  }, [workbooks]);
+  }, [workbooks, hiddenFiles]);
 
   // ── Cycle detection ─────────────────────────────────────────────────────────
   // Circular references (a cell that depends on itself) come from the

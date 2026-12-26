@@ -117,7 +117,7 @@ describe('formulas within a sheet', () => {
 
   it('says so when a sheet differs too much to list', () => {
     const changes = own((s) => column(s, (r) => `=A${r}*${r}`, 1, 2100), (s) => column(s, (r) => `=A${r}*${r + 1}`, 1, 2100));
-    expect(changes.map((c) => [c.cell, c.detail])).toEqual([['', 'Too many different formulas to list what changed']]);
+    expect(changes.map((c) => [c.cell, c.detail])).toEqual([['', 'Too many different formulas to compare']]);
   });
 
   it('agrees with comparing cell by cell', () => {

@@ -112,7 +112,7 @@ export function compareVersions(before: WorkbookFile, after: WorkbookFile): Chan
 
     const own = compareOwn(was.ownFormulas, sheet.ownFormulas, new Set(oldFormulas.keys()), new Set(newFormulas.keys()));
     if (!own || was.ownFormulas?.cut || sheet.ownFormulas?.cut) {
-      out['own-formula'].push({ kind: 'own-formula', ...at, detail: 'Too many different formulas to list what changed' });
+      out['own-formula'].push({ kind: 'own-formula', ...at, detail: 'Too many different formulas to compare' });
     } else {
       for (const { cells, before: a, after: b } of own) {
         out['own-formula'].push({

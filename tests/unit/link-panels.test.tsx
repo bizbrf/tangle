@@ -34,12 +34,12 @@ function showLink(nodes: Node<NodeData>[], edges: Edge<EdgeData>[], selected: Ed
 
 describe('statistics', () => {
   it('STATS-01: a sheet missing from a loaded file is not counted as another file', () => {
-    const outside = (id: string, workbookName: string) => {
+    const outside = (id: string, workbookName: string, isFileNode: boolean) => {
       const n = sheet(id);
-      return { ...n, data: { ...n.data, workbookName, isExternal: true } };
+      return { ...n, data: { ...n.data, workbookName, isExternal: true, isFileNode } };
     };
     const book = { id: '1', name: 'Book.xlsx', originalName: 'Book.xlsx', sheets: [], namedRanges: [], tables: [] };
-    act(() => root.render(<StatsPanel workbooks={[book]} nodes={[sheet('A'), outside('Gone', 'Book.xlsx'), outside('Rates', 'Rates.xlsx')]} edges={[]} onClose={() => {}} />));
+    act(() => root.render(<StatsPanel workbooks={[book]} nodes={[sheet('A'), outside('Gone', 'Book.xlsx', false), outside('Rates', 'Rates.xlsx', true)]} edges={[]} onClose={() => {}} />));
     expect(host.textContent).toContain('External files1, not loaded');
   });
 });

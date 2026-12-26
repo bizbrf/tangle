@@ -93,9 +93,8 @@ export function StatsPanel({ workbooks, nodes, edges, cycleCount = 0, sheetLoopC
     for (const n of sheets) {
       if (n.data.outgoingCount > 0 && (!mostRead || n.data.outgoingCount > mostRead.data.outgoingCount)) mostRead = n;
     }
-    // A sheet a loaded file reads but doesn't have is drawn as external too, and is no other file
-    const loaded = new Set(workbooks.map((wb) => wb.name));
-    const externalFiles = new Set(nodes.filter((n) => n.data.isExternal && !loaded.has(n.data.workbookName)).map((n) => n.data.workbookName)).size;
+    // A file that isn't loaded is one file node. A sheet missing from a loaded file is drawn as external too, and is no other file
+    const externalFiles = new Set(nodes.filter((n) => n.data.isExternal && n.data.isFileNode).map((n) => n.data.workbookName)).size;
     const named = workbooks.flatMap((wb) => wb.namedRanges.map((r) => r.name));
 
     // References Tangle cannot follow: #REF! errors (in formulas and names) and INDIRECT built at run time

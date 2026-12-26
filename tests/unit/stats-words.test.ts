@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { statsWords } from '../../src/components/Graph/statsWords'
+import { countLabel, statsWords } from '../../src/components/Graph/statsWords'
 
 const excel = { format: undefined }
 const access = { format: 'access' as const }
@@ -16,6 +16,11 @@ describe('Statistics words for what is loaded', () => {
 
   it('counts one workbook in the singular', () => {
     expect(statsWords([excel]).files).toBe('Workbook')
+  })
+
+  it('counts one of anything in the singular', () => {
+    expect(['Sheets', 'Objects', 'Formulas', 'Queries'].map((w) => countLabel(1, w))).toEqual(['Sheet', 'Object', 'Formula', 'Query'])
+    expect(countLabel(0, 'Queries')).toBe('Queries')
   })
 
   it('keeps every tile label on one line', () => {

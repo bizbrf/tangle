@@ -4,7 +4,9 @@
 
 import type { WorkbookFile } from '../types';
 import { circularLabel, type CircularResult } from './circular';
+import { groupFormulas } from './formulaGroups';
 import { workbooksNamed } from './graph';
+import { pushTo } from './islands';
 import { csvField } from './linksCsv';
 import { maskStringLiterals } from './formulaText';
 
@@ -137,6 +139,30 @@ export function findProblems(workbooks: readonly WorkbookFile[], circular: Circu
   }
 
   return PROBLEM_KIND_ORDER.flatMap((kind) => out[kind]);
+}
+
+/** A row of the pane: a problem, or one formula's copies that all have it. */
+export interface ProblemRow {
+  /** With copies, as the first of them has it, and `cell` all their cells: `J5:J14, L5`. */
+  problem: Problem;
+  /** How many problems the row stands for. */
+  count: number;
+}
+
+/** The rows for problems of one kind. A formula filled into other cells is one row; the CSV has one for each cell. */
+export function problemRows(problems: readonly Problem[]): ProblemRow[] {
+  const inCell = (p: Problem) => (p.kind === 'broken' || p.kind === 'indirect') && p.cell !== '' && p.formula !== undefined;
+  const sheetOf = (p: Problem) => `${p.workbook}\u0000${p.sheet}`;
+  const bySheet = new Map<string, Problem[]>();
+  for (const p of problems) if (inCell(p)) pushTo(bySheet, sheetOf(p), p);
+  return problems.flatMap((problem) => {
+    if (!inCell(problem)) return [{ problem, count: 1 }];
+    // The first formula on a sheet brings all of that sheet's
+    const onSheet = bySheet.get(sheetOf(problem))!;
+    if (onSheet[0] !== problem) return [];
+    return groupFormulas(onSheet.map((p) => ({ sourceCell: p.cell, formula: p.formula!, targetCells: [] })))
+      .map(({ formula, cells, count }) => ({ problem: { ...problem, cell: cells.join(', '), formula, note: `=${formula}` }, count }));
+  });
 }
 
 const HEADER = ['Problem', 'Workbook', 'Sheet', 'Cell', 'Details', 'Formula'];

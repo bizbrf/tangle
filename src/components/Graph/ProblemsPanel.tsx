@@ -1,9 +1,19 @@
-import { PROBLEM_KINDS, PROBLEM_KIND_ORDER, problemPlace, type Problem, type ProblemKind } from '../../lib/problems';
+import { PROBLEM_KINDS, PROBLEM_KIND_ORDER, problemPlace, problemRows, type Problem, type ProblemKind } from '../../lib/problems';
 import { C } from './constants';
 import { PaneHeader, PaneSection } from './PaneList';
 import { formulaStyle, noteStyle, paneStyle } from './paneStyles';
 
+/** Ranges named in a row whose formula is copied about. */
+const RANGES = 3;
+
 const ERRORS = new Set<ProblemKind>(['circular', 'broken', 'missing-file']);
+
+/** Where a row's cells are: the first ranges, and how many more there are. */
+function placeOf(p: Problem): string {
+  const [first, ...rest] = p.cell.split(', ');
+  const more = rest.length - (RANGES - 1);
+  return [problemPlace({ ...p, cell: first }), ...rest.slice(0, RANGES - 1)].join(', ') + (more > 0 ? ` +${more}` : '');
+}
 
 /**
  * Everything in the loaded workbooks that needs a look, grouped by kind, with
@@ -36,13 +46,15 @@ export function ProblemsPanel({ problems, hiddenCount = 0, onClose, onExport, on
           testId={`problems-${kind}`}
           {...PROBLEM_KINDS[kind]}
           warn={ERRORS.has(kind)}
-          rows={problems.filter((p) => p.kind === kind).map((p) => ({
-            text: problemPlace(p),
+          count={problems.filter((p) => p.kind === kind).length}
+          rows={problemRows(problems.filter((p) => p.kind === kind)).map(({ problem: p, count }) => ({
+            text: placeOf(p),
             title: p.formula ? `=${p.formula}` : undefined,
-            onClick: p.sheet ? () => onOpenSheet(p.workbook, p.sheet, p.cell) : undefined,
+            onClick: p.sheet ? () => onOpenSheet(p.workbook, p.sheet, p.cell.split(', ')[0]) : undefined,
             note: kind !== 'unchecked' && (
               <div style={{ ...noteStyle, ...(p.note?.startsWith('=') ? formulaStyle : {}) }}>{p.note ?? p.detail}</div>
             ),
+            aside: count > 1 ? `${count.toLocaleString()} cells` : undefined,
           }))}
         />
       ))}

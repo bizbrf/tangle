@@ -9,6 +9,12 @@ describe('formulas shown with file names', () => {
     expect(displayFormula('=SUM([1]Data!B2:B9)+[1]!Rate', links)).toBe('=SUM([Prior.xlsx]Data!B2:B9)+[Prior.xlsx]!Rate')
   })
 
+  it('names it after a comma too, but not a column called 2', () => {
+    expect(displayFormula("=MIN(C6,[1]Financing!C15,'[2]Tax Rates'!B1,[1]!Rate)", links))
+      .toBe("=MIN(C6,[Prior.xlsx]Financing!C15,'[Bob''s Model.xlsx]Tax Rates'!B1,[Prior.xlsx]!Rate)")
+    expect(displayFormula('=SUM(Sales[[#Headers],[2]],[1]Data!A1)', links)).toBe('=SUM(Sales[[#Headers],[2]],[Prior.xlsx]Data!A1)')
+  })
+
   it('keeps quotes, and adds them where the file name needs them', () => {
     expect(displayFormula("='Balance Sheet'!B8-'[6]Accrued Expenses Detail'!C14", links))
       .toBe("='Balance Sheet'!B8-'[BS Recon - Accruals Oct 2026 v2.xlsx]Accrued Expenses Detail'!C14")

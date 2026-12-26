@@ -1183,6 +1183,11 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       )}
 
 
+      {/* Sheets moved up under the header fade out, so the title stays readable */}
+      {viewMode === 'graph' && (
+        <div aria-hidden="true" data-testid="header-fade" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: headerBottom + 8, zIndex: 6, pointerEvents: 'none', background: C.bg, maskImage: 'linear-gradient(to bottom, black 60%, transparent)', WebkitMaskImage: 'linear-gradient(to bottom, black 60%, transparent)' }} />
+      )}
+
       {/* Header: title, tools, statistics, search */}
       <header style={{ position: 'absolute', left: headerLeft, right: 8, top: 8, ...(compact ? { flexWrap: 'wrap', rowGap: COMPACT_ROW - 36 } : { height: 48 }), display: 'flex', alignItems: 'center', gap: 8, zIndex: 40, pointerEvents: 'none', transition: slide }}>
         {/* The first row on a phone; on a wider window one row holds everything */}

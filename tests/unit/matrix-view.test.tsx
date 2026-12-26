@@ -29,7 +29,7 @@ afterEach(() => { act(() => root?.unmount()); host?.remove(); root = null; host 
 
 function render(nodes: Node<NodeData>[], edges: Edge<EdgeData>[], emphasis: Emphasis | null = null, format?: 'access') {
   act(() => root!.render(
-    <MatrixView compact={false} nodes={nodes} edges={edges} selectedEdgeId={null} onSelectEdge={() => {}} emphasis={emphasis} words={statsWords([{ format }])} style={{}} />,
+    <MatrixView compact={false} pinHeading nodes={nodes} edges={edges} selectedEdgeId={null} onSelectEdge={() => {}} emphasis={emphasis} words={statsWords([{ format }])} style={{}} />,
   ));
 }
 
@@ -45,6 +45,20 @@ describe('MatrixView', () => {
     expect(host.querySelector('[role="status"]')).not.toBeNull();
     expect(() => render([sheet('A')], [])).not.toThrow();
     expect(host.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('MAT-10: a workbook too short for its name shows the part that tells it apart, or nothing', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const book = (name: string, sheets: number) => Array.from({ length: sheets }, (_, i) => {
+      const n = sheet(`${name}-${i}`);
+      return { ...n, data: { ...n.data, workbookName: name } };
+    });
+    // 40 sheets give 18px rows
+    render([...book('Entity-01 UK.xlsx', 3), ...book('Entity-02 US.xlsx', 3), ...book('Entity-03 Canada.xlsx', 3), ...book('Group.xlsx', 30), ...book('Rates.xlsx', 1)], []);
+    const strip = (name: string) => host!.querySelector(`[title="${name}"]`)!.textContent;
+    expect(['Entity-01 UK.xlsx', 'Entity-02 US.xlsx', 'Group.xlsx', 'Rates.xlsx'].map(strip)).toEqual(['01 UK', '02 US', 'Group', '']);
   });
 
   it('MAT-07: a query write cell says the query writes the table', () => {

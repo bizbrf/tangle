@@ -343,15 +343,16 @@ export function extractTables(wb: XLSX.WorkBook, parts: WorkbookParts = new Work
 export function displayFormula(formula: string, linkMap: ReadonlyMap<string, string>): string {
   if (linkMap.size === 0 || !formula.includes('[')) return formula;
   const masked = maskStringLiterals(formula);
-  // [n] opening a reference to another workbook: followed by its sheet and !, or by ! and a name
-  const re = /(?<![\w\][,#@])\[(\d+)\]/g;
+  // [n] opening a reference to another workbook: followed by its sheet and !, or by ! and a name.
+  // After a comma it can also be a column called 3: Sales[[#This Row],[3]]
+  const re = /(?<![\w\][#@])\[(\d+)\]/g;
   const UNQUOTED_SHEET = /^[^\s!'"(),;+\-*/^&=<>[\]]*!/;
   const QUOTED_SHEET = /^(?:[^']|'')*'!/;
   let out = '';
   let last = 0;
   for (const m of masked.matchAll(re)) {
     const file = linkMap.get(m[1]);
-    if (!file) continue;
+    if (!file || insideBrackets(masked, m.index)) continue;
     const rest = masked.slice(m.index + m[0].length);
     const quoted = formula[m.index - 1] === "'";
     const sheet = (quoted ? QUOTED_SHEET : UNQUOTED_SHEET).exec(rest)?.[0];

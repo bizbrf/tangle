@@ -50,6 +50,7 @@ src/
     matrix.ts          the who-reads-whom grid
     pathfinder.ts      paths between two sheets, and sheet loops
     cellGraph.ts       cell-level dependencies inside one workbook, found while parsing
+    ownFormulas.ts     the formulas that read their own sheet, one entry per formula and its copies
     circular.ts        circular references: cells that depend on themselves, across workbooks too
     search.ts          finds sheets, workbooks, names and tables by name
     storage.ts         the IndexedDB copies of your files

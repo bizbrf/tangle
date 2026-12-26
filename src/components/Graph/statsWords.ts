@@ -15,3 +15,8 @@ export function statsWords(workbooks: Pick<WorkbookFile, 'format'>[]) {
   if (excel === 0) return { excel: false, files: access === 1 ? 'Database' : 'Databases', sheets: 'Objects', sheetsTitle: 'tables, linked tables and queries', formulas: 'Queries', hidden: 'Hidden databases', file: 'database', sheet: 'object', loops: 'Objects that read each other', loop: 'object loop', cells: false };
   return { excel: true, files: 'Files', sheets: 'Sheets', sheetsTitle: 'Excel sheets, and Access tables and queries', formulas: 'Formulas', hidden: 'Hidden files', file: 'file', sheet: 'sheet', ...SHEET_LOOPS };
 }
+
+/** A tile's label for its count: 1 Sheet, 2 Sheets, 1 Query. */
+export function countLabel(count: number, plural: string): string {
+  return count === 1 ? plural.replace(/ies$/, 'y').replace(/s$/, '') : plural;
+}

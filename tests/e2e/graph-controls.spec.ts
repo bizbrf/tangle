@@ -154,6 +154,8 @@ test('E2E-110: a big Matrix opens where its links are', async ({ page }) => {
     }).map((cell) => cell.getAttribute('aria-pressed'))
   })
   await expect.poll(async () => (await inView()).length).toBeGreaterThan(0)
+  // The heading and sort buttons stay above the grid
+  await expect(page.getByRole('button', { name: 'Depth', exact: true })).toBeInViewport({ ratio: 1 })
   for (const sort of ['Most links', 'Depth']) {
     await page.getByRole('button', { name: sort, exact: true }).click()
     await expect.poll(async () => (await inView()).length).toBeGreaterThan(0)

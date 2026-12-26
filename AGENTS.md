@@ -38,6 +38,7 @@ src/lib/              the core: plain TypeScript, no React
   shiftFormula.ts     moves a formula's relative references, as copying it does
   formulaGroups.ts    the formulas behind a link, copies of one formula as one entry
   cellLinks.ts        which formulas on other sheets read a cell, and what it reads from them
+  ownFormulas.ts      a sheet's formulas that read the sheet itself, copies kept as one, for looking up a cell
   importFile.ts       picks the Excel or Access reader by extension; refuses bytes that aren't a workbook
   parseAsync.ts       parses imports in Web Workers (parseWorker.ts), a few at a time; on the page where workers can't run
   sheetOrder.ts       the order sheets are listed in: by workbook, then Excel's tab order

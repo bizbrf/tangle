@@ -91,6 +91,8 @@ export interface ParsedSheet {
   sheetName: string;
   references: SheetReference[];
   workload: SheetWorkload;
+  /** The formulas that read cells of this same sheet, which `references` leaves out. */
+  ownFormulas?: OwnFormulas;
   /** Set when the "sheet" is a table or query of an Access database. */
   access?: AccessObject;
   /** Hidden in Excel: `hidden` (Unhide lists it) or `very` (only VBA can show it). */
@@ -99,6 +101,25 @@ export interface ParsedSheet {
   issues?: CellIssue[];
   /** Flagged cells past MAX_ISSUE_CELLS, counted but not listed. */
   unlistedIssues?: Record<CellIssue['kind'], number>;
+}
+
+export interface OwnFormulas {
+  formulas: OwnFormula[];
+  /** The sheet has more different formulas than are kept. */
+  cut?: boolean;
+}
+
+/** A formula that reads its own sheet, and the cells it and its copies fill. */
+export interface OwnFormula {
+  /** As its first cell has it. */
+  formula: string;
+  cell: string;
+  /** Every cell with a copy, the first included, as ranges. */
+  cells: string[];
+  /** The ranges on its own sheet the first cell reads; in the copies, the parts without a $ move along. */
+  reads: string[];
+  /** An array formula: one formula whose results fill `cells`. */
+  array?: true;
 }
 
 /** A formula cell Tangle flags: a `#REF!` error, or an INDIRECT whose address is built when Excel calculates. */

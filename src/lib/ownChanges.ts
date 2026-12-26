@@ -14,13 +14,15 @@ export interface OwnChange {
   after?: string;
 }
 
-/** Changed ranges looked at per sheet, before the list would be too long to read anyway. */
+/** Changed ranges per sheet, looked at or listed, before the list would be too long to read anyway. */
 const MAX_PIECES = 2_000;
+
+const meet = (a: Box, b: Box) => a.c1 <= b.c2 && a.c2 >= b.c1 && a.r1 <= b.r2 && a.r2 >= b.r1;
 
 /** What is left of the boxes outside `cut`. */
 function outside(boxes: Box[], cut: Box): Box[] {
   return boxes.flatMap((b) => {
-    if (cut.c1 > b.c2 || cut.c2 < b.c1 || cut.r1 > b.r2 || cut.r2 < b.r1) return [b];
+    if (!meet(b, cut)) return [b];
     const r1 = Math.max(b.r1, cut.r1), r2 = Math.min(b.r2, cut.r2);
     return [
       { ...b, r2: cut.r1 - 1 }, { ...b, r1: cut.r2 + 1 },
@@ -29,16 +31,18 @@ function outside(boxes: Box[], cut: Box): Box[] {
   });
 }
 
-const minus = (boxes: Box[], cuts: Box[]) => cuts.reduce(outside, boxes);
+/** What is left of a box outside all of `cuts`. */
+const minus = (box: Box, cuts: Box[]) => cuts.filter((cut) => meet(box, cut)).reduce(outside, [box]);
 
 interface Filled { formula: OwnFormula; ranges: Set<string> }
 
 /** A sheet's formulas by what their copies have in common, without those that also read another place. */
-function byPattern(own: OwnFormulas | undefined, linking: ReadonlySet<string>): Map<string, Filled> {
+function byPattern(own: OwnFormulas | undefined, linking: ReadonlyMap<string, string>): Map<string, Filled> {
   const out = new Map<string, Filled>();
   for (const formula of own?.formulas ?? []) {
     if (linking.has(formula.cell)) continue;
-    const key = `${formula.array ? 'array' : ''}\u0000${copyPattern(formula.formula, parseAddress(formula.cell)!)}`;
+    // All cells of an array have the one text, which doesn't move along with them
+    const key = formula.array ? `array\u0000${formula.formula}` : copyPattern(formula.formula, parseAddress(formula.cell)!);
     const known = out.get(key);
     if (known) for (const range of formula.cells) known.ranges.add(range);
     else out.set(key, { formula, ranges: new Set(formula.cells) });
@@ -50,10 +54,11 @@ interface Piece { formula: OwnFormula; box: Box }
 
 /**
  * The cells whose own-sheet formula differs, by ranges that had one formula and now have one other. `linkingBefore` and
- * `linkingAfter` are the cells whose formula also reads another sheet or file, which are compared elsewhere.
+ * `linkingAfter` are the cells whose formula also reads another sheet or file, which are compared elsewhere, each with
+ * the cells its result fills.
  * Null when too much differs to list.
  */
-export function compareOwn(before: OwnFormulas | undefined, after: OwnFormulas | undefined, linkingBefore: ReadonlySet<string>, linkingAfter: ReadonlySet<string>): OwnChange[] | null {
+export function compareOwn(before: OwnFormulas | undefined, after: OwnFormulas | undefined, linkingBefore: ReadonlyMap<string, string>, linkingAfter: ReadonlyMap<string, string>): OwnChange[] | null {
   const old = byPattern(before, linkingBefore), now = byPattern(after, linkingAfter);
   const gone: Piece[] = [], added: Piece[] = [];
   for (const key of new Set([...old.keys(), ...now.keys()])) {
@@ -62,13 +67,18 @@ export function compareOwn(before: OwnFormulas | undefined, after: OwnFormulas |
     const onlyA = [...(a?.ranges ?? [])].filter((r) => !b?.ranges.has(r)).map((r) => rangeBox(r)!);
     const onlyB = [...(b?.ranges ?? [])].filter((r) => !a?.ranges.has(r)).map((r) => rangeBox(r)!);
     if (onlyA.length + onlyB.length > MAX_PIECES) return null;
-    if (a) for (const box of minus(onlyA, onlyB)) gone.push({ formula: a.formula, box });
-    if (b) for (const box of minus(onlyB, onlyA)) added.push({ formula: b.formula, box });
-    if (gone.length + added.length > MAX_PIECES) return null;
+    for (const [mine, from, others, into] of [[onlyA, a, onlyB, gone], [onlyB, b, onlyA, added]] as const) {
+      for (const range of mine) {
+        for (const box of minus(range, others)) into.push({ formula: from!.formula, box });
+        if (gone.length + added.length > MAX_PIECES) return null;
+      }
+    }
   }
 
   const changes = new Map<string, { before?: OwnFormula; after?: OwnFormula; boxes: Box[] }>();
+  let listed = 0;
   const add = (was: OwnFormula | undefined, is: OwnFormula | undefined, box: Box) => {
+    listed++;
     const key = `${was?.cell ?? ''}|${is?.cell ?? ''}`;
     const entry = changes.get(key);
     if (entry) entry.boxes.push(box);
@@ -76,19 +86,27 @@ export function compareOwn(before: OwnFormulas | undefined, after: OwnFormulas |
   };
   for (const g of gone) {
     for (const n of added) {
+      if (!meet(g.box, n.box)) continue;
       const both = { c1: Math.max(g.box.c1, n.box.c1), c2: Math.min(g.box.c2, n.box.c2), r1: Math.max(g.box.r1, n.box.r1), r2: Math.min(g.box.r2, n.box.r2) };
-      if (both.c1 <= both.c2 && both.r1 <= both.r2) add(g.formula, n.formula, both);
+      add(g.formula, n.formula, both);
     }
+    if (listed > MAX_PIECES) return null;
   }
-  const linkBoxes = (cells: ReadonlySet<string>) => compactBoxes([...cells].flatMap((c) => rangeBox(c) ?? []));
+  const linkBoxes = (cells: ReadonlyMap<string, string>) => compactBoxes([...cells.values()].flatMap((c) => rangeBox(c) ?? []));
   // A cell that began or stopped reading another place is listed with the linking formulas
   if (gone.length) {
     const cuts = [...added.map((p) => p.box), ...linkBoxes(linkingAfter)];
-    for (const { formula, box } of gone) for (const left of minus([box], cuts)) add(formula, undefined, left);
+    for (const { formula, box } of gone) {
+      for (const left of minus(box, cuts)) add(formula, undefined, left);
+      if (listed > MAX_PIECES) return null;
+    }
   }
   if (added.length) {
     const cuts = [...gone.map((p) => p.box), ...linkBoxes(linkingBefore)];
-    for (const { formula, box } of added) for (const left of minus([box], cuts)) add(undefined, formula, left);
+    for (const { formula, box } of added) {
+      for (const left of minus(box, cuts)) add(undefined, formula, left);
+      if (listed > MAX_PIECES) return null;
+    }
   }
 
   const as = (formula: OwnFormula | undefined, first: Box) => {

@@ -43,7 +43,7 @@ export function ChangesPanel({ versions, onClose, onExport, onOpenSheet }: {
             <div style={{ fontSize: 11, color: C.textSecondary, marginTop: 2 }}>
               {changes.length > 0
                 ? 'Compared with the version it replaced. Values aren’t compared.'
-                : 'Same sheets, formulas and names as the version it replaced. Values aren’t compared.'}
+                : 'Same sheets, formulas and names as the version it replaced. Values, and formulas that read no cells, aren’t compared.'}
             </div>
           </div>
           {CHANGE_KIND_ORDER.filter((kind) => changes.some((c) => c.kind === kind)).map((kind) => (

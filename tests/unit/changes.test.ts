@@ -1,10 +1,12 @@
 // What differs between two versions of a workbook.
 import { describe, expect, it } from 'vitest';
+import * as XLSX from 'xlsx';
 import { changesToCsv, compareVersions, type Change } from '../../src/lib/changes';
 import { rangeBox } from '../../src/lib/cellGraph';
+import { OwnFormulaList } from '../../src/lib/ownFormulas';
 import { parseWorkbookFromBuffer } from '../../src/lib/parser';
 import { Book, toXlsx } from '../fixtures/models/xlsx-writer';
-import type { WorkbookFile } from '../../src/types';
+import type { SheetReference, WorkbookFile } from '../../src/types';
 
 function parse(build: (b: Book) => void): WorkbookFile {
   const b = new Book('Plan.xlsx');
@@ -118,6 +120,44 @@ describe('formulas within a sheet', () => {
   it('says so when a sheet differs too much to list', () => {
     const changes = own((s) => column(s, (r) => `=A${r}*${r}`, 1, 2100), (s) => column(s, (r) => `=A${r}*${r + 1}`, 1, 2100));
     expect(changes.map((c) => [c.cell, c.detail])).toEqual([['', 'Too many different formulas to compare']]);
+  });
+
+  it('says so when rows of formulas replace columns and nearly every cell is a change of its own', () => {
+    const grid = (formula: (c: number, r: number) => string) => (s: ReturnType<Book['sheet']>) => {
+      for (let c = 0; c < 50; c++) for (let r = 0; r < 50; r++) s.set(`${XLSX.utils.encode_col(c + 5)}${r + 1}`, formula(c, r));
+    };
+    const changes = own(grid((c) => `=$A$1*${c}`), grid((_, r) => `=$A$1+${r}`));
+    expect(changes.map((c) => [c.cell, c.detail])).toEqual([['', 'Too many different formulas to compare']]);
+  });
+
+  describe('array formulas', () => {
+    type Arrays = Array<[range: string, formula: string]>;
+    const sheet = (arrays: Arrays) => {
+      const wb = parse((b) => { b.sheet('Other').set('A1', 1); b.sheet('S').set('A1', 1); });
+      const list = new OwnFormulaList();
+      const s = wb.sheets.find((x) => x.sheetName === 'S')!;
+      const references: SheetReference[] = [];
+      for (const [range, formula] of arrays) {
+        const cell = range.split(':')[0];
+        if (formula.startsWith('Other!')) references.push({ targetWorkbook: null, targetSheet: 'Other', cells: ['A1'], formula, sourceCell: cell, outputCells: range });
+        else list.add(cell, formula, [formula.replace(/[*(].*|SUM/g, '')], [], range);
+      }
+      return { ...wb, sheets: wb.sheets.map((x) => (x === s ? { ...s, references, ownFormulas: list.result() } : x)) };
+    };
+    const rows = (before: Arrays, after: Arrays) => compareVersions(sheet(before), sheet(after)).filter((c) => c.kind === 'own-formula').map((c) => [c.cell, c.before, c.after]);
+
+    it('shows the text of the array that changed, not of one like it', () => {
+      expect(rows([['C1:C2', 'A1:A2'], ['C3:C4', 'A3:A4']], [['C1:C2', 'A1:A2'], ['C3:C4', 'A3:A4*2']])).toEqual([['C3:C4', 'A3:A4', 'A3:A4*2']]);
+    });
+
+    it('notices one that moved along with what it reads', () => {
+      expect(rows([['C1:C3', 'A1:A3']], [['C2:C4', 'A2:A4']])).toEqual([['C1', 'A1:A3', undefined], ['C2:C3', 'A1:A3', 'A2:A4'], ['C4', undefined, 'A2:A4']]);
+    });
+
+    it('leaves all cells of one that now reads another sheet to the other list', () => {
+      expect(rows([['C1:C3', 'A1:A3*2']], [['C1:C3', 'Other!A1:A3*2']])).toEqual([]);
+      expect(rows([['C1:C3', 'Other!A1:A3*2']], [['C1:C3', 'A1:A3*2']])).toEqual([]);
+    });
   });
 
   it('agrees with comparing cell by cell', () => {

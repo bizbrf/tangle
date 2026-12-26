@@ -74,6 +74,11 @@ function formulasOf(sheet: ParsedSheet): Map<string, string> {
   return new Map(sheet.references.filter((r) => r.formula).map((r) => [r.sourceCell, r.formula]));
 }
 
+/** The cells whose formula reads another place, each with the cells its result fills. */
+function linkingCells(sheet: ParsedSheet): Map<string, string> {
+  return new Map(sheet.references.filter((r) => r.formula).map((r) => [r.sourceCell, r.outputCells ?? r.sourceCell]));
+}
+
 const hiddenWord = (sheet: ParsedSheet) => (sheet.hidden === 'very' ? 'Very hidden' : sheet.hidden ? 'Hidden' : 'Shown');
 
 /** Compares two versions of a workbook. Sheets and names are matched as Excel does, in any case. */
@@ -110,7 +115,7 @@ export function compareVersions(before: WorkbookFile, after: WorkbookFile): Chan
       });
     }
 
-    const own = compareOwn(was.ownFormulas, sheet.ownFormulas, new Set(oldFormulas.keys()), new Set(newFormulas.keys()));
+    const own = compareOwn(was.ownFormulas, sheet.ownFormulas, linkingCells(was), linkingCells(sheet));
     if (!own || was.ownFormulas?.cut || sheet.ownFormulas?.cut) {
       out['own-formula'].push({ kind: 'own-formula', ...at, detail: 'Too many different formulas to compare' });
     } else {

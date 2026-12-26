@@ -16,12 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Problems lists a copied formula once.** An INDIRECT or `#REF!` filled down a column took a row for every cell. It is now one row with the cells it fills; the CSV still has a line for each.
-- **Big files respond sooner.** Every time files were added or hidden, or named ranges or tables switched on, Tangle also worked out an older layout nobody was looking at. A 300-query database or a 40-sheet workbook with 100,000 links now takes well under half the time.
+- **Big files respond sooner.** Every time files were added or hidden, or named ranges or tables switched on, Tangle also worked out an older layout nobody was looking at. A 300-query database or a 40-sheet workbook with 100,000 links now takes well under half the time. Arranging the sheets themselves is four times faster on such a database.
 - **Tangle works on a phone.** In a narrow window the header, search and Statistics lay on top of each other. The header now takes two rows, the link filters scroll sideways, and Statistics, Problems and a sheet's details open as a sheet along the bottom, with the graph moved clear of it. Workbooks stack below each other there, so sheets are up to twice as big. The file list opens over the graph, and a tap beside it closes it.
 - **A phone on its side shows more graph.** In a very short window the link filters keep to one row, the legend is gone and Statistics waits to be opened, so the graph gets about twice the room.
 - **Links between two workbooks run together.** On a busy graph, three or more links from one workbook to another now join into one line between their islands and fan out to their sheets inside, so you can see at a glance which file feeds which. The more links, the stronger the line. Point at a link's end to trace it, or at a sheet to draw its own links straight to where they go.
 - **Copied formulas are listed once.** A link's details repeated a formula for every cell it was filled into, 1,200 times over on a big model, in a small scrolling box. Each distinct formula now shows once, with the cells it fills and the cells it reads, so the one that breaks the pattern stands out.
+- **Problems lists a copied formula once.** An INDIRECT or `#REF!` filled down a column took a row for every cell. It is now one row with the cells it fills; the CSV still has a line for each.
+- **Big files respond sooner.** Every time files were added or hidden, or named ranges or tables switched on, Tangle also worked out an older layout nobody was looking at. A 300-query database or a 40-sheet workbook with 100,000 links now takes well under half the time.
 
 ### Fixed
 

@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { SheetReference, WorkbookFile } from '../../src/types'
 import { buildGraph, type EdgeData, type NodeData } from '../../src/lib/graph'
+import { islandsLayout } from '../../src/lib/islands'
 import { buildMatrix, cellKey } from '../../src/lib/matrix'
 
 function ref(targetWorkbook: string | null, targetSheet: string): SheetReference {
@@ -42,6 +43,15 @@ describe('buildMatrix', () => {
     for (const sort of ['workbook', 'links', 'depth'] as const) {
       expect(names(buildMatrix(g.nodes, g.edges, sort).order)).toEqual(['Ledger', ...months])
     }
+  })
+
+  it('MAT-ORD-01: numbered files read in number order, in the matrix and on the canvas', () => {
+    const files = Array.from({ length: 12 }, (_, i) => `Region ${i + 1}.xlsx`)
+    const g = buildGraph([workbook('Group.xlsx', { Total: files.map((f) => ref(f, 'Sales')) })])
+    expect(buildMatrix(g.nodes, g.edges, 'workbook').bands.map((b) => b.workbookName)).toEqual(['Group.xlsx', ...files])
+    const laid = islandsLayout(g.nodes, g.edges).filter((n) => n.data.isExternal)
+    const reading = [...laid].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+    expect(reading.map((n) => n.data.workbookName)).toEqual(files)
   })
 
   it('MAT-01: a cell means the row reads from the column, with its reference count and kind', () => {

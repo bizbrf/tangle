@@ -2,7 +2,7 @@ import type { Node, Edge } from '@xyflow/react';
 import type { EdgeData, EdgeKind, NodeData } from './graph';
 import { flowDepths } from './islands';
 import { stronglyConnected } from './pathfinder';
-import { compareSheets } from './sheetOrder';
+import { compareNames, compareSheets } from './sheetOrder';
 
 /** How the matrix orders its rows (and, the same way, its columns). */
 export type MatrixSort = 'workbook' | 'links' | 'depth';
@@ -86,7 +86,7 @@ export function buildMatrix(nodes: Node<NodeData>[], edges: Edge<EdgeData>[], so
       // Mean depth, so one stand-alone sheet does not pull a whole workbook to the front.
       first: members.reduce((sum, m) => sum + depth.get(m.id)!, 0) / members.length,
     }));
-    books.sort((a, b) => Number(a.external) - Number(b.external) || a.first - b.first || a.name.localeCompare(b.name));
+    books.sort((a, b) => Number(a.external) - Number(b.external) || a.first - b.first || compareNames(a.name, b.name));
     order = [];
     for (const book of books) {
       bands.push({ workbookName: book.name, external: book.external, start: order.length, count: book.members.length });

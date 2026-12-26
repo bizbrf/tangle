@@ -28,12 +28,17 @@ function upperCase(formula: string): string {
   return formula.replace(/"(?:[^"]|"")*"|[^"]+/g, (part) => (part.startsWith('"') ? part : part.toUpperCase()));
 }
 
+/** What copies of a formula have in common: the formula as it would be in one far-off cell. References in lower case stay as they are. */
+export function copyPattern(formula: string, at: { col: number; row: number }): string {
+  return shiftFormula(formula, FAR_COL - at.col, FAR_ROW - at.row);
+}
+
 /** One entry per distinct formula, in the order the first of each comes. */
 export function groupFormulas(references: readonly EdgeReference[]): FormulaGroup[] {
   const groups = new Map<string, { formula: string; sheet?: string; inCells: boolean; cells: Set<string>; reads: Set<string> }>();
   for (const { sourceCell, outputCells, formula, targetCells, sourceNode } of references) {
     const at = parseAddress(sourceCell);
-    const pattern = at ? shiftFormula(upperCase(formula), FAR_COL - at.col, FAR_ROW - at.row) : `${sourceCell}\u0000${formula}`;
+    const pattern = at ? copyPattern(upperCase(formula), at) : `${sourceCell}\u0000${formula}`;
     const key = `${sourceNode ?? ''}\u0000${pattern}`;
     let group = groups.get(key);
     if (!group) groups.set(key, (group = { formula, sheet: sourceNode, inCells: at !== null, cells: new Set(), reads: new Set() }));
@@ -59,10 +64,15 @@ export function compactRanges(ranges: Iterable<string>): string[] {
     if (box) boxes.push(box);
     else other.add(range);
   }
+  return [...compactBoxes(boxes).map(boxRange), ...other];
+}
+
+/** The same for boxes. */
+export function compactBoxes(boxes: Box[]): Box[] {
   const down = join(boxes, (b) => `${b.c1}:${b.c2}`, 'r1', 'r2');
   const across = join(down, (b) => `${b.r1}:${b.r2}`, 'c1', 'c2');
   across.sort((a, b) => a.r1 - b.r1 || a.c1 - b.c1);
-  return [...across.map(boxRange), ...other];
+  return across;
 }
 
 /** Joins boxes of the same extent one way that touch or overlap the other way, from `lo` to `hi`. */

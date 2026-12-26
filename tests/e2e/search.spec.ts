@@ -50,7 +50,7 @@ test('E2E-89: results can be picked with the arrows or the mouse', async ({ page
   await expect(page.getByTestId('search-results')).toBeHidden()
 })
 
-test('E2E-108: searching a cell lists the formulas on other sheets that read it', async ({ page }) => {
+test('E2E-108: searching a cell lists the formulas that read it, on its own sheet and on others', async ({ page }) => {
   const field = page.getByRole('combobox')
   await field.fill('macro!c6')
   await expect(page.getByRole('option')).toHaveText(/Macro!C6/)
@@ -64,6 +64,7 @@ test('E2E-108: searching a cell lists the formulas on other sheets that read it'
   await expect(page.getByTestId('detail-panel')).toContainText('Operating-Model.xlsx')
   await expect(page.getByTestId('cell-lookup-input')).toHaveValue('C19')
   await expect(page.getByTestId('cell-reads')).toContainText('Macro')
+  await expect(page.getByTestId('own-read-by').getByRole('button', { name: 'C20' })).toBeVisible()
   // And from there to the link between them, with both its sheets in view
   await page.getByTestId('cell-reads').getByRole('button', { name: /^Macro/ }).click()
   await expect(page.getByTestId('edge-title')).toHaveText('Debt Schedule reads Macro')
@@ -73,7 +74,7 @@ test('E2E-108: searching a cell lists the formulas on other sheets that read it'
   // Another cell, one nothing reads, and Escape empties the field without closing the pane
   const cell = page.getByTestId('cell-lookup-input')
   await cell.fill('zz9')
-  await expect(page.getByTestId('cell-lookup')).toContainText('No other sheet reads ZZ9')
+  await expect(page.getByTestId('cell-lookup')).toContainText('No formula reads ZZ9')
   await cell.fill('rate')
   await expect(page.getByTestId('cell-lookup')).toContainText('Type a cell or range')
   await cell.press('Escape')

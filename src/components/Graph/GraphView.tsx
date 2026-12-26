@@ -1338,6 +1338,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
               onNavigateToNode={handleNavigateToNode}
               onOpenLink={openLink}
               onTrace={traceCellsOf}
+              ownFormulasOf={({ workbookName, sheetName }) => workbooks.find((wb) => wb.name === workbookName)?.sheets.find((s) => s.sheetName === sheetName)?.ownFormulas}
               lookup={lookup && lookup.nodeId === selectedNodes[0]?.id ? lookup.cells : ''}
               onLookup={(cells) => setLookup({ nodeId: selectedNodes[0].id, cells })}
               pathActive={pathResult !== null}

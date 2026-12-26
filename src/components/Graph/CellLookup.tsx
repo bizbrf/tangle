@@ -1,10 +1,13 @@
-// Look up a cell of the selected sheet: the formulas on other sheets that read it, and what it reads.
+// Look up a cell of the selected sheet: the formulas that read it, on the sheet itself and on others, and what it reads.
 
 import { useMemo, useState } from 'react';
 import type { Edge } from '@xyflow/react';
+import type { OwnFormulas } from '../../types';
+import type { FormulaGroup } from '../../lib/formulaGroups';
 import type { EdgeData } from '../../lib/graph';
 import { boxRange } from '../../lib/cellGraph';
 import { parseCells, traceCells, type CellLinks } from '../../lib/cellLinks';
+import { traceOwn } from '../../lib/ownFormulas';
 import { C } from './constants';
 import { FormulaCard } from './LinkFormulas';
 import { noteStyle, pillStyle } from './paneStyles';
@@ -16,12 +19,14 @@ const SHEETS = 5;
 
 const hintStyle = { ...noteStyle, color: C.textMuted, margin: '6px 4px 0' };
 
-export function CellLookup({ nodeId, value, onChange, edges, sheetLabel, onOpenLink, traceOn }: {
+export function CellLookup({ nodeId, value, onChange, edges, own, sheetLabel, onOpenLink, traceOn }: {
   nodeId: string;
   /** The cell or range as typed. */
   value: string;
   onChange: (value: string) => void;
   edges: Edge<EdgeData>[];
+  /** The sheet's formulas that read the sheet itself. */
+  own?: OwnFormulas;
   /** What to call a linked sheet, and its workbook when that is another one. */
   sheetLabel: (nodeId: string) => { name: string; workbook: string | null };
   onOpenLink?: (edgeId: string) => void;
@@ -31,12 +36,26 @@ export function CellLookup({ nodeId, value, onChange, edges, sheetLabel, onOpenL
   const [expanded, setExpanded] = useState(false);
   const box = useMemo(() => parseCells(value), [value]);
   const trace = useMemo(() => (box ? traceCells(nodeId, box, edges) : null), [box, nodeId, edges]);
+  const onSheet = useMemo(() => (box ? traceOwn(own, box) : null), [box, own]);
   const cells = box ? boxRange(box) : '';
   const one = /^[A-Z]+\d+$/.test(cells);
 
-  const sheets = (title: string, links: CellLinks[]) => links.length > 0 && (
+  const here = traceOn(nodeId);
+  const heading = (title: string, onThis: number, others: number) => {
+    const rest = `${others.toLocaleString()} ${onThis ? 'other' : 'sheet'}${others === 1 ? '' : 's'}`;
+    const where = onThis && others ? `this sheet and ${rest}` : onThis ? 'this sheet' : rest;
+    return `${cells} ${title === 'Reads' ? (one ? 'reads' : 'read') : one ? 'is read by' : 'are read by'} ${where}`;
+  };
+
+  const sheets = (title: string, links: CellLinks[], own: FormulaGroup[]) => links.length + own.length > 0 && (
     <div data-testid={`cell-${title === 'Reads' ? 'reads' : 'read-by'}`} style={{ marginTop: 10 }}>
-      <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, marginLeft: 4 }}>{title === 'Reads' ? `${cells} ${one ? 'reads' : 'read'}` : `${cells} ${one ? 'is' : 'are'} read by`} {links.length === 1 ? '1 sheet' : `${links.length.toLocaleString()} sheets`}</div>
+      <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, marginLeft: 4 }}>{heading(title, own.length, links.length)}</div>
+      {own.length > 0 && (
+        <div data-testid={title === 'Reads' ? 'own-reads' : 'own-read-by'} style={{ marginTop: links.length > 0 ? 8 : 0 }}>
+          {links.length > 0 && <div style={{ fontSize: 12, color: C.textPrimary, padding: '0 4px' }}>This sheet</div>}
+          <FormulaCard key={cells} groups={own} limit={SHOWN} lookUpReads={here} lookUpCells={() => here} />
+        </div>
+      )}
       {links.slice(0, expanded ? undefined : SHEETS).map((link) => {
         const { name, workbook } = sheetLabel(link.id);
         return (
@@ -86,11 +105,12 @@ export function CellLookup({ nodeId, value, onChange, edges, sheetLabel, onOpenL
       </label>
       <div aria-live="polite">
         {value.trim() && !trace && <div style={hintStyle}>Type a cell or range, such as B4 or B4:D9.</div>}
-        {trace && (
+        {trace && onSheet && (
           <>
-            {trace.readBy.length === 0 && <div style={hintStyle}>No other sheet reads {cells}. Formulas on this sheet itself aren’t checked.</div>}
-            {sheets('Read by', trace.readBy)}
-            {sheets('Reads', trace.reads)}
+            {trace.readBy.length + onSheet.readBy.length === 0 && <div style={hintStyle}>No formula reads {cells}.</div>}
+            {sheets('Read by', trace.readBy, onSheet.readBy)}
+            {sheets('Reads', trace.reads, onSheet.reads)}
+            {own?.cut && <div style={hintStyle}>This sheet has too many different formulas to keep them all, so some that read it here may be missing.</div>}
             {trace.unsure > 0 && (
               <div style={hintStyle}>
                 {trace.unsure === 1 ? '1 formula reads' : `${trace.unsure.toLocaleString()} formulas read`} this sheet through a name whose cells aren’t known, so {trace.unsure === 1 ? 'it isn’t' : 'they aren’t'} listed.

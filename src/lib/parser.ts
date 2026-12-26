@@ -1,7 +1,8 @@
 import * as XLSX from 'xlsx';
-import type { WorkbookFile, ParsedSheet, SheetReference, SheetWorkload, NamedRange, NamedRangeTarget, ExcelTable, CellIssue } from '../types';
+import type { WorkbookFile, ParsedSheet, SheetReference, SheetWorkload, NamedRange, NamedRangeTarget, ExcelTable, CellIssue, OwnFormulas } from '../types';
 import { EXCEL_EXT_RE } from './fileKinds';
 import { maskStringLiterals } from './formulaText';
+import { OwnFormulaList, pinned, tableRange } from './ownFormulas';
 import { analyzeCells, boxRange, rangeBox, structuredRanges, type FormulaDeps } from './cellGraph';
 
 export { structuredRanges };
@@ -388,11 +389,12 @@ export function extractReferences(
   externalLinks: ReadonlyMap<string, ExternalLink> = new Map(),
   /** When given, receives each formula cell with every range it reads, for the cell-level check. */
   deps?: FormulaDeps[],
-): { references: SheetReference[]; workload: SheetWorkload; issues: CellIssue[]; unlisted: Record<CellIssue['kind'], number> } {
+): { references: SheetReference[]; workload: SheetWorkload; issues: CellIssue[]; unlisted: Record<CellIssue['kind'], number>; own?: OwnFormulas } {
   const refs: SheetReference[] = [];
   const workload: SheetWorkload = { totalFormulas: 0, withinSheetRefs: 0, crossSheetRefs: 0, crossFileRefs: 0, brokenRefs: 0, indirectRefs: 0 };
   const issues: CellIssue[] = [];
   const unlisted = { broken: 0, indirect: 0 };
+  const ownList = deps ? new OwnFormulaList() : null;
   if (!sheet) return { references: refs, workload, issues, unlisted };
 
   const selfSheet = sheetName.toLowerCase();
@@ -443,7 +445,9 @@ export function extractReferences(
     // from ref-like patterns inside "..." segments. Keep original for display.
     // The text address of an INDIRECT is a reference, so it is read too.
     const indirect = indirectAddresses(formula);
-    const maskedFormula = intersectRanges(maskAddressOnly(maskStringLiterals(formula))) + indirect.text;
+    const written = maskAddressOnly(maskStringLiterals(formula));
+    const crossed = intersectRanges(written);
+    const maskedFormula = crossed + indirect.text;
     workload.indirectRefs += indirect.dynamic;
     const broken = maskedFormula.split('#REF!').length - 1;
     workload.brokenRefs += broken;
@@ -471,6 +475,9 @@ export function extractReferences(
     const byTarget = new Map<string, SheetReference>();
     // Ranges on this formula's own sheet, and the cells of tables it reads, for the cell-level check
     const ownReads: string[] = [];
+    // The same through a name, and through a table as its cells move when the formula is copied
+    const ownNamed: string[] = [];
+    const ownTable: string[] = [];
     const tableReads: Array<{ sheet: string; range: string }> = [];
     // Tables and 3D spans in other workbooks, whose cells only the loaded workbook knows
     const externalTableReads: FormulaDeps['external'] = [];
@@ -602,7 +609,7 @@ export function extractReferences(
           // A range on this sheet is a within-sheet reference
           if (!target.targetWorkbook && !target.remoteName && target.targetSheet.toLowerCase() === selfSheet) {
             workload.withinSheetRefs++;
-            ownReads.push(...target.cells.split(/,\s*/));
+            ownNamed.push(...target.cells.split(/,\s*/));
             continue;
           }
           const scopeKey = nr.scope === 'sheet' ? `${nr.scopeSheet ?? ''}!` : '';
@@ -632,10 +639,12 @@ export function extractReferences(
         const matchedName = tMatch[1] ?? tMatch[0].replace(/\[$/, '');
         const table = tableMap.get(matchedName.toLowerCase());
         if (!table) continue;
-        const ranges = structuredRanges(table, bracketAt(namesFormula, tMatch.index + matchedName.length), cellAddr);
+        const spec = bracketAt(namesFormula, tMatch.index + matchedName.length);
+        const ranges = structuredRanges(table, spec, cellAddr);
         if (deps) for (const range of ranges) tableReads.push({ sheet: table.targetSheet, range });
         // Tables are local to the workbook; skip if same sheet as source
         if (table.targetSheet.toLowerCase() === selfSheet) {
+          for (const range of ranges) ownTable.push(tableRange(table, spec, range));
           workload.withinSheetRefs++;
           continue;
         }
@@ -710,7 +719,12 @@ export function extractReferences(
             return t.targetSheet.toLowerCase() === selfSheet && b && c && c.c1 >= b.c1 && c.c1 <= b.c2 && c.r1 >= b.r1 && c.r1 <= b.r2;
           }) ?? null;
         }
-        if (home) for (const range of structuredRanges(home, spec, cellAddr)) tableReads.push({ sheet: sheetName, range });
+        if (home) {
+          for (const range of structuredRanges(home, spec, cellAddr)) {
+            tableReads.push({ sheet: sheetName, range });
+            ownTable.push(tableRange(home, spec, range));
+          }
+        }
       }
     }
 
@@ -761,14 +775,16 @@ export function extractReferences(
       }
       refs.push(ref);
     }
+    // INDIRECT("B4") reads the same cell in every copy, and an intersection was worked out for this cell alone
+    ownList?.add(cellAddr, formulaText, ownReads, [...ownNamed.map(pinned), ...ownTable], output, indirect.text !== '' || crossed !== written);
     if (deps) {
-      const item = formulaDeps(sheetName, cellAddr, ownReads, tableReads, externalTableReads, byTarget.values(), (book) => book.toLowerCase().replace(EXCEL_EXT_RE, '') === selfWb);
+      const item = formulaDeps(sheetName, cellAddr, [...ownReads, ...ownNamed], tableReads, externalTableReads, byTarget.values(), (book) => book.toLowerCase().replace(EXCEL_EXT_RE, '') === selfWb);
       if (output) item.output = output;
       deps.push(item);
     }
   }
 
-  return { references: refs, workload, issues, unlisted };
+  return { references: refs, workload, issues, unlisted, own: ownList?.result() };
 }
 
 /**
@@ -824,13 +840,14 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
   }
   const deps: FormulaDeps[] = [];
   const sheets: ParsedSheet[] = wb.SheetNames.map((sheetName, i) => {
-    const { references, workload, issues, unlisted } = extractReferences(
+    const { references, workload, issues, unlisted, own } = extractReferences(
       wb.Sheets[sheetName], sheetName, fileName, linkMap, namesVisibleFrom(namedRanges, sheetName), tableMap, wb.SheetNames, externalLinks, deps,
     );
     const state = wb.Workbook?.Sheets?.[i]?.Hidden;
     return {
       workbookName: fileName, sheetName, references, workload,
       ...(state === 1 ? { hidden: 'hidden' as const } : state === 2 ? { hidden: 'very' as const } : {}),
+      ...(own ? { ownFormulas: own } : {}),
       ...(issues.length ? { issues } : {}),
       ...(unlisted.broken || unlisted.indirect ? { unlistedIssues: unlisted } : {}),
     };

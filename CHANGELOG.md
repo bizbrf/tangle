@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The Matrix keeps its sort buttons in view.** They scrolled away with the rows, and a big Matrix opened without them. The strip that names each workbook beside short groups of rows read “ENTITY-…” all the way down; it now shows the part that tells the files apart.
 - **Binary .xlsb files link to other files.** A formula in an `.xlsb` that read another file showed up as a read of a sheet called `SH33TJSSRC355`. It now links to the sheet and file it names.
 - **Old .xls files link to other files.** A formula in an Excel 97-2003 workbook that read another file showed up as a read of a sheet in its own workbook that isn't there, and the link between the two files was missing. Names from another file are still not followed in this format.
 - **Escape closes what is open.** It left a sheet's card, a selected link and a highlighted loop where they were. It now steps back one at a time: first a menu, then shown paths, then Focus, then the selection.

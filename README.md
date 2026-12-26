@@ -64,7 +64,7 @@ A thicker line, or a number on it, means more formulas use that link. The filter
 - **Search** sheets, workbooks, named ranges and tables (`/` or `Ctrl+F`). Pick a result with the arrows and `Enter`, or click it, to jump to its sheet.
 - **Statistics** (the right-hand pane when nothing is selected): busiest sheets, external files, named ranges and circular references.
 - **Trace paths** between two sheets, and step through circular references with the warning button. A circular reference is a cell that depends on itself, which Excel warns about. Sheets that only read each other on different cells are listed separately: each group of sheets that read each other, with every sheet in it, then the loops through them.
-- **Hide** a workbook to declutter, or **locate** it on the canvas, from the sidebar.
+- **Hide** a workbook to declutter, or **locate** it on the canvas, from the sidebar. Click a sheet there to go to it.
 - **Layouts**: Islands (the default), plus Classic, Layered, force-directed and Radial under **View options**. Export the graph as a PNG there too, or the links it shows as a CSV file with one row per formula.
 - **Problems**: the flag button in the header lists what needs a look: circular references, `#REF!` errors, links to files that aren't loaded (with the path Excel stored), INDIRECT that can't be followed, sheets hidden in Excel and files linked to nothing. Click a row to open its sheet, with the formulas that read that cell, or export the list as a CSV file.
 - **Look up a cell**: search for `Inputs!B4`, or type a cell in a sheet's details, to list every formula that reads it, on its own sheet, on other sheets and in other loaded files.

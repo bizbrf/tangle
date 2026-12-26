@@ -1,5 +1,5 @@
 // Looking up one cell: which formulas on other sheets read it, and what it reads from them.
-// Formulas that read only their own sheet are not kept after parsing, so they are not found here.
+// The formulas on the cell's own sheet are in ownFormulas.ts: they make no link on the graph.
 
 import type { Edge } from '@xyflow/react';
 import type { EdgeReference } from '../types';

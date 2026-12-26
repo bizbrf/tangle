@@ -42,7 +42,7 @@ const SHIFT_TOKENS = new RegExp(
     '((?<![\\w.])\\$?[A-Z]{1,3}\\$?\\d+(?![\\w(!.]))', // 7 cell
     '([A-Za-z_\\\\\\u00C0-\\uFFFF][\\w.\\u00C0-\\uFFFF]*)', // 8 other identifier: function, name, TRUE
   ].join('|'),
-  'gy',
+  'g',
 );
 
 /**
@@ -58,10 +58,9 @@ export function shiftFormula(formula: string, dc: number, dr: number): string {
   while (i < formula.length) {
     SHIFT_TOKENS.lastIndex = i;
     const m = SHIFT_TOKENS.exec(formula);
-    if (!m) {
-      out += formula[i++];
-      continue;
-    }
+    if (!m) return out + formula.slice(i);
+    out += formula.slice(i, m.index);
+    i = m.index;
     const [whole, , , bracket, , cols, rows, cell] = m;
     if (bracket) {
       let depth = 0;

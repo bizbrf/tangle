@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { Node, Edge } from '@xyflow/react';
+import type { OwnFormulas } from '../../types';
 import type { NodeData, EdgeData, EdgeKind } from '../../lib/graph';
 import { accessSections } from './neighbourSections';
 import { C, accessColor, accessLabel, alpha, nodeAccent, tileCount } from './constants';
@@ -20,6 +21,8 @@ interface DetailPanelProps {
   onNavigateToNode?: (nodeId: string) => void;
   /** Select a link, to see its formulas. */
   onOpenLink?: (edgeId: string) => void;
+  /** The formulas of a sheet that read the sheet itself, for looking up a cell. */
+  ownFormulasOf?: (data: NodeData) => OwnFormulas | undefined;
   /** The cell looked up on the selected sheet, as typed. */
   lookup?: string;
   onLookup?: (cells: string) => void;
@@ -40,7 +43,7 @@ const navLinkStyle: React.CSSProperties = {
   transition: 'color 0.15s, text-decoration-color 0.15s',
 };
 
-export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidden, hiddenFiles, allEdges, allNodes, onNavigateToNode, onOpenLink, lookup = '', onLookup, onTrace, pathActive, onShowPaths, onClearPaths }: DetailPanelProps) {
+export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidden, hiddenFiles, allEdges, allNodes, onNavigateToNode, onOpenLink, ownFormulasOf, lookup = '', onLookup, onTrace, pathActive, onShowPaths, onClearPaths }: DetailPanelProps) {
   const node = selectedNodes.length === 1 ? selectedNodes[0] : null;
 
   // Build a lookup map from node ID to display info
@@ -414,6 +417,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
                 value={lookup}
                 onChange={onLookup}
                 edges={allEdges}
+                own={ownFormulasOf?.(node.data)}
                 sheetLabel={(id) => {
                   const info = nodeDisplayMap.get(id);
                   return { name: info?.sheetName ?? id, workbook: info && info.workbookName !== node.data.workbookName ? info.workbookName : null };

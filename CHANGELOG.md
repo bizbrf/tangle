@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Go to a sheet from the file list.** Click a sheet under its file in the sidebar, and the graph goes to it and opens its details.
 - **See what changed in a new version.** Drop a newer version of a workbook that is already loaded, and a **Changes** pane lists what is different: sheets added, removed or hidden, links that are new or gone, changed formulas that read another sheet or file with the old and new one side by side, and changed names. Click a row to go to its sheet, or save the list as CSV. **Changes in new versions** under Statistics opens it again. Values aren't compared.
 - **Look up who reads a cell.** Search for a cell the way a formula writes it, such as `Inputs!B4`, or type it under **Look up a cell** in a sheet's details. Tangle lists every formula on other sheets and in other loaded files that reads it, by itself, inside a range or through a name, and what the cell reads from them. Formulas on the cell's own sheet aren't covered.
 - **See what a broken cell affects.** Click a cell in **Problems** or **Changes**, and its sheet opens with that cell looked up: the formulas on other sheets that read it, and what it reads.

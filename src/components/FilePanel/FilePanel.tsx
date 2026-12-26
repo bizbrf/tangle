@@ -11,6 +11,8 @@ interface FilePanelProps {
   onAddWorkbooks: (files: ImportedFile[]) => ImportPlan;
   onRemoveWorkbook: (workbook: WorkbookFile) => void;
   onLocateFile?: (workbookName: string) => void;
+  /** Go to a sheet on the graph and open its details. */
+  onOpenSheet: (workbookName: string, sheetName: string) => void;
   hiddenFiles?: Set<string>;
   onToggleHidden?: (workbookName: string) => void;
   onClearAll?: () => void;
@@ -104,7 +106,7 @@ function IconEye({ hidden }: { hidden: boolean }) {
   );
 }
 
-export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocateFile, hiddenFiles, onToggleHidden, onClearAll, restoredCount, onRestoredDismiss, storageError, onStorageErrorDismiss, onReadingStart, whenRestored, message, onMessage }: FilePanelProps) {
+export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocateFile, onOpenSheet, hiddenFiles, onToggleHidden, onClearAll, restoredCount, onRestoredDismiss, storageError, onStorageErrorDismiss, onReadingStart, whenRestored, message, onMessage }: FilePanelProps) {
   const [dragging, setDragging] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const { error, notice } = message ?? { error: null, notice: null };
@@ -419,10 +421,14 @@ export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocat
               {expanded.has(wb.id) && (
                 <div className="ml-6 mt-0.5 mb-1 space-y-0.5">
                   {wb.sheets.map((sheet) => (
-                    <div
+                    <button
+                      type="button"
                       key={sheet.sheetName}
                       data-testid="sheet-list-item"
-                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-md transition-all duration-150 cursor-default"
+                      disabled={hiddenFiles?.has(wb.name)}
+                      onClick={() => onOpenSheet(wb.name, sheet.sheetName)}
+                      title={hiddenFiles?.has(wb.name) ? 'Hidden from the graph with its file' : `Go to ${sheet.sheetName}`}
+                      className="flex w-full items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-all duration-150 cursor-pointer disabled:cursor-default disabled:opacity-40"
                       style={{ color: C.textMuted }}
                       onMouseEnter={(e) => {
                         (e.currentTarget as HTMLElement).style.background = C.surface;
@@ -439,11 +445,12 @@ export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocat
                         <span
                           className="text-[10px] font-semibold shrink-0 px-1.5 py-0.5 rounded-full"
                           style={{ color: C.accent, background: C.accentDim }}
+                          title={`${sheet.references.length.toLocaleString()} reference${sheet.references.length === 1 ? '' : 's'} to other sheets and files`}
                         >
-                          {sheet.references.length}
+                          {sheet.references.length.toLocaleString()}
                         </span>
                       )}
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}

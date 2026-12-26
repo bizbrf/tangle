@@ -109,6 +109,8 @@ export default function App() {
   const workbooksRef = useRef<WorkbookFile[]>([]);
   useEffect(() => { workbooksRef.current = workbooks; }, [workbooks]);
   const [highlightedFile, setHighlightedFile] = useState<string | null>(null);
+  /** The sheet last picked in the sidebar; a new object each time, so the same one can be picked again. */
+  const [openedSheet, setOpenedSheet] = useState<{ workbook: string; sheet: string } | null>(null);
   const [hiddenFiles, setHiddenFiles] = useState<Set<string>>(new Set());
   const [restoredCount, setRestoredCount] = useState(0);
   // What changed in each workbook replaced by a newer version since the page opened
@@ -253,6 +255,11 @@ export default function App() {
     if (compact) setSidebarOpen(false); // it covers the sheets being shown
   }, [compact]);
 
+  const handleOpenSheet = useCallback((workbook: string, sheet: string) => {
+    setOpenedSheet({ workbook, sheet });
+    if (compact) setSidebarOpen(false);
+  }, [compact]);
+
   const handleToggleHidden = useCallback((workbookName: string) => {
     setHiddenFiles((prev) => {
       const next = new Set(prev);
@@ -284,6 +291,7 @@ export default function App() {
           workbooks={workbooks}
           changes={changes}
           highlightedFile={highlightedFile}
+          openedSheet={openedSheet}
           onHighlightClear={() => setHighlightedFile(null)}
           hiddenFiles={hiddenFiles}
           onToggleHidden={handleToggleHidden}
@@ -328,6 +336,7 @@ export default function App() {
             onAddWorkbooks={handleAddWorkbooks}
             onRemoveWorkbook={handleRemoveWorkbook}
             onLocateFile={handleLocateFile}
+            onOpenSheet={handleOpenSheet}
             hiddenFiles={hiddenFiles}
             onToggleHidden={handleToggleHidden}
             onClearAll={handleClearAll}

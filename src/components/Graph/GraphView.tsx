@@ -87,6 +87,8 @@ interface GraphViewProps {
   /** What changed in workbooks replaced by a newer version, latest first. */
   changes?: VersionChanges[];
   highlightedFile?: string | null;
+  /** A sheet to go to, once for each object given. */
+  openedSheet?: { workbook: string; sheet: string } | null;
   onHighlightClear?: () => void;
   hiddenFiles?: Set<string>;
   onToggleHidden?: (workbookName: string) => void;
@@ -199,7 +201,7 @@ function FocusLabels({ labels }: { labels: FocusLayout['labels'] }) {
 type ViewPadding = { top: Px; right: Px; bottom: Px; left: Px };
 type FitRequest = { nodes?: { id: string }[]; padding: ViewPadding; maxZoom?: number; duration?: number; /** Canvas y of a heading above the nodes, to keep in view too. */ headingY?: number };
 
-function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHighlightClear, hiddenFiles, onToggleHidden, sidebarOpen = false }: GraphViewProps) {
+function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, openedSheet = null, onHighlightClear, hiddenFiles, onToggleHidden, sidebarOpen = false }: GraphViewProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<NodeData>>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge<EdgeData>>([]);
   const [selectedNodes, setSelectedNodes] = useState<Node<NodeData>[]>([]);
@@ -1004,6 +1006,13 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, onHi
     if (parseCells(cell)) traceCellsOf(nodeId, cell);
     else handleNavigateToNode(nodeId);
   }, [handleNavigateToNode, traceCellsOf]);
+
+  const openedRef = useRef<typeof openedSheet>(null);
+  useEffect(() => {
+    if (!openedSheet || openedRef.current === openedSheet) return;
+    openedRef.current = openedSheet;
+    openSheet(openedSheet.workbook, openedSheet.sheet, '');
+  }, [openedSheet, openSheet]);
 
   // Skip the no-op selection events React Flow fires during hover passes —
   // saves a styledEdges/styledNodes recompute on every hovered edge.

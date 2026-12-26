@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A big Matrix opens where its links are.** With a few hundred tables and queries it opened on an empty corner. It now starts at the first link when none is in view, and a link opened from the side pane is brought into view.
 - **Large counts are easier to read.** Link counts have thousands separators, as the rest of the app does.
 - **The Matrix keeps its sort buttons in view.** They scrolled away with the rows, and a big Matrix opened without them. The strip that names each workbook beside short groups of rows read “ENTITY-…” all the way down; it now shows the part that tells the files apart.
+- **Linked files keep their name after a comma.** In `MIN(C6,[2]Financing!C15)` a formula still showed Excel's number for the file. It now reads `[Drivers.xlsx]Financing!C15`, as it already did elsewhere.
 
 ## [3.1.0] - 2026-12-23
 

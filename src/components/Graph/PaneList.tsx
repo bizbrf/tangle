@@ -31,6 +31,8 @@ export function PaneHeader({ title, onClose, onExport, exportTestId }: {
 
 export interface PaneRow {
   text: string;
+  /** Beside the text: how many cells the row stands for. */
+  aside?: string;
   /** Under the text. */
   note?: ReactNode;
   title?: string;
@@ -38,12 +40,14 @@ export interface PaneRow {
   onClick?: () => void;
 }
 
-export function PaneSection({ testId, label, about, warn = false, rows }: {
+export function PaneSection({ testId, label, about, warn = false, rows, count = rows.length }: {
   testId: string;
   label: string;
   about: string;
   /** The section is about errors. */
   warn?: boolean;
+  /** What there is, when a row can stand for several. */
+  count?: number;
   rows: PaneRow[];
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -52,7 +56,7 @@ export function PaneSection({ testId, label, about, warn = false, rows }: {
     <section data-testid={testId} aria-label={label}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '0 0 2px 4px' }}>
         <span style={{ fontSize: 12, fontWeight: 600, color: warn ? C.amber : C.textSecondary }}>{label}</span>
-        <span style={{ fontSize: 11, color: C.textMuted, fontVariantNumeric: 'tabular-nums' }}>{rows.length.toLocaleString()}</span>
+        <span style={{ fontSize: 11, color: C.textMuted, fontVariantNumeric: 'tabular-nums' }}>{count.toLocaleString()}</span>
       </div>
       <div style={{ fontSize: 11, color: C.textMuted, margin: '0 0 8px 4px', lineHeight: 1.4 }}>{about}</div>
       <div style={{ borderRadius: 14, background: C.surface, padding: '0 12px' }}>
@@ -68,7 +72,10 @@ export function PaneSection({ testId, label, about, warn = false, rows }: {
               background: 'transparent', textAlign: 'left', font: 'inherit', cursor: row.onClick ? 'pointer' : 'default',
             }}
           >
-            <div style={{ fontSize: 12, color: row.onClick ? C.accent : C.textPrimary, overflowWrap: 'anywhere' }}>{row.text}</div>
+            <div style={{ fontSize: 12, color: row.onClick ? C.accent : C.textPrimary, overflowWrap: 'anywhere' }}>
+              {row.text}
+              {row.aside && <span style={{ color: C.textMuted, fontSize: 11 }}> · {row.aside}</span>}
+            </div>
             {row.note}
           </button>
         ))}

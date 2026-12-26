@@ -1,4 +1,4 @@
-import { PROBLEM_KINDS, PROBLEM_KIND_ORDER, problemPlace, type Problem, type ProblemKind } from '../../lib/problems';
+import { PROBLEM_KINDS, PROBLEM_KIND_ORDER, problemPlace, problemRows, type Problem, type ProblemKind } from '../../lib/problems';
 import { C } from './constants';
 import { PaneHeader, PaneSection } from './PaneList';
 import { formulaStyle, noteStyle, paneStyle } from './paneStyles';
@@ -36,13 +36,15 @@ export function ProblemsPanel({ problems, hiddenCount = 0, onClose, onExport, on
           testId={`problems-${kind}`}
           {...PROBLEM_KINDS[kind]}
           warn={ERRORS.has(kind)}
-          rows={problems.filter((p) => p.kind === kind).map((p) => ({
+          count={problems.filter((p) => p.kind === kind).length}
+          rows={problemRows(problems.filter((p) => p.kind === kind)).map(({ problem: p, count }) => ({
             text: problemPlace(p),
             title: p.formula ? `=${p.formula}` : undefined,
             onClick: p.sheet ? () => onOpenSheet(p.workbook, p.sheet, p.cell) : undefined,
             note: kind !== 'unchecked' && (
               <div style={{ ...noteStyle, ...(p.note?.startsWith('=') ? formulaStyle : {}) }}>{p.note ?? p.detail}</div>
             ),
+            aside: count > 1 ? `${count.toLocaleString()} cells` : undefined,
           }))}
         />
       ))}

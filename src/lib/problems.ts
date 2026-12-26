@@ -3,8 +3,11 @@
 // can't be followed, sheets hidden in Excel and files linked to nothing.
 
 import type { WorkbookFile } from '../types';
+import { rangeBox } from './cellGraph';
 import { circularLabel, type CircularResult } from './circular';
+import { groupFormulas } from './formulaGroups';
 import { workbooksNamed } from './graph';
+import { pushTo } from './islands';
 import { csvField } from './linksCsv';
 import { maskStringLiterals } from './formulaText';
 
@@ -137,6 +140,33 @@ export function findProblems(workbooks: readonly WorkbookFile[], circular: Circu
   }
 
   return PROBLEM_KIND_ORDER.flatMap((kind) => out[kind]);
+}
+
+/** A row of the pane: a problem, or a range of cells whose formula, one copied across them, has it. */
+export interface ProblemRow {
+  /** For a range, as its first cell has it, with the range as its `cell`. */
+  problem: Problem;
+  /** How many cells the row stands for. */
+  count: number;
+}
+
+/** The rows for problems of one kind. A formula filled down a column is one row; the CSV has one for each cell. */
+export function problemRows(problems: readonly Problem[]): ProblemRow[] {
+  const inCell = (p: Problem) => (p.kind === 'broken' || p.kind === 'indirect') && p.cell !== '' && p.formula !== undefined;
+  const sheetOf = (p: Problem) => `${p.workbook}\u0000${p.sheet}`;
+  const bySheet = new Map<string, Problem[]>();
+  for (const p of problems) if (inCell(p)) pushTo(bySheet, sheetOf(p), p);
+  return problems.flatMap((problem) => {
+    if (!inCell(problem)) return [{ problem, count: 1 }];
+    // The first formula on a sheet brings all of that sheet's
+    const onSheet = bySheet.get(sheetOf(problem))!;
+    if (onSheet[0] !== problem) return [];
+    const at = new Map(onSheet.map((p) => [p.cell, p]));
+    return groupFormulas(onSheet.map((p) => ({ sourceCell: p.cell, formula: p.formula!, targetCells: [] }))).flatMap((group) => group.cells.map((range) => {
+      const { c1, c2, r1, r2 } = rangeBox(range)!;
+      return { problem: { ...at.get(range.split(':')[0])!, cell: range }, count: (c2 - c1 + 1) * (r2 - r1 + 1) };
+    }));
+  });
 }
 
 const HEADER = ['Problem', 'Workbook', 'Sheet', 'Cell', 'Details', 'Formula'];

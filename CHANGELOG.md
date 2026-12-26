@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Numbered files read in number order.** Files Tangle only knows from formulas, and workbooks that start at the same step, were drawn 1, 10, 11, 2. The graph and the Matrix now list them 1, 2, 10, 11.
 - **Binary .xlsb files link to other files.** A formula in an `.xlsb` that read another file showed up as a read of a sheet called `SH33TJSSRC355`. It now links to the sheet and file it names.
 - **Old .xls files link to other files.** A formula in an Excel 97-2003 workbook that read another file showed up as a read of a sheet in its own workbook that isn't there, and the link between the two files was missing. Names from another file are still not followed in this format.
 - **Escape closes what is open.** It left a sheet's card, a selected link and a highlighted loop where they were. It now steps back one at a time: first a menu, then shown paths, then Focus, then the selection.

@@ -1,7 +1,7 @@
 import type { Node, Edge } from '@xyflow/react';
 import type { EdgeData, LayoutDirection, NodeData } from './graph';
 import { stronglyConnected } from './pathfinder';
-import { compareSheets } from './sheetOrder';
+import { compareNames, compareSheets } from './sheetOrder';
 
 /** Appends to a map's list in place, so building lists stays linear for busy sheets. */
 export function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V): void {
@@ -621,8 +621,8 @@ export function islandsLayout(
   // workbook that reads it, keeping its links short instead of crossing other islands.
   const workbookOf = new Map(nodes.map((n) => [n.id, n.data.workbookName]));
   const loaded = islands.filter((b) => !b.external)
-    .sort((a, b) => a.order - b.order || b.size - a.size || a.name.localeCompare(b.name));
-  const externals = islands.filter((b) => b.external).sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => a.order - b.order || b.size - a.size || compareNames(a.name, b.name));
+  const externals = islands.filter((b) => b.external).sort((a, b) => compareNames(a.name, b.name));
   const readers = new Map(islands.map((b) => [b.name, new Set<string>()]));
   for (const e of edges) {
     const from = workbookOf.get(e.source), to = workbookOf.get(e.target);
@@ -699,7 +699,7 @@ export function islandBounds(
     groups.set(n.data.workbookName, list);
   }
   return [...groups.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => compareNames(a, b))
     .map(([workbookName, members]) => {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const n of members) {

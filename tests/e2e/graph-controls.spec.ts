@@ -275,10 +275,15 @@ test('E2E-37: selecting a node keeps the user\'s zoom', async ({ page }) => {
   // Watched on every frame: a slide that dips the zoom keeps the dip when a second one interrupts it
   const scales = page.locator('.react-flow__viewport').evaluate((el) => new Promise<string[]>((resolve) => {
     const seen = new Set<string>()
-    const until = performance.now() + 1500
+    const start = performance.now()
+    let last = ''
+    let moved = start
     const look = () => {
-      seen.add(getComputedStyle(el).transform)
-      if (performance.now() < until) requestAnimationFrame(look)
+      const now = getComputedStyle(el).transform
+      if (now !== last) { last = now; moved = performance.now(); seen.add(now) }
+      // Until the slide has come to rest; on a slow machine it starts more than a second after the click
+      const rested = seen.size > 1 && performance.now() - moved > 400
+      if (!rested && performance.now() - start < 10_000) requestAnimationFrame(look)
       else resolve([...seen])
     }
     look()

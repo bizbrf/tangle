@@ -164,7 +164,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
               : "Each row is a table or query. A filled cell means it reads from the column's, or that the column's query writes to it."}
           </p>
         </div>
-        <div role="group" aria-label="Sort rows" style={{ ...toolbarRowStyle, padding: 3 }}>
+        <div role="group" aria-label="Sort rows" style={{ ...toolbarRowStyle, padding: 3, flexWrap: 'wrap' }}>
           {SORTS.map((s) => (
             <button
               type="button"

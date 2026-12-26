@@ -11,7 +11,7 @@ function place(change: Change): string {
 /** The old and new formula (or name target, or query SQL), or what happened in words. */
 function Details({ change }: { change: Change }) {
   if (change.before === undefined && change.after === undefined) return <div style={noteStyle}>{change.detail}</div>;
-  const missing = change.kind === 'name' ? 'none' : 'a value, or a formula that stays on its sheet';
+  const missing = change.kind === 'name' ? 'none' : change.kind === 'own-formula' ? 'no formula that reads cells' : 'a value, or a formula that stays on its sheet';
   const line = (label: string, text: string | undefined) => (
     <div style={{ ...noteStyle, display: 'flex', gap: 6 }}>
       <span style={{ width: 28, flexShrink: 0, color: C.textMuted }}>{label}</span>
@@ -43,7 +43,7 @@ export function ChangesPanel({ versions, onClose, onExport, onOpenSheet }: {
             <div style={{ fontSize: 11, color: C.textSecondary, marginTop: 2 }}>
               {changes.length > 0
                 ? 'Compared with the version it replaced. Values aren’t compared.'
-                : 'Same sheets, links and names as the version it replaced. Values, and formulas that read only their own sheet, aren’t compared.'}
+                : 'Same sheets, formulas and names as the version it replaced. Values, and formulas that read no cells, aren’t compared.'}
             </div>
           </div>
           {CHANGE_KIND_ORDER.filter((kind) => changes.some((c) => c.kind === kind)).map((kind) => (

@@ -1,6 +1,7 @@
 // What differs between two versions of a workbook.
 import { describe, expect, it } from 'vitest';
 import { changesToCsv, compareVersions, type Change } from '../../src/lib/changes';
+import { rangeBox } from '../../src/lib/cellGraph';
 import { parseWorkbookFromBuffer } from '../../src/lib/parser';
 import { Book, toXlsx } from '../fixtures/models/xlsx-writer';
 import type { WorkbookFile } from '../../src/types';
@@ -54,7 +55,7 @@ describe('compareVersions', () => {
     expect(compareVersions(parse(base), next).map((c) => c.kind)).toEqual(['formula']);
   });
 
-  it('counts formulas that stay on their sheet, and notices links that become values', () => {
+  it('lists formulas that stay on their sheet, and notices links that become values', () => {
     const next = parse((b) => {
       b.sheet('Inputs').set('A1', 1);
       b.sheet('Model').set('B2', 2);
@@ -63,6 +64,7 @@ describe('compareVersions', () => {
     expect(changes.map(brief)).toEqual([
       'link-removed Model||No longer reads Inputs (1 cell)',
       'formula Model|B2|No longer reads another place',
+      'own-formula Model|B3|No longer a formula that reads its sheet',
       'count Model||0 formulas, was 2',
     ]);
     expect(changes[1].after).toBeUndefined();
@@ -81,6 +83,76 @@ describe('compareVersions', () => {
     const changes = compareVersions(before, after);
     expect(changes.map((c) => c.detail).sort()).toEqual(['Fresh: added', 'Old: removed', 'Rate: changed']);
     expect(changes.find((c) => c.detail === 'Rate: changed')).toMatchObject({ before: 'Inputs!$A$1', after: 'Inputs!$A$2' });
+  });
+});
+
+describe('formulas within a sheet', () => {
+  const own = (before: (s: ReturnType<Book['sheet']>) => void, after: (s: ReturnType<Book['sheet']>) => void) =>
+    compareVersions(parse((b) => before(b.sheet('S'))), parse((b) => after(b.sheet('S')))).filter((c) => c.kind === 'own-formula');
+  const column = (s: ReturnType<Book['sheet']>, formula: (r: number) => string, from = 2, to = 20) => {
+    for (let r = from; r <= to; r++) s.set(`C${r}`, formula(r));
+  };
+
+  it('lists a formula changed down a column once, with both texts', () => {
+    const changes = own((s) => column(s, (r) => `=A${r}*$B$1`), (s) => column(s, (r) => `=A${r}*$B$2`));
+    expect(changes).toMatchObject([{ cell: 'C2:C20', detail: 'Changed', before: 'A2*$B$1', after: 'A2*$B$2' }]);
+  });
+
+  it('finds the one cell that was typed over, and the one that breaks the pattern', () => {
+    const changes = own((s) => column(s, (r) => `=A${r}+B${r}`), (s) => { column(s, (r) => `=A${r}+B${r}`); s.set('C7', 100).set('C9', '=A9-B9'); });
+    expect(changes.map((c) => [c.cell, c.before, c.after])).toEqual([['C7', 'A7+B7', undefined], ['C9', 'A9+B9', 'A9-B9']]);
+  });
+
+  it('shows only the new cells when a column grows', () => {
+    const changes = own((s) => column(s, (r) => `=A${r}*2`), (s) => column(s, (r) => `=A${r}*2`, 2, 25));
+    expect(changes.map((c) => [c.cell, c.before, c.after, c.detail])).toEqual([['C21:C25', undefined, 'A21*2', 'New formula']]);
+  });
+
+  it('leaves formulas that also read another sheet to the other list', () => {
+    const book = (f: string) => parse((b) => { b.sheet('Other').set('A1', 1); b.sheet('S').set('C1', f); });
+    const kinds = (a: string, b: string) => compareVersions(book(a), book(b)).map((c) => c.kind);
+    expect(kinds('=A1+Other!A1', '=A2+Other!A1')).toEqual(['formula']);
+    expect(kinds('=A1', '=A1+Other!A1')).toEqual(['link-added', 'formula']);
+  });
+
+  it('says so when a sheet differs too much to list', () => {
+    const changes = own((s) => column(s, (r) => `=A${r}*${r}`, 1, 2100), (s) => column(s, (r) => `=A${r}*${r + 1}`, 1, 2100));
+    expect(changes.map((c) => [c.cell, c.detail])).toEqual([['', 'Too many different formulas to list what changed']]);
+  });
+
+  it('agrees with comparing cell by cell', () => {
+    let seed = 11;
+    const next = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+    const kinds = [(c: string, r: number) => `=${c}${r + 30}*$A$40`, (c: string, r: number) => `=SUM(${c}$30:${c}${r + 30})`, () => '=$A$41+1', () => null];
+    for (let round = 0; round < 10; round++) {
+      const sheet = () => {
+        const cells = new Map<string, string>();
+        // Blocks of one formula, later ones over earlier ones
+        for (let k = 0; k < 6; k++) {
+          const kind = kinds[next(4)], c0 = next(5), r0 = 1 + next(12);
+          for (let c = c0; c < c0 + 1 + next(3); c++) {
+            for (let r = r0; r < r0 + 1 + next(8); r++) {
+              const name = 'CDEFGHIJ'[c], text = kind(name, r);
+              if (text) cells.set(`${name}${r}`, text); else cells.delete(`${name}${r}`);
+            }
+          }
+        }
+        return cells;
+      };
+      const a = sheet(), b = sheet();
+      const fill = (cells: Map<string, string>) => (s: ReturnType<Book['sheet']>) => { s.set('A1', 1); for (const [cell, f] of cells) s.set(cell, f); };
+      const changes = own(fill(a), fill(b));
+      const expected = [...new Set([...a.keys(), ...b.keys()])].filter((cell) => a.get(cell) !== b.get(cell)).sort();
+      const listed = changes.flatMap((c) => {
+        const box = rangeBox(c.cell)!;
+        return Array.from({ length: box.c2 - box.c1 + 1 }, (_, i) => Array.from({ length: box.r2 - box.r1 + 1 }, (_, j) => `${'ABCDEFGHIJKL'[box.c1 - 1 + i]}${box.r1 + j}`)).flat();
+      }).sort();
+      expect(listed).toEqual(expected);
+      for (const c of changes) {
+        const first = c.cell.split(':')[0];
+        expect([c.before, c.after]).toEqual([a.get(first)?.slice(1), b.get(first)?.slice(1)]);
+      }
+    }
   });
 });
 

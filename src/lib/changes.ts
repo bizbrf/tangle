@@ -1,12 +1,12 @@
 // What differs between two versions of one workbook, as far as the graph is
-// concerned: its sheets, the links between them, the formulas behind those
-// links, and its names. Values, and formulas that stay on one sheet, are not
-// kept after parsing; only how many formulas each sheet has is compared.
+// concerned: its sheets, the links between them, its formulas and its names.
+// Values are not kept after parsing.
 
 import type { ParsedSheet, SheetReference, WorkbookFile } from '../types';
 import { csvField } from './linksCsv';
+import { compareOwn } from './ownChanges';
 
-export type ChangeKind = 'sheet' | 'link-added' | 'link-removed' | 'formula' | 'name' | 'count';
+export type ChangeKind = 'sheet' | 'link-added' | 'link-removed' | 'formula' | 'own-formula' | 'name' | 'count';
 
 export interface Change {
   kind: ChangeKind;
@@ -14,7 +14,7 @@ export interface Change {
   sheet: string;
   /** Whether `sheet` is in the new version, so it can be shown on the graph. */
   present: boolean;
-  /** The formula cell, where there is one. */
+  /** The formula cell, where there is one; for a formula within a sheet, the range it changed in. */
   cell: string;
   detail: string;
   /** Formulas (or a name's target), without the leading =. */
@@ -35,6 +35,7 @@ export const CHANGE_KINDS: Record<ChangeKind, { label: string; about: string }> 
   'link-added': { label: 'New links', about: 'Reads something it didn’t read before.' },
   'link-removed': { label: 'Links gone', about: 'No longer reads what it used to.' },
   formula: { label: 'Changed formulas', about: 'Formulas that read another sheet, file, name or table. Inserted rows move formulas, so cells below them count too.' },
+  'own-formula': { label: 'Changed formulas within a sheet', about: 'Formulas that read only their own sheet. A formula filled into other cells is listed once.' },
   name: { label: 'Named ranges', about: 'Added, removed or pointing somewhere else.' },
   count: { label: 'Number of formulas', about: 'All formulas on the sheet, also those that stay on it.' },
 };
@@ -77,7 +78,7 @@ const hiddenWord = (sheet: ParsedSheet) => (sheet.hidden === 'very' ? 'Very hidd
 
 /** Compares two versions of a workbook. Sheets and names are matched as Excel does, in any case. */
 export function compareVersions(before: WorkbookFile, after: WorkbookFile): Change[] {
-  const out: Record<ChangeKind, Change[]> = { sheet: [], 'link-added': [], 'link-removed': [], formula: [], name: [], count: [] };
+  const out: Record<ChangeKind, Change[]> = { sheet: [], 'link-added': [], 'link-removed': [], formula: [], 'own-formula': [], name: [], count: [] };
   const old = new Map(before.sheets.map((s) => [fold(s.sheetName), s]));
   const current = new Set(after.sheets.map((s) => fold(s.sheetName)));
 
@@ -107,6 +108,18 @@ export function compareVersions(before: WorkbookFile, after: WorkbookFile): Chan
         kind: 'formula', ...at, cell, before: a, after: b,
         detail: sheet.access ? 'The query’s SQL changed' : a === undefined ? 'Now reads another place' : b === undefined ? 'No longer reads another place' : 'Changed',
       });
+    }
+
+    const own = compareOwn(was.ownFormulas, sheet.ownFormulas, new Set(oldFormulas.keys()), new Set(newFormulas.keys()));
+    if (!own || was.ownFormulas?.cut || sheet.ownFormulas?.cut) {
+      out['own-formula'].push({ kind: 'own-formula', ...at, detail: 'Too many different formulas to list what changed' });
+    } else {
+      for (const { cells, before: a, after: b } of own) {
+        out['own-formula'].push({
+          kind: 'own-formula', ...at, cell: cells, before: a, after: b,
+          detail: a === undefined ? 'New formula' : b === undefined ? 'No longer a formula that reads its sheet' : 'Changed',
+        });
+      }
     }
 
     const a = was.workload.totalFormulas, b = sheet.workload.totalFormulas;

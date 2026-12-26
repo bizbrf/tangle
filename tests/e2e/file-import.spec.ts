@@ -65,7 +65,7 @@ test('E2E-105: replacing a workbook shows what changed in it', async ({ page }) 
     const wb = XLSX.utils.book_new()
     const sheet = (cells: XLSX.WorkSheet) => ({ '!ref': 'A1:B5', ...cells })
     XLSX.utils.book_append_sheet(wb, sheet({ A1: { t: 'n', v: 1 }, A2: { t: 'n', v: 2 } }), 'Inputs')
-    XLSX.utils.book_append_sheet(wb, sheet({ B2: { t: 'n', v: 1, f: `Inputs!${rate}*2` } }), 'Model')
+    XLSX.utils.book_append_sheet(wb, sheet({ B2: { t: 'n', v: 1, f: `Inputs!${rate}*2` }, B4: { t: 'n', v: 1, f: extra ? 'B2+B3' : 'B2' } }), 'Model')
     if (extra) XLSX.utils.book_append_sheet(wb, sheet({ A1: { t: 'n', v: 1, f: 'Model!B2' } }), 'Report')
     return [{ name: 'Plan.xlsx', mimeType: 'application/octet-stream', buffer: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer }]
   }
@@ -78,6 +78,9 @@ test('E2E-105: replacing a workbook shows what changed in it', async ({ page }) 
   await expect(panel.getByTestId('changes-sheet')).toContainText('Report')
   await expect(panel.getByTestId('changes-formula')).toContainText('Inputs!A1*2')
   await expect(panel.getByTestId('changes-formula')).toContainText('Inputs!A2*2')
+  // A formula that reads only its own sheet is compared too
+  await expect(panel.getByTestId('changes-own-formula')).toContainText('Model!B4')
+  await expect(panel.getByTestId('changes-own-formula')).toContainText('B2+B3')
   const download = page.waitForEvent('download')
   await panel.getByTestId('changes-export').click()
   expect((await download).suggestedFilename()).toMatch(/^tangle-changes.*\.csv$/)

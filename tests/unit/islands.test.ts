@@ -400,6 +400,19 @@ describe('layoutScore', () => {
   const side = (p: P, q: P, r: P) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x))
   const cross = (a: P, b: P, c: P, d: P) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
 
+  /** Like cross, but touching counts, as it does for a link that grazes a sheet. */
+  const touch = (a: P, b: P, c: P, d: P) => side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0
+    && Math.min(a.x, b.x) <= Math.max(c.x, d.x) && Math.max(a.x, b.x) >= Math.min(c.x, d.x)
+    && Math.min(a.y, b.y) <= Math.max(c.y, d.y) && Math.max(a.y, b.y) >= Math.min(c.y, d.y)
+
+  it('ISL-SCORE-02: a link that only touches a sheet\'s corner counts', () => {
+    // From (-10, 18) to (18, -10), past the corner at (4, 4)
+    const at = (x: number, y: number) => ({ x: x - CAPSULE_W / 2, y: y - CAPSULE_H / 2 })
+    const link = [{ id: 'e', source: 'a', target: 'b' }] as unknown as Parameters<typeof layoutScore>[1]
+    expect(layoutScore(new Map([['a', at(-10, 18)], ['b', at(18, -10)], ['c', { x: 0, y: 0 }]]), link)).toBe(1)
+    expect(layoutScore(new Map([['a', at(-11, 18)], ['b', at(17, -10)], ['c', { x: 0, y: 0 }]]), link)).toBe(0)
+  })
+
   it('ISL-SCORE: counts crossing links and links over sheets, as checking every pair one by one does', () => {
     // A fixed pseudo-random spread, some links level or upright
     let seed = 7
@@ -421,7 +434,7 @@ describe('layoutScore', () => {
           const corners = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]
           // An end never lies inside another sheet unless they share a place
           const inside = (q: P) => q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1
-          if (inside(a) || inside(b) || corners.some((c, k) => cross(a, b, c, corners[(k + 1) % 4]))) expected++
+          if (inside(a) || inside(b) || corners.some((c, k) => touch(a, b, c, corners[(k + 1) % 4]))) expected++
         }
       })
       expect(expected).toBeGreaterThan(50)

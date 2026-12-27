@@ -114,6 +114,8 @@ const BUSY_REST_WIDTH = 1.3;
 const BUSY_REST_OPACITY = 0.7;
 /** A hub's links at rest on a busy graph: just enough to see where they lead. Its chip has the count. */
 const HUB_REST_OPACITY = 0.24;
+/** How far from a sheet's middle each of the two links of sheets that read each other stands in Focus. */
+const TWO_WAY_SHIFT = 10;
 const NO_CHANGES: VersionChanges[] = [];
 const NO_HUBS: Map<string, HubCount> = new Map();
 
@@ -923,6 +925,12 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     // A busy graph draws its links thin and light at rest, so the sheets stay readable;
     // a link lights up, at its full weight, once its sheet is hovered or picked.
     const busy = edges.length > BUSY_LINKS;
+    // In Focus, two sheets that read each other have their two links side by side
+    const drawn = focus ? new Set(edges.map((e) => `${e.source}|${e.target}`)) : null;
+    const column = (edge: Edge<EdgeData>) => {
+      if (!focus || !drawn?.has(`${edge.target}|${edge.source}`)) return 0;
+      return (focus.level.get(edge.source) ?? 0) < (focus.level.get(edge.target) ?? 0) ? -TWO_WAY_SHIFT : TWO_WAY_SHIFT;
+    };
     return edges.filter((edge) => {
       // The picked link is drawn even when it is filtered out: a sheet's details list those too
       if (edge.id === selectedEdge?.id) return true;
@@ -970,7 +978,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         // A selected sheet's links stay solid; only a path or a cycle being traced moves.
         animated: inCycle || inPath,
         // A lit link leaves its bundle, so it can be followed from sheet to sheet
-        data: { ...edgeData, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized ? undefined : trunks?.get(edge.id), faded: dimmed || dimmedBySelection } as EdgeData,
+        data: { ...edgeData, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized ? undefined : trunks?.get(edge.id), faded: dimmed || dimmedBySelection, ...(focus ? { column: column(edge) } : {}) } as EdgeData,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: inCycle ? C.amber : strokeColor,

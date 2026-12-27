@@ -10,7 +10,8 @@ import { CARD_H, CARD_W, SheetCardContext, useCardScale } from './sheetCard';
 import { bundlePath, type Trunk } from '../../lib/bundles';
 import type { EdgeData, NodeData } from '../../lib/graph';
 import { C, alpha } from './constants';
-import { EDGE_KINDS, getNodeIntersection, getEdgePosition, edgeAccentColor, labelOutside } from './edge-helpers';
+import { FOCUS_CARD_H, FOCUS_CARD_W } from '../../lib/focus';
+import { EDGE_KINDS, columnPath, getNodeIntersection, getEdgePosition, edgeAccentColor, labelOutside } from './edge-helpers';
 
 const FLOW_STYLE_ID = 'tangle-edge-flow';
 
@@ -104,15 +105,21 @@ function WeightedEdgeImpl({
     tx = tgtPt.x; ty = tgtPt.y; tp = getEdgePosition(targetNode, tgtPt);
   }
 
+  const { cardNodeId, focusNodeId } = useContext(SheetCardContext);
   const trunk = edgeData?.trunk as Trunk | undefined;
   const bundled = trunk && sourceNode && targetNode ? bundlePath(rectOf(sourceNode), rectOf(targetNode), trunk) : null;
-  const [edgePath, midX, midY] = (bundled && [bundled.path, bundled.label.x, bundled.label.y] as const) || (sourceNode && targetNode && skipArc(sourceNode, targetNode)) || getBezierPath({
+  // Focus draws its links between columns; the focused sheet stands there as its open card
+  const inColumn = (node: InternalNode) => ({ ...rectOf(node), ...(node.id === cardNodeId && node.id === focusNodeId ? { width: FOCUS_CARD_W, height: FOCUS_CARD_H } : {}) });
+  // Its links meet at its side, so their counts stand nearer the other end, clear of each other
+  const labelAt = source === focusNodeId ? 0.65 : target === focusNodeId ? 0.35 : 0.5;
+  const shift = edgeData?.column as number | undefined;
+  const column = shift !== undefined && sourceNode && targetNode ? columnPath(inColumn(sourceNode), inColumn(targetNode), shift, labelAt) : null;
+  const [edgePath, midX, midY] = (bundled && [bundled.path, bundled.label.x, bundled.label.y] as const) || (sourceNode && targetNode && skipArc(sourceNode, targetNode)) || (column && [column.path, column.label.x, column.label.y] as const) || getBezierPath({
     sourceX: sx, sourceY: sy, sourcePosition: sp,
     targetX: tx, targetY: ty, targetPosition: tp,
   });
 
   // The open card of a sheet at either end covers part of the link; its count moves onto the rest.
-  const { cardNodeId } = useContext(SheetCardContext);
   const cardNode = cardNodeId === source ? sourceNode : cardNodeId === target ? targetNode : undefined;
   const cardScale = useCardScale(cardNode !== undefined);
   const clear = cardNode && labelOutside(edgePath, {

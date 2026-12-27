@@ -72,6 +72,37 @@ describe('compareVersions', () => {
     expect(changes[1].after).toBeUndefined();
   });
 
+  it('lists a formula that changed in the same way in every copy once, and one that broke the pattern apart', () => {
+    const filled = (factor: number, odd: string) => parse((b) => {
+      const inputs = b.sheet('Inputs'), model = b.sheet('Model');
+      for (let r = 2; r <= 9; r++) {
+        inputs.set(`A${r}`, r).set(`B${r}`, r);
+        model.set(`B${r}`, `=Inputs!A${r}*${factor}`).set(`C${r}`, `=Inputs!B${r}*${factor}`);
+      }
+      model.set('B5', odd);
+    });
+    const changes = compareVersions(filled(2, '=Inputs!A5*2'), filled(3, '=Inputs!A6*3'));
+    expect(changes.map((c) => [c.cell, c.before, c.after])).toEqual([
+      ['B2:B4', 'Inputs!A2*2', 'Inputs!A2*3'],
+      ['C2:C9', 'Inputs!B2*2', 'Inputs!B2*3'],
+      ['B6:B9', 'Inputs!A6*2', 'Inputs!A6*3'],
+      ['B5', 'Inputs!A5*2', 'Inputs!A6*3'],
+    ]);
+  });
+
+  it('knows copies written in lower case, and cells that read the same one', () => {
+    const lower = (factor: number, copies: boolean) => parse((b) => {
+      const inputs = b.sheet('Inputs'), model = b.sheet('Model');
+      for (let r = 2; r <= 4; r++) {
+        inputs.set(`A${r}`, r);
+        model.set(`A${r}`, r).set(`B${r}`, `=Inputs!A${r}+a${copies ? r : 2}*${factor}`);
+      }
+    });
+    const rows = (copies: boolean) => compareVersions(lower(2, copies), lower(3, copies)).map((c) => `${c.cell} ${c.after}`);
+    expect(rows(true)).toEqual(['B2:B4 Inputs!A2+a2*3']);
+    expect(rows(false)).toEqual(['B2 Inputs!A2+a2*3', 'B3 Inputs!A3+a2*3', 'B4 Inputs!A4+a2*3']);
+  });
+
   it('notices a hidden sheet', () => {
     const shown = parse(base);
     const hidden: WorkbookFile = { ...shown, sheets: shown.sheets.map((s) => (s.sheetName === 'Inputs' ? { ...s, hidden: 'hidden' as const } : s)) };

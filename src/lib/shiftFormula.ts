@@ -31,6 +31,9 @@ export function parseAddress(a: string): { col: number; row: number } | null {
   return m ? { col: colToIndex(m[1]), row: Number(m[2]) } : null;
 }
 
+/** In Jan!A1:Jan!B2 what follows the first name looks like a run of sheets, A1:Jan!, but starts with a cell: that cell. */
+const cellBeforeSheet = (plain: string | undefined) => (plain ? /^\$?[A-Z]{1,3}\$?\d+(?=:)/.exec(plain)?.[0] : undefined);
+
 const SHIFT_TOKENS = new RegExp(
   [
     '("(?:[^"]|"")*")', // 1 string literal
@@ -64,6 +67,7 @@ function bracketEnd(formula: string, from: number): number {
 export function shiftFormula(formula: string, dc: number, dr: number): string {
   let out = '';
   let i = 0;
+  let from = -1; // where a reference that follows a sheet's name has to start
   const shiftCol = (abs: string, col: string) => abs + (abs ? col : indexToCol(colToIndex(col) + dc));
   const shiftRow = (abs: string, row: string) => abs + (abs ? row : String(Number(row) + dr));
   while (i < formula.length) {
@@ -72,7 +76,9 @@ export function shiftFormula(formula: string, dc: number, dr: number): string {
     if (!m) return out + formula.slice(i);
     out += formula.slice(i, m.index);
     i = m.index;
-    const [whole, , , bracket, , cols, rows, cell] = m;
+    const [, , quoted, bracket, plain, cols, rows] = m;
+    const inner = i === from ? cellBeforeSheet(plain) : undefined;
+    const whole = inner ?? m[0], cell = inner ?? m[7];
     if (bracket) {
       const end = bracketEnd(formula, i);
       out += formula.slice(i, end);
@@ -95,6 +101,7 @@ export function shiftFormula(formula: string, dc: number, dr: number): string {
       out += inGrid(col, row) ? shiftCol(cAbs, col) + shiftRow(rAbs, row) : cell;
     } else {
       out += whole;
+      if (plain || quoted?.endsWith('!')) from = i + whole.length;
     }
     i += whole.length;
   }
@@ -120,8 +127,7 @@ export function rewriteReferences(formula: string, rewrite: (ref: string, sheet:
     if (!m) break;
     out += formula.slice(i, m.index);
     const [, , quoted, bracket, , cols, rows] = m;
-    // In Jan!A1:Jan!B2 the A1:Jan! in the middle isn't a run of sheets
-    const inner = m.index === from && m[4] ? /^\$?[A-Z]{1,3}\$?\d+(?=:)/.exec(m[4])?.[0] : undefined;
+    const inner = m.index === from ? cellBeforeSheet(m[4]) : undefined;
     const whole = inner ?? m[0], cell = inner ?? m[7], plain = inner ? undefined : m[4];
     let end = m.index + whole.length;
     if (bracket) {

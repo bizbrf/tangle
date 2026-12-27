@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 import { useStore } from '@xyflow/react';
 import type { HubCount } from '../../lib/hubs';
+import type { Rect } from './edge-helpers';
 
 /** Size of a sheet's opened card in flow units; it overflows the capsule's measured box. */
 export const CARD_W = 236;
@@ -15,7 +16,11 @@ const MAX_FOCUS_CARD_SCALE = 1.1;
 /** How much to enlarge a card drawn on the canvas so its text stays readable at the current zoom. A caller with no card
  *  open passes false, so zooming doesn't draw it again. The focused sheet's card stays off the column beside it. */
 export function useCardScale(open = true, focused = false): number {
-  return useStore((state) => (open ? Math.min(Math.max(1, MIN_CARD_ZOOM / state.transform[2]), focused ? MAX_FOCUS_CARD_SCALE : Infinity) : 1));
+  return useStore((state) => (open ? cardScaleAt(state.transform[2], focused) : 1));
+}
+
+export function cardScaleAt(zoom: number, focused: boolean): number {
+  return Math.min(Math.max(1, MIN_CARD_ZOOM / zoom), focused ? MAX_FOCUS_CARD_SCALE : Infinity);
 }
 
 /** Whether a peek opened from this sheet's left edge would run under the pane, or off the canvas. */
@@ -56,6 +61,8 @@ export interface SheetCardContextValue {
   exporting: boolean;
   /** Hubs whose resting links are faded to a count chip. */
   hubs: Map<string, HubCount>;
+  /** Where the islands' titles stand; link counts keep off them. */
+  titles: Rect[];
 }
 
 export const SheetCardContext = createContext<SheetCardContextValue>({
@@ -67,4 +74,5 @@ export const SheetCardContext = createContext<SheetCardContextValue>({
   rightInset: 0,
   exporting: false,
   hubs: new Map(),
+  titles: [],
 });

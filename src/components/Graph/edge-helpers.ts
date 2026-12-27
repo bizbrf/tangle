@@ -100,7 +100,8 @@ export function getEdgePosition(node: InternalNode, pt: { x: number; y: number }
   return dy > 0 ? Position.Bottom : Position.Top;
 }
 
-type Rect = { x: number; y: number; width: number; height: number };
+type Point = { x: number; y: number };
+export type Rect = Point & { width: number; height: number };
 
 /**
  * A link between two of Focus's columns: out of the side of one sheet and level into the facing side of
@@ -118,20 +119,25 @@ export function columnPath(source: Rect, target: Rect, shift: number, labelAt = 
 
 const PATH_STEPS = 40;
 
+/** The points along a link drawn as one cubic curve, `M x y C x y x y x y`; null for any other shape. */
+function pointsAlong(path: string): ((t: number) => Point) | null {
+  const n = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)?.map(Number) ?? [];
+  if (n.length !== 8) return null;
+  return (t) => {
+    const u = 1 - t;
+    const mix = (i: number) => u * u * u * n[i] + 3 * u * u * t * n[i + 2] + 3 * u * t * t * n[i + 4] + t * t * t * n[i + 6];
+    return { x: mix(0), y: mix(1) };
+  };
+}
+
 /**
  * Where a link's label can stand clear of `box`: the middle of the longest part
  * of the curve outside it. Null when the box
  * covers none of the curve, so the label can stay where it is, or all of it.
  */
 export function labelOutside(path: string, box: Rect): { x: number; y: number } | null {
-  // Every link is one cubic curve: M x y C x y x y x y
-  const n = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)?.map(Number) ?? [];
-  if (n.length !== 8) return null;
-  const at = (t: number) => {
-    const u = 1 - t;
-    const mix = (i: number) => u * u * u * n[i] + 3 * u * u * t * n[i + 2] + 3 * u * t * t * n[i + 4] + t * t * t * n[i + 6];
-    return { x: mix(0), y: mix(1) };
-  };
+  const at = pointsAlong(path);
+  if (!at) return null;
   const covered = ({ x, y }: { x: number; y: number }) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
   let best: [number, number] | null = null;
   let start: number | null = null;
@@ -145,4 +151,43 @@ export function labelOutside(path: string, box: Rect): { x: number; y: number } 
     } else start ??= i;
   }
   return any && best ? at((best[0] + best[1]) / 2 / PATH_STEPS) : null;
+}
+
+/** With more counts than this on show there is no room to sort them out, and looking for it would hold up a drag. */
+const MAX_PLACED = 150;
+/** A count never slides onto a link's arrowhead, or its very start. */
+const END_STEPS = 4;
+
+/** The room a link's count takes up, for the widest font systems fall back to, with a little air. */
+function countBox({ x, y }: Point, text: string): Rect {
+  const width = 20 + text.length * 7.5, height = 22;
+  return { x: x - width / 2, y: y - height / 2, width, height };
+}
+
+const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/**
+ * Where the counts of the lit links stand. Each keeps its own place `at` when that is free, and otherwise
+ * slides along its link to the nearest place clear of the counts before it, of `keepOff` (titles, the open
+ * card) and of the sheets. Where a link has no such place its count may stand on a sheet, and
+ * failing that stays put.
+ */
+export function placeCounts(links: { id: string; path: string; at: Point; text: string }[], keepOff: Rect[], sheets: Rect[]): Map<string, Point> {
+  const places = new Map<string, Point>();
+  if (links.length > MAX_PLACED) return places;
+  const taken = [...keepOff];
+  for (const { id, path, at, text } of links) {
+    const along = pointsAlong(path);
+    const spots = [at];
+    if (along) {
+      const steps = Array.from({ length: PATH_STEPS + 1 - 2 * END_STEPS }, (_, i) => along((i + END_STEPS) / PATH_STEPS));
+      const far = (p: Point) => Math.hypot(p.x - at.x, p.y - at.y);
+      spots.push(...steps.sort((p, q) => far(p) - far(q)));
+    }
+    const free = spots.filter((p) => !taken.some((r) => overlaps(countBox(p, text), r)));
+    const spot = free.find((p) => !sheets.some((r) => overlaps(countBox(p, text), r))) ?? free[0] ?? at;
+    places.set(id, spot);
+    taken.push(countBox(spot, text));
+  }
+  return places;
 }

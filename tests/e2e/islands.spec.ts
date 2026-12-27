@@ -385,6 +385,28 @@ test('E2E-100: link counts stand clear of the open card', async ({ page }) => {
   }
 })
 
+// E2E-121: The counts on a picked sheet's links cover neither each other nor a workbook's title.
+test('E2E-121: link counts stand clear of each other and of titles', async ({ page }) => {
+  await uploadFiles(page, ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`))
+  await waitForNodes(page)
+  // Debt Schedule and Cash Flow read each other, so two of its links share one arc
+  await page.getByTestId('sheet-node').filter({ hasText: 'Debt Schedule' }).click()
+  await expect(page.getByTestId('sheet-card')).toBeVisible()
+  const counts = page.getByTestId('link-count')
+  await expect(counts).toHaveCount(9)
+  await waitForStill(page, '.react-flow__viewport')
+  const rects = (els: (Element | null)[]) => els.map((el) => el!.getBoundingClientRect().toJSON() as DOMRect)
+  const apart = (a: DOMRect, b: DOMRect) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
+  const titles = await page.getByTestId('island-name').locator('..').evaluateAll(rects)
+  // A link to a sheet right beside the card can lie under it for its whole length, count and all
+  const [card] = await page.getByTestId('sheet-card').evaluateAll(rects)
+  const boxes = (await counts.evaluateAll(rects)).filter((box) => apart(box, card))
+  expect(boxes.length).toBeGreaterThanOrEqual(6)
+  boxes.forEach((box, i) => {
+    for (const other of [...boxes.slice(i + 1), ...titles]) expect(apart(box, other)).toBe(true)
+  })
+})
+
 // E2E-118: Focus's links enter the side of a sheet at its middle, and their counts stand clear of its name and of each other.
 test('E2E-118: links in Focus run from side to side', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })

@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import type { InternalNode } from '@xyflow/react'
 import { Position } from '@xyflow/react'
-import { columnPath, edgeStrokeWidth, edgeAccentColor, getNodeIntersection, getEdgePosition, labelOutside } from '../../src/components/Graph/edge-helpers'
+import { columnPath, edgeStrokeWidth, edgeAccentColor, getNodeIntersection, getEdgePosition, labelOutside, placeCounts } from '../../src/components/Graph/edge-helpers'
 
 // ── Helper: build a minimal InternalNode mock ──────────────────────────────
 
@@ -224,5 +224,34 @@ describe('columnPath', () => {
   it('leaves sheets in one column to another shape', () => {
     expect(columnPath(box(0, 0), box(0, 100), 0)).toBeNull();
     expect(columnPath(box(0, 0), box(180, 100), 0)).toBeNull();
+  });
+});
+
+describe('placeCounts', () => {
+  // A straight link from (0, 0) to (400, 0), written as a curve
+  const link = (id: string, y = 0) => ({ id, path: `M0,${y} C133.333,${y} 266.667,${y} 400,${y}`, at: { x: 200, y }, text: '7' });
+  const box = (x: number, width: number) => ({ x, y: -20, width, height: 40 });
+
+  it('leaves counts that are clear of each other where they are', () => {
+    const places = placeCounts([link('a'), link('b', 60)], [], []);
+    expect([...places.values()]).toEqual([{ x: 200, y: 0 }, { x: 200, y: 60 }]);
+  });
+  it('slides the second of two links on one line just past the first', () => {
+    const places = placeCounts([link('a'), link('b')], [], []);
+    expect(places.get('a')).toEqual({ x: 200, y: 0 });
+    const gap = Math.abs(places.get('b')!.x - 200);
+    expect(gap).toBeGreaterThan(24);
+    expect(gap).toBeLessThan(60);
+  });
+  it('keeps off a title and off a sheet', () => {
+    expect(placeCounts([link('a')], [box(150, 100)], []).get('a')!.x).not.toBeCloseTo(200);
+    expect(placeCounts([link('a')], [], [box(150, 100)]).get('a')!.x).not.toBeCloseTo(200);
+  });
+  it('would sooner stand on a sheet than on a title', () => {
+    const { x } = placeCounts([link('a')], [box(-50, 350)], [box(300, 200)]).get('a')!;
+    expect(x).toBeGreaterThan(300);
+  });
+  it('stays put when there is no room anywhere', () => {
+    expect(placeCounts([link('a')], [box(-50, 500)], []).get('a')).toEqual({ x: 200, y: 0 });
   });
 });

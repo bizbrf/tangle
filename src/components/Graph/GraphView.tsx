@@ -23,7 +23,7 @@ import '@xyflow/react/dist/style.css';
 import { toPng } from 'html-to-image';
 
 import type { SheetReference, WorkbookFile } from '../../types';
-import { ARC_ROOM, CANVAS_ASPECT, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, PHONE_ASPECT, islandBounds, type Island } from '../../lib/islands';
+import { ARC_ROOM, CANVAS_ASPECT, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, PHONE_ASPECT, islandBounds, titleBox, type Island } from '../../lib/islands';
 import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { pointerMoved } from './pointer';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
@@ -1094,6 +1094,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     return counts;
   }, [edges]);
 
+  const titles = useMemo(() => (islandsShown ? islands.map(titleBox) : []), [islandsShown, islands]);
   const sheetCard = useMemo<SheetCardContextValue>(() => ({
     cardNodeId: selectedNodes.length === 1 ? selectedNodes[0].id : null,
     focusNodeId,
@@ -1103,7 +1104,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     exporting,
     rightInset: paneRight ? paneRight + 16 : 8,
     hubs: hubs?.counts ?? NO_HUBS,
-  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, exporting, paneRight, hubs]);
+    titles,
+  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, exporting, paneRight, hubs, titles]);
 
   // Islands whose sheets are all dimmed fade with them.
   const dimmedIslands = useMemo(() => {

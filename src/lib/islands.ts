@@ -68,6 +68,12 @@ export interface Island {
   height: number;
 }
 
+/** Where an island's title stands, for what is drawn over the canvas to keep clear of. */
+export function titleBox({ workbookName, note, x, y, width }: Island): { x: number; y: number; width: number; height: number } {
+  const { left, fontSize } = ISLAND_TITLE;
+  return { x: x + left, y: y + 14, width: Math.min(titleWidth(workbookName, note), width) - left, height: fontSize * 1.5 };
+}
+
 /**
  * Edge indexes that close a cycle. Sheets are put in one order with the greedy
  * Eades-Lin-Smyth heuristic, weighted by reference count: sheets nothing reads

@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Two picked sheets stay in view.** Picking one sheet moved it clear of the legend and the pane, but picking a second one beside it could leave that one half covered. All picked sheets now move clear where they fit together.
 - **Focus shows the sheets that aren't connected.** In a small window the longest chain at the bottom covered them and cut their heading in half, with empty space above the columns. The view now moves up to show the first row of them where there is room.
 - **The title stays readable over the graph.** Sheets moved up under the header ran through the letters of the title and the counts below it. They now fade out there.
 - **Numbered files read in number order.** Files Tangle only knows from formulas, and workbooks that start at the same step, were drawn 1, 10, 11, 2. The graph and the Matrix now list them 1, 2, 10, 11.

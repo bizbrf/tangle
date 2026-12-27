@@ -1056,25 +1056,31 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
 
   // On a phone a resize doesn't refit a picked sheet, so the slide below follows the window instead.
   const compactSize = compact ? windowSize : null;
-  // A selected sheet slides into view, with its opened card, when the pane or the header would cover it.
+  // Selected sheets slide into view, one with its opened card, when the pane, the header or the legend would cover them.
   useEffect(() => {
-    if (selectedNodes.length !== 1) return;
-    const node = getInternalNode(selectedNodes[0].id);
+    const picked = selectedNodes.flatMap((n) => getInternalNode(n.id) ?? []);
     const box = canvasRef.current?.getBoundingClientRect();
-    if (!node || !box) return;
+    // While a box is being drawn around sheets the canvas stays where it is
+    if (picked.length === 0 || !box || storeApi.getState().userSelectionActive) return;
     const vp = getViewport();
-    const x0 = node.internals.positionAbsolute.x * vp.zoom + vp.x;
-    const y0 = node.internals.positionAbsolute.y * vp.zoom + vp.y;
-    const cardZoom = Math.max(vp.zoom, MIN_CARD_ZOOM);
-    const x1 = x0 + Math.max((node.measured.width ?? 0) * vp.zoom, CARD_W * cardZoom);
-    const y1 = y0 + Math.max((node.measured.height ?? 0) * vp.zoom, CARD_H * cardZoom);
+    const cardZoom = picked.length === 1 ? Math.max(vp.zoom, MIN_CARD_ZOOM) : 0;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const { internals: { positionAbsolute: at }, measured } of picked) {
+      const x = at.x * vp.zoom + vp.x, y = at.y * vp.zoom + vp.y;
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x + Math.max((measured.width ?? 0) * vp.zoom, CARD_W * cardZoom));
+      y1 = Math.max(y1, y + Math.max((measured.height ?? 0) * vp.zoom, CARD_H * cardZoom));
+    }
     const left = canvasLeft + 8, right = box.width - paneRight - (compact ? 8 : 24);
     const top = chromeBottom() + 8, bottom = box.height - (compact ? paneBottom + 8 : short ? 8 : 56);
+    // Sheets too far apart to show together stay where they were picked
+    if (picked.length > 1 && (x1 - x0 > right - left || y1 - y0 > bottom - top)) return;
     const dx = x1 > right ? right - x1 : x0 < left ? left - x0 : 0;
     const dy = y1 > bottom ? bottom - y1 : y0 < top ? top - y0 : 0;
     // The smooth path zooms out a little on its way, which would stick when another slide interrupts this one
     if (dx !== 0 || dy !== 0) setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 300, interpolate: 'linear' });
-  }, [selectedNodes, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom, compact, short, paneRight, paneBottom, compactSize]);
+  }, [selectedNodes, storeApi, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom, compact, short, paneRight, paneBottom, compactSize]);
 
   const fileWords = useMemo(() => statsWords(workbooks), [workbooks]);
 

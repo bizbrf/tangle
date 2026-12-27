@@ -929,7 +929,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     const drawn = focus ? new Set(edges.map((e) => `${e.source}|${e.target}`)) : null;
     const column = (edge: Edge<EdgeData>) => {
       if (!focus || !drawn?.has(`${edge.target}|${edge.source}`)) return 0;
-      return (focus.level.get(edge.source) ?? 0) < (focus.level.get(edge.target) ?? 0) ? -TWO_WAY_SHIFT : TWO_WAY_SHIFT;
+      const ahead = (focus.level.get(edge.target) ?? 0) - (focus.level.get(edge.source) ?? 0);
+      return ahead > 0 || (ahead === 0 && edge.source < edge.target) ? -TWO_WAY_SHIFT : TWO_WAY_SHIFT;
     };
     return edges.filter((edge) => {
       // The picked link is drawn even when it is filtered out: a sheet's details list those too

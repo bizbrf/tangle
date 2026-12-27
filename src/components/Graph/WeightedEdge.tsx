@@ -32,6 +32,9 @@ function ensureFlowStyles() {
   document.head.appendChild(style);
 }
 
+/** Half the width of a link's count, with a little air. */
+const LABEL_ROOM = 14;
+
 type Box = { x: number; y: number; w: number; h: number };
 
 function rectOf(node: InternalNode) {
@@ -51,9 +54,10 @@ function boxOf(node: InternalNode): Box {
 /**
  * A link between two sheets in the same row, or the same column, that are not
  * neighbours would run straight through the sheets between them. It arcs over
- * the row (or beside the column) instead. Returns [path, labelX, labelY].
+ * the row (or beside the column) instead, `shift` further in or out so that two sheets that read
+ * each other show both arcs. Returns [path, labelX, labelY].
  */
-function skipArc(sourceNode: InternalNode, targetNode: InternalNode): [string, number, number] | null {
+function skipArc(sourceNode: InternalNode, targetNode: InternalNode, shift = 0): [string, number, number] | null {
   const a = boxOf(sourceNode);
   const b = boxOf(targetNode);
   if (!a.w || !b.w) return null;
@@ -62,16 +66,16 @@ function skipArc(sourceNode: InternalNode, targetNode: InternalNode): [string, n
   // Only sheets in one workbook share an island row; between islands a plain curve is shorter and crosses no labels.
   const sameBook = (sourceNode.data as { workbookName?: string }).workbookName === (targetNode.data as { workbookName?: string }).workbookName;
   if (sameBook && Math.abs(ay - by) < 4 && Math.abs(bx - ax) > a.w * 1.5) {
-    const top = Math.min(a.y, b.y) - 26 - Math.min(Math.abs(bx - ax) / 7, 60);
+    const top = Math.min(a.y, b.y) - 26 - Math.min(Math.abs(bx - ax) / 7, 60) + shift * 1.4;
     const dir = Math.sign(bx - ax);
     const path = `M${ax} ${a.y} C${ax + dir * 30} ${top} ${bx - dir * 30} ${top} ${bx} ${b.y - 3}`;
     return [path, (ax + bx) / 2, top + (Math.min(a.y, b.y) - top) * 0.25];
   }
   if (Math.abs(ax - bx) < 4 && Math.abs(by - ay) > a.h * 1.5) {
     const right = Math.max(a.x + a.w, b.x + b.w);
-    const bend = 34 + Math.abs(by - ay) / 6;
+    const bend = 34 + Math.abs(by - ay) / 6 + shift;
     const path = `M${right} ${ay} C${right + bend} ${ay} ${right + bend} ${by} ${right + 3} ${by}`;
-    return [path, right + bend * 0.75, (ay + by) / 2];
+    return [path, right + bend * 0.75, (ay + by) / 2 + shift];
   }
   return null;
 }
@@ -106,25 +110,30 @@ function WeightedEdgeImpl({
   }
 
   const { cardNodeId, focusNodeId, exporting } = useContext(SheetCardContext);
+  // An exported picture has capsules only
+  const cardNode = exporting ? undefined : cardNodeId === source ? sourceNode : cardNodeId === target ? targetNode : undefined;
+  const cardScale = useCardScale(cardNode !== undefined, cardNodeId === focusNodeId);
   const trunk = edgeData?.trunk as Trunk | undefined;
   const bundled = trunk && sourceNode && targetNode ? bundlePath(rectOf(sourceNode), rectOf(targetNode), trunk) : null;
-  // Focus draws its links between columns; the focused sheet stands there as its open card, except in an exported picture
-  const inColumn = (node: InternalNode) => ({ ...rectOf(node), ...(!exporting && node.id === cardNodeId && node.id === focusNodeId ? { width: FOCUS_CARD_W, height: FOCUS_CARD_H } : {}) });
+  // Focus draws its links between columns; the focused sheet stands there as its open card
+  const shift = edgeData?.column as number | undefined;
+  const inColumn = (node: InternalNode) => ({
+    ...rectOf(node),
+    ...(node === cardNode && node.id === focusNodeId ? { width: FOCUS_CARD_W * cardScale, height: FOCUS_CARD_H * cardScale } : {}),
+  });
   // Its links meet at its side, so their counts stand nearer the other end, clear of each other
   const labelAt = source === focusNodeId ? 0.65 : target === focusNodeId ? 0.35 : 0.5;
-  const shift = edgeData?.column as number | undefined;
   const column = shift !== undefined && sourceNode && targetNode ? columnPath(inColumn(sourceNode), inColumn(targetNode), shift, labelAt) : null;
-  const [edgePath, midX, midY] = (bundled && [bundled.path, bundled.label.x, bundled.label.y] as const) || (sourceNode && targetNode && skipArc(sourceNode, targetNode)) || (column && [column.path, column.label.x, column.label.y] as const) || getBezierPath({
+  const arc = !bundled && sourceNode && targetNode ? skipArc(sourceNode, targetNode, shift) : null;
+  const [edgePath, midX, midY] = (bundled && [bundled.path, bundled.label.x, bundled.label.y] as const) || arc || (column && [column.path, column.label.x, column.label.y] as const) || getBezierPath({
     sourceX: sx, sourceY: sy, sourcePosition: sp,
     targetX: tx, targetY: ty, targetPosition: tp,
   });
 
   // The open card of a sheet at either end covers part of the link; its count moves onto the rest.
-  const cardNode = cardNodeId === source ? sourceNode : cardNodeId === target ? targetNode : undefined;
-  const cardScale = useCardScale(cardNode !== undefined);
-  const clear = cardNode && labelOutside(edgePath, {
-    ...cardNode.internals.positionAbsolute, width: CARD_W * cardScale, height: CARD_H * cardScale,
-  });
+  const card = cardNode && { ...cardNode.internals.positionAbsolute, width: CARD_W * cardScale, height: CARD_H * cardScale };
+  const inTheClear = column && !arc && card && (midX > card.x + card.width + LABEL_ROOM || midX < card.x - LABEL_ROOM);
+  const clear = card && !inTheClear ? labelOutside(edgePath, card) : null;
   const labelX = clear?.x ?? midX, labelY = clear?.y ?? midY;
 
   const strokeColor = (style?.stroke as string) ?? C.border;

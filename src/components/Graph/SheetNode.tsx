@@ -4,7 +4,8 @@ import type { NodeData } from '../../lib/graph';
 import { CAPSULE_H, CAPSULE_W } from '../../lib/islands';
 import { hubLabel } from '../../lib/hubs';
 import { C, accessColor, accessLabel, compactCount, nodeAccent, nodeKind } from './constants';
-import { CARD_W, SheetCardContext, pointerMoved, useCardScale, usePeekToLeft } from './sheetCard';
+import { CARD_W, SheetCardContext, useCardScale, usePeekToLeft } from './sheetCard';
+import { pointerMoved } from './pointer';
 
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -107,7 +108,7 @@ function CardFrame({ nodeId, open, children }: { nodeId: string; open: boolean; 
 function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const [hovered, setHovered] = useState(false);
   // Only a pointer that moves peeks: a sheet sliding under a resting one would open there
-  const onMove = useCallback((e: MouseEvent) => { if (pointerMoved(e)) setHovered(true); }, []);
+  const onMove = useCallback(() => { if (pointerMoved()) setHovered(true); }, []);
   const card = useContext(SheetCardContext);
   const kind = nodeKind(data);
   const accent = data.access ? accessColor(data.access) : nodeAccent(data).color;

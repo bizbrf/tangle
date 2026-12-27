@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import {
   ReactFlow,
@@ -24,7 +24,8 @@ import { toPng } from 'html-to-image';
 
 import type { SheetReference, WorkbookFile } from '../../types';
 import { ARC_ROOM, CANVAS_ASPECT, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, PHONE_ASPECT, islandBounds, type Island } from '../../lib/islands';
-import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, pointerMoved, type SheetCardContextValue } from './sheetCard';
+import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, type SheetCardContextValue } from './sheetCard';
+import { pointerMoved } from './pointer';
 import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
 import { parseCells } from '../../lib/cellLinks';
 import { applyLayoutAlgorithm, connectSheets, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
@@ -891,7 +892,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
 
   // Hovering a sheet, with nothing else picked out, lights its own links and fades the rest.
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
-  const onNodeMouseMove = useCallback((e: MouseEvent, node: Node) => { if (pointerMoved(e)) setHoveredNodeId(node.id); }, []);
+  const onNodeMouseMove = useCallback((_: unknown, node: Node) => { if (pointerMoved()) setHoveredNodeId(node.id); }, []);
   const onNodeMouseLeave = useCallback(() => setHoveredNodeId(null), []);
 
   const emphasis = useMemo(

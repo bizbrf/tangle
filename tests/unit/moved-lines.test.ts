@@ -125,6 +125,12 @@ describe('added and removed lines', () => {
     expect(compare(rolled(20), rolled(21)).map((c) => c.kind)).toEqual(Array(6).fill('formula'));
   });
 
+  it('ends a range that names its sheet twice on the nearest line left', () => {
+    const range = (first: number, last: number) => `=SUM(Inputs!B${first}:Inputs!B${last})`;
+    const plan = (labels: string[], total: string) => (b: Book) => { inputs(labels, six.filter((l) => l !== 'Tax'))(b); b.sheets.find((s) => s.name === 'Model')!.set('F1', total); };
+    expect(compare(plan(six, range(3, 6)), plan(six.filter((l) => l !== 'Tax'), range(3, 5))).map(brief)).toEqual(['lines Inputs||Row 3 of the old version removed|']);
+  });
+
   it('follows running ranges whose ends were on removed rows', () => {
     /** Running sums over the last 11 lines; Excel ends a range on the nearest line left when one of its ends is removed. */
     const running = (kept: number[], change = '') => (b: Book) => {
@@ -183,7 +189,8 @@ describe('rewriteReferences', () => {
   it('finds each reference with its sheet', () => {
     expect(seen("SUM(A1:$B$2,Jan!C3:D4)+'My ''own'' sheet'!E5*F6")).toEqual(['A1:$B$2', 'Jan|C3:D4', "My 'own' sheet|E5", 'F6']);
     expect(seen('SUM(B:B)+SUM(Jan!$3:4)')).toEqual(['B:B', 'Jan|$3:4']);
-    expect(seen('SUM(Jan!A1:Jan!B2)')).toEqual(['Jan|A1', 'Jan|B2']);
+    expect(seen("SUM(Jan!A1:Jan!B2)+SUM('My sheet'!A1:'My sheet'!B$2)")).toEqual(['Jan|A1:B2', 'My sheet|A1:B$2']);
+    expect(rewriteReferences('SUM(Jan!A1:Jan!B2)*2', () => '#REF!')).toBe('SUM(Jan!#REF!)*2');
   });
 
   it('leaves other files, runs of sheets, text, names and tables alone', () => {

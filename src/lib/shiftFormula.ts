@@ -112,6 +112,7 @@ export function rewriteReferences(formula: string, rewrite: (ref: string, sheet:
   let sheet: string | null = null;
   let skip = false; // the sheet named just before is another file's, or a run of sheets
   let run = -1; // where the last sheet of a run would start: 'Jan':'Mar'!A1
+  let qualifier = ''; // the sheet as written before the reference: Jan! or 'My sheet'!
   let from = -1; // where a reference that follows the sheet's name has to start
   while (i < formula.length) {
     SHIFT_TOKENS.lastIndex = i;
@@ -131,14 +132,22 @@ export function rewriteReferences(formula: string, rewrite: (ref: string, sheet:
       sheet = name;
       skip = /[[:]/.test(name) || formula[m.index - 1] === ']' || m.index === run;
       from = end;
+      qualifier = whole;
       out += whole;
     } else if (cols || rows || cell) {
       const box = cell && formula[end] === ':' ? /^:\$?[A-Z]{1,3}\$?\d+(?![\w(!.])/.exec(formula.slice(end, end + 13)) : null;
       if (box) end += box[0].length;
-      const ref = formula.slice(m.index, end);
+      let ref = formula.slice(m.index, end);
       const named = m.index === from;
+      // Jan!A1:Jan!B2 is one range, which moves as one
+      const far = named && cell && !box && formula.startsWith(`:${qualifier}`, end) ? /^\$?[A-Z]{1,3}\$?\d+(?![\w(!.:])/.exec(formula.slice(end + 1 + qualifier.length))?.[0] : undefined;
+      if (far) {
+        ref += `:${far}`;
+        end += 1 + qualifier.length + far.length;
+      }
       const inside = !cell || ref.split(':').every((part) => inGrid(...(/^\$?([A-Z]+)\$?(\d+)$/.exec(part)!.slice(1) as [string, string])));
-      out += (named && skip) || !inside ? ref : rewrite(ref, named ? sheet : null);
+      const now = (named && skip) || !inside ? ref : rewrite(ref, named ? sheet : null);
+      out += far ? now.replace(':', `:${qualifier}`) : now;
     } else {
       if (formula[end] === ':') run = end + 1;
       out += whole;

@@ -4,7 +4,7 @@ import type { NodeData } from '../../lib/graph';
 import { CAPSULE_H, CAPSULE_W } from '../../lib/islands';
 import { hubLabel } from '../../lib/hubs';
 import { C, accessColor, accessLabel, compactCount, nodeAccent, nodeKind } from './constants';
-import { CARD_W, SheetCardContext, useCardScale, usePeekToLeft } from './sheetCard';
+import { CARD_W, SheetCardContext, useCardScale, usePeekToLeft, usePeekUp } from './sheetCard';
 
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -21,7 +21,7 @@ function describe(data: NodeData) {
     case 'named-range':
       return { title: data.namedRangeName ?? data.label, badge: '', where: `Named range in ${data.workbookName}`, meta: `${data.namedRangeRef ?? ''} · ${links}` };
     case 'file':
-      return { title: data.label, badge: '', where: data.workbookName, meta: `Not loaded · feeds ${data.outgoingCount}` };
+      return { title: data.label, badge: '', where: data.workbookName, meta: ['Not loaded', ...(data.outgoingCount > 0 ? [`feeds ${data.outgoingCount}`] : []), ...(data.incomingCount > 0 ? [`written by ${data.incomingCount}`] : [])].join(' · ') };
     case 'workbook':
       return { title: data.label, badge: String(data.sheetCount ?? ''), where: data.workbookName, meta: `${plural(data.sheetCount ?? 0, 'sheet')} · ${links}` };
     default: {
@@ -78,16 +78,17 @@ const stop = (e: MouseEvent) => e.stopPropagation();
 function CardFrame({ nodeId, open, children }: { nodeId: string; open: boolean; children: ReactNode }) {
   const scale = useCardScale();
   const { rightInset } = useContext(SheetCardContext);
-  // A selected sheet's card slides into view with the canvas; a peek stays put, so near the pane it opens to the left
+  // A selected sheet's card slides into view with the canvas; a peek stays put, so near the pane it opens to the left and near the bottom upwards
   const toLeft = usePeekToLeft(nodeId, rightInset) && !open;
+  const up = usePeekUp(nodeId) && !open;
   return (
     <div
       data-testid={open ? 'sheet-card' : 'sheet-peek'}
       className={open ? 'nodrag nopan' : undefined}
       onClick={open ? stop : undefined}
       style={{
-        position: 'absolute', [toLeft ? 'right' : 'left']: 0, top: 0, width: CARD_W, zIndex: 2,
-        transform: `scale(${scale})`, transformOrigin: toLeft ? '100% 0' : '0 0',
+        position: 'absolute', [toLeft ? 'right' : 'left']: 0, [up ? 'bottom' : 'top']: 0, width: CARD_W, zIndex: 2,
+        transform: `scale(${scale})`, transformOrigin: `${toLeft ? '100%' : '0'} ${up ? '100%' : '0'}`,
         boxSizing: 'border-box', borderRadius: open ? 22 : CAPSULE_H / 2,
         background: C.surface,
         boxShadow: open

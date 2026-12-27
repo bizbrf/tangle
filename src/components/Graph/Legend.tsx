@@ -19,11 +19,12 @@ const separator: CSSProperties = { width: 1, height: 14, background: C.border };
  * A one-line hint and key along the bottom of the canvas: how to explore, and
  * the colour of each kind of link these files actually have.
  */
-export function Legend({ counts, left }: { counts: Partial<Record<EdgeKind, number>>; left: number }) {
+export function Legend({ counts, left, sheetWord }: { counts: Partial<Record<EdgeKind, number>>; left: number; /** What the files' parts are called: sheet, or object in a database. */ sheetWord: string }) {
   const kinds = EDGE_KIND_ORDER.filter((kind) => (counts[kind] ?? 0) > 0);
   return (
     <div
       className="tg-legend"
+      data-testid="legend"
       style={{
         ...glassStyle,
         position: 'absolute', bottom: 16, left, zIndex: 10,
@@ -33,7 +34,7 @@ export function Legend({ counts, left }: { counts: Partial<Record<EdgeKind, numb
         transition: 'left 0.35s cubic-bezier(0.2,0.8,0.2,1)',
       }}
     >
-      <span style={{ whiteSpace: 'nowrap' }}>Hover a sheet to peek, click for details</span>
+      <span style={{ whiteSpace: 'nowrap' }}>Hover {/^[aeiou]/.test(sheetWord) ? 'an' : 'a'} {sheetWord} to peek, click for details</span>
       {kinds.length > 0 && <span aria-hidden="true" style={separator} />}
       {kinds.map((kind) => <Swatch key={kind} color={EDGE_KINDS[kind].color} label={EDGE_KINDS[kind].label} />)}
     </div>

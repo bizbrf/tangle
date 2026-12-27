@@ -72,6 +72,24 @@ describe('compareVersions', () => {
     expect(changes[1].after).toBeUndefined();
   });
 
+  it('lists a formula that changed in the same way in every copy once, and one that broke the pattern apart', () => {
+    const filled = (factor: number, odd: string) => parse((b) => {
+      const inputs = b.sheet('Inputs'), model = b.sheet('Model');
+      for (let r = 2; r <= 9; r++) {
+        inputs.set(`A${r}`, r).set(`B${r}`, r);
+        model.set(`B${r}`, `=Inputs!A${r}*${factor}`).set(`C${r}`, `=Inputs!B${r}*${factor}`);
+      }
+      model.set('B5', odd);
+    });
+    const changes = compareVersions(filled(2, '=Inputs!A5*2'), filled(3, '=Inputs!A6*3'));
+    expect(changes.map((c) => [c.cell, c.before, c.after])).toEqual([
+      ['B2:C4', 'Inputs!A2*2', 'Inputs!A2*3'],
+      ['C5', 'Inputs!B5*2', 'Inputs!B5*3'],
+      ['B6:C9', 'Inputs!A6*2', 'Inputs!A6*3'],
+      ['B5', 'Inputs!A5*2', 'Inputs!A6*3'],
+    ]);
+  });
+
   it('notices a hidden sheet', () => {
     const shown = parse(base);
     const hidden: WorkbookFile = { ...shown, sheets: shown.sheets.map((s) => (s.sheetName === 'Inputs' ? { ...s, hidden: 'hidden' as const } : s)) };

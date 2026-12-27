@@ -3,9 +3,12 @@
 // Values are not kept after parsing.
 
 import type { ParsedSheet, SheetReference, WorkbookFile } from '../types';
+import { boxRange, rangeBox, type Box } from './cellGraph';
+import { compactBoxes, copyPattern } from './formulaGroups';
 import { csvField } from './linksCsv';
 import { describeMoves, findMoves, moveLines } from './movedLines';
 import { compareOwn } from './ownChanges';
+import { parseAddress, shiftFormula } from './shiftFormula';
 
 export type ChangeKind = 'sheet' | 'lines' | 'link-added' | 'link-removed' | 'formula' | 'own-formula' | 'name' | 'count';
 
@@ -36,7 +39,7 @@ export const CHANGE_KINDS: Record<ChangeKind, { label: string; about: string }> 
   lines: { label: 'Rows and columns', about: 'Added or removed. Formulas that only moved with them, or read cells that did, aren’t listed below. Old formulas are shown as they would read after the move.' },
   'link-added': { label: 'New links', about: 'Reads something it didn’t read before.' },
   'link-removed': { label: 'Links gone', about: 'No longer reads what it used to.' },
-  formula: { label: 'Changed formulas', about: 'Formulas that read another sheet, file, name or table.' },
+  formula: { label: 'Changed formulas', about: 'Formulas that read another sheet, file, name or table. A formula filled into other cells is listed once.' },
   'own-formula': { label: 'Changed formulas within a sheet', about: 'Formulas that read only their own sheet. A formula filled into other cells is listed once.' },
   name: { label: 'Named ranges', about: 'Added, removed or pointing somewhere else.' },
   count: { label: 'Number of formulas', about: 'All formulas on the sheet, also those that stay on it.' },
@@ -89,11 +92,48 @@ const hiddenWord = (sheet: ParsedSheet) => (sheet.hidden === 'very' ? 'Very hidd
 
 /** Compares two versions of a workbook. Sheets and names are matched as Excel does, in any case. */
 export function compareVersions(before: WorkbookFile, after: WorkbookFile): Change[] {
-  const moves = findMoves(before, after, (old, now) => compareAsIs(old, now).reduce((sum, c) => sum + (c.detail === TOO_MANY ? TOO_MANY_COUNTS : 1), 0));
+  const moves = findMoves(before, after, (old, now) => compareAsIs(old, now).reduce((sum, c) => sum + cellsOf(c), 0));
   const lines = describeMoves(moves).map(({ sheet, detail }): Change => ({ kind: 'lines', sheet, present: true, cell: '', detail }));
-  const rest = compareAsIs(moveLines(before, moves), after);
+  const rest = listCopiesOnce(compareAsIs(moveLines(before, moves), after));
   const sheets = rest.filter((c) => c.kind === 'sheet');
   return [...sheets, ...lines, ...rest.slice(sheets.length)];
+}
+
+/** How many cells a change is about; two versions are weighed by cells, as one changed range can stand for a whole column that moved. */
+function cellsOf(change: Change): number {
+  if (change.detail === TOO_MANY) return TOO_MANY_COUNTS;
+  const box = change.cell ? rangeBox(change.cell) : null;
+  return box ? (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1) : 1;
+}
+
+/** Puts formulas that changed in the same way, copies of one before and of one now, together as the ranges they fill. */
+function listCopiesOnce(changes: Change[]): Change[] {
+  const groups = new Map<string, { change: Change; at: { col: number; row: number }; boxes: Box[] }>();
+  const out: Array<Change | string> = [];
+  for (const change of changes) {
+    const at = change.kind === 'formula' ? parseAddress(change.cell) : null;
+    if (!at) {
+      out.push(change);
+      continue;
+    }
+    const pattern = (formula: string | undefined) => (formula === undefined ? '' : copyPattern(formula, at));
+    const key = [change.sheet, change.detail, pattern(change.before), pattern(change.after)].join('\u0000');
+    const box = { c1: at.col + 1, c2: at.col + 1, r1: at.row, r2: at.row };
+    const group = groups.get(key);
+    if (group) group.boxes.push(box);
+    else {
+      groups.set(key, { change, at, boxes: [box] });
+      out.push(key);
+    }
+  }
+  return out.flatMap((entry) => {
+    if (typeof entry !== 'string') return [entry];
+    const { change, at, boxes } = groups.get(entry)!;
+    return compactBoxes(boxes).map((box): Change => {
+      const there = (formula: string | undefined) => (formula === undefined ? undefined : shiftFormula(formula, box.c1 - 1 - at.col, box.r1 - at.row));
+      return { ...change, cell: boxRange(box), before: there(change.before), after: there(change.after) };
+    });
+  });
 }
 
 /** The same, with every row and column taken to be where it was. */

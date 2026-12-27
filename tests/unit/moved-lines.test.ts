@@ -88,8 +88,8 @@ describe('added and removed lines', () => {
       for (let r = 2; r <= 10; r++) model.set(`A${r}`, `Item ${r}`).set(`B${r}`, `=Data!B${r + by}`);
     };
     const changes = compare(slipped(0), slipped(1));
-    expect(changes.map((c) => c.kind)).toEqual(Array(9).fill('formula'));
-    expect(compare(slipped(1), slipped(0))).toHaveLength(9);
+    expect(changes.map(brief)).toEqual(['formula Model|B2:B10|Data!B2|Data!B3']);
+    expect(compare(slipped(1), slipped(0)).map(brief)).toEqual(['formula Model|B2:B10|Data!B3|Data!B2']);
   });
 
   it('does not take a window that rolled forward for a moved row', () => {

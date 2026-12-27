@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A resting pointer opens nothing.** After clicking **Focus**, or when the graph moved by itself, whichever sheet stopped under the pointer opened its details over the sheets around it. They now open only when you point at a sheet.
 - **The title stays readable over the graph.** Sheets moved up under the header ran through the letters of the title and the counts below it. They now fade out there.
 - **Numbered files read in number order.** Files Tangle only knows from formulas, and workbooks that start at the same step, were drawn 1, 10, 11, 2. The graph and the Matrix now list them 1, 2, 10, 11.
 - **Binary .xlsb files link to other files.** A formula in an `.xlsb` that read another file showed up as a read of a sheet called `SH33TJSSRC355`. It now links to the sheet and file it names.

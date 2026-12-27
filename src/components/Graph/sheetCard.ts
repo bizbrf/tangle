@@ -15,6 +15,9 @@ export function useCardScale(open = true): number {
   return useStore((state) => (open ? Math.max(1, MIN_CARD_ZOOM / state.transform[2]) : 1));
 }
 
+/** Whether the pointer itself moved. Browsers also send mouse events when the page moves under a resting pointer. */
+export const pointerMoved = (e: { movementX: number; movementY: number }): boolean => e.movementX !== 0 || e.movementY !== 0;
+
 /** Whether a peek opened from this sheet's left edge would run under the pane, or off the canvas. */
 export function usePeekToLeft(nodeId: string, rightInset: number): boolean {
   return useStore((state) => {

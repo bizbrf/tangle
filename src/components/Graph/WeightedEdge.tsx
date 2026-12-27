@@ -6,7 +6,7 @@ import {
   type EdgeProps,
   type InternalNode,
 } from '@xyflow/react';
-import { CARD_H, CARD_W, SheetCardContext, useCardScale } from './sheetCard';
+import { CARD_H, CARD_W, SheetCardContext, pointerMoved, useCardScale } from './sheetCard';
 import { bundlePath, type Trunk } from '../../lib/bundles';
 import type { EdgeData, NodeData } from '../../lib/graph';
 import { C, alpha } from './constants';
@@ -89,7 +89,7 @@ function WeightedEdgeImpl({
   const [hovered, setHovered] = useState(false);
   // Only a pointer that moves hovers: a canvas sliding under a resting one would
   // open the tooltip of whichever link stopped there.
-  const onMove = useCallback((e: MouseEvent) => { if (e.movementX !== 0 || e.movementY !== 0) setHovered(true); }, []);
+  const onMove = useCallback((e: MouseEvent) => { if (pointerMoved(e)) setHovered(true); }, []);
   const onLeave = useCallback(() => setHovered(false), []);
 
   useEffect(() => { ensureFlowStyles(); }, []);

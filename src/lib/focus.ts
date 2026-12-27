@@ -21,6 +21,8 @@ export interface FocusLayout {
   level: Map<string, number>;
   /** Sheets with no path to or from the focused one, parked in rows below. */
   parked: Set<string>;
+  /** Where the first parked row ends, in canvas coordinates; null when nothing is parked. */
+  parkedRowEnd: number | null;
   /** Where to label the columns and the parked rows, in canvas coordinates. */
   labels: { feedsX: number | null; readsX: number | null; top: number; parkedY: number | null };
 }
@@ -167,6 +169,7 @@ export function focusLayout(
     nodes: nodes.map((n) => ({ ...n, position: position.get(n.id)! })),
     level,
     parked,
+    parkedRowEnd: parked.size > 0 ? parkedY + CAPSULE_H : null,
     labels: {
       feedsX: up < 0 ? focusX - COLUMN_GAP - CAPSULE_W : null,
       readsX: down > 0 ? focusX + FOCUS_CARD_W + COLUMN_GAP : null,

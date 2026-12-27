@@ -27,6 +27,19 @@ export function usePeekToLeft(nodeId: string, rightInset: number): boolean {
   });
 }
 
+/** The strip along the bottom of the canvas that the legend stands on. */
+const LEGEND_STRIP = 56;
+
+/** How far up a peek of this height has to move, in flow units, to end above the legend instead of under it or off the canvas. */
+export function usePeekLift(nodeId: string, height: number): number {
+  return useStore((state) => {
+    const y = state.nodeLookup.get(nodeId)?.internals.positionAbsolute.y ?? 0;
+    const [, top, zoom] = state.transform;
+    const bottom = y * zoom + top + height * Math.max(zoom, MIN_CARD_ZOOM);
+    return Math.max(0, bottom - (state.height - LEGEND_STRIP)) / zoom;
+  });
+}
+
 /** What a sheet capsule needs from the canvas to open its card and act on it. */
 export interface SheetCardContextValue {
   /** The one selected node, which shows its card; null with no or several selected. */

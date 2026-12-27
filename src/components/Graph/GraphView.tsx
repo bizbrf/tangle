@@ -1341,7 +1341,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
           right={paneRight ? paneRight + 72 : 64}
           onJump={focusOn}
         />
-      ) : !compact && !short && <Legend counts={kindCounts} left={canvasLeft} />)}
+      ) : !compact && !short && <Legend counts={kindCounts} left={canvasLeft} sheetWord={fileWords.sheet} />)}
 
 
       {/* Right pane */}

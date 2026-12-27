@@ -27,6 +27,7 @@ describe('shiftFormula', () => {
   it('never shifts sheet names that look like cells', () => {
     expect(shiftFormula('SUM(Q1:Q4!C12)-C12', 1, 0)).toBe('SUM(Q1:Q4!D12)-D12');
     expect(shiftFormula('M01!H2+FY24!A1', 0, 1)).toBe('M01!H3+FY24!A2');
+    expect(shiftFormula('SUM(Q1!A1:Q1!B2)+Q1!$A1:Q1!B$2', 1, 1)).toBe('SUM(Q1!B2:Q1!C3)+Q1!$A2:Q1!C$2');
     expect(shiftFormula("'Q1'!A1+'M 01:M 36'!B2", 1, 1)).toBe("'Q1'!B2+'M 01:M 36'!C3");
     expect(shiftFormula('[1]Q1!A1+[1]!Total', 0, 1)).toBe('[1]Q1!A2+[1]!Total');
   });

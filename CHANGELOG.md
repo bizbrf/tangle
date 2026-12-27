@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Linked files keep their name after a comma.** In `MIN(C6,[2]Financing!C15)` a formula still showed Excel's number for the file. It now reads `[Drivers.xlsx]Financing!C15`, as it already did elsewhere.
 - **Statistics counts only other files as external.** A sheet or table missing from a file that is loaded was counted as one more file. A count of one now says “Sheet” and “Formula”.
 - **Named ranges and Tables switches only where they do something.** A workbook whose names no other sheet reads through still offered **Named ranges**, which drew nothing and added an empty filter. A workbook that reads names in other files, without names of its own, now has the switch.
+- **Links in Focus run from side to side.** They came in at the corners of the sheets beside the focused one, or over the top of one to reach the next, with their count on its name. They now leave the side of one sheet and enter the side of the other, and two sheets that read each other show both links instead of one on top of the other.
 
 ## [3.1.0] - 2026-12-23
 

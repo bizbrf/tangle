@@ -101,6 +101,21 @@ export function getEdgePosition(node: InternalNode, pt: { x: number; y: number }
 }
 
 type Rect = { x: number; y: number; width: number; height: number };
+
+/**
+ * A link between two of Focus's columns: out of the side of one sheet and level into the facing side of
+ * the other, `shift` below the middle, with its label at `labelAt` of the way (0 to 1). Null when the
+ * sheets aren't beside each other.
+ */
+export function columnPath(source: Rect, target: Rect, shift: number, labelAt = 0.5): { path: string; label: { x: number; y: number } } | null {
+  const right = target.x > source.x + source.width;
+  if (!right && source.x < target.x + target.width) return null;
+  const sx = right ? source.x + source.width : source.x, tx = right ? target.x : target.x + target.width;
+  const sy = source.y + source.height / 2 + shift, ty = target.y + target.height / 2 + shift;
+  const mid = (sx + tx) / 2;
+  return { path: `M${sx} ${sy} C${mid} ${sy} ${mid} ${ty} ${tx} ${ty}`, label: { x: sx + (tx - sx) * (1.5 * labelAt * (1 - labelAt) + labelAt ** 3), y: sy + (ty - sy) * labelAt * labelAt * (3 - 2 * labelAt) } };
+}
+
 const PATH_STEPS = 40;
 
 /**

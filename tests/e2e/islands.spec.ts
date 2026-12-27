@@ -460,3 +460,50 @@ test('E2E-104: links between two workbooks are bundled at rest', async ({ page }
   await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
   await expect(bundled).toHaveCount(0)
 })
+
+// E2E-120: A second sheet picked near the bottom moves clear of the legend, as the first does.
+test('E2E-120: two picked sheets move clear of the legend', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await uploadFiles(page, ['Actuals-FY2026', 'Budget-FY2026', 'Variance-Report'].map((f) => `models/annual-budget/${f}.xlsx`))
+  await waitForNodes(page)
+  await waitForStill(page, '.react-flow__viewport')
+  const legend = (await page.locator('.tg-legend').boundingBox())!
+  const sheets = page.getByTestId('sheet-node')
+  const boxes = await sheets.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+  const lowest = boxes.reduce((best, b, i) => (b.y > boxes[best].y ? i : best), 0)
+  const upper = boxes.reduce((best, b, i) => (b.y < boxes[best].y ? i : best), 0)
+  // Drag the graph down until the legend covers half of the lowest sheet
+  await page.mouse.move(600, 180)
+  await page.mouse.down()
+  await page.mouse.move(600, 180 + legend.y - boxes[lowest].y - boxes[lowest].height / 2, { steps: 5 })
+  await page.mouse.up()
+  await sheets.nth(upper).click()
+  await waitForStill(page, '.react-flow__viewport')
+  const covered = (await sheets.nth(lowest).boundingBox())!
+  expect(covered.y + covered.height).toBeGreaterThan(legend.y)
+  await sheets.nth(lowest).click({ modifiers: ['Shift'], position: { x: 20, y: 3 } })
+  await expect(page.getByTestId('sheet-card')).toBeHidden()
+  await waitForStill(page, '.react-flow__viewport')
+  const now = (await sheets.nth(lowest).boundingBox())!
+  expect(now.y + now.height).toBeLessThanOrEqual(legend.y)
+
+  // The same for a box drawn around it, once the box is done
+  await page.keyboard.press('Escape')
+  await page.mouse.move(600, 180)
+  await page.mouse.down()
+  await page.mouse.move(600, 180 + legend.y - now.y - now.height / 2, { steps: 5 })
+  await page.mouse.up()
+  const low = (await sheets.nth(lowest).boundingBox())!
+  expect(low.y + low.height).toBeGreaterThan(legend.y)
+  await page.keyboard.down('Shift')
+  await page.mouse.move(low.x + low.width + 7, low.y - 3)
+  await page.mouse.down()
+  await page.mouse.move(low.x - 3, low.y + low.height + 3, { steps: 5 })
+  expect((await sheets.nth(lowest).boundingBox())!.y).toBeCloseTo(low.y, 0)
+  await page.mouse.up()
+  await page.keyboard.up('Shift')
+  await expect(page.getByTestId('sheet-card')).toBeVisible()
+  await waitForStill(page, '.react-flow__viewport')
+  const boxed = (await sheets.nth(lowest).boundingBox())!
+  expect(boxed.y + boxed.height).toBeLessThanOrEqual(legend.y)
+})

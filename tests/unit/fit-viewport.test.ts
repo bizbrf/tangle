@@ -50,6 +50,23 @@ describe('viewportForBounds', () => {
     expect(v.zoom).toBe(1.25);
   });
 
+  it('brings what is below into view when there is room there', () => {
+    const bounds = { x: 0, y: 0, width: 900, height: 200 };
+    const plain = viewportForBounds(bounds, 1280, 720, pad, 0.1, 1.25);
+    const v = viewportForBounds(bounds, 1280, 720, pad, 0.1, 1.25, 330);
+    expect(v.zoom).toBe(plain.zoom);
+    expect(toScreen(v, 0, 330).y).toBeLessThanOrEqual(720 - pad.bottom);
+    expect(toScreen(v, 0, 0).y - pad.top).toBeCloseTo(720 - pad.bottom - toScreen(v, 0, 330).y, 5);
+    // A little further down, the zoom gives way; the bounds stay whole
+    const near = viewportForBounds(bounds, 1280, 720, pad, 0.1, 1.25, 540);
+    expect(near.zoom).toBeLessThan(plain.zoom);
+    expect(near.zoom).toBeGreaterThan(plain.zoom * 0.85);
+    expect(toScreen(near, 0, 540).y).toBeCloseTo(720 - pad.bottom, 5);
+    // Too far down, or already inside the bounds: the bounds alone are centered
+    expect(viewportForBounds(bounds, 1280, 720, pad, 0.1, 1.25, 2000)).toEqual(plain);
+    expect(viewportForBounds(bounds, 1280, 720, pad, 0.1, 1.25, 100)).toEqual(plain);
+  });
+
   it('falls back to the whole canvas when the panels leave no room', () => {
     const v = viewportForBounds({ x: 0, y: 0, width: 200, height: 100 }, 300, 200, pad, 0.1, 2);
     expect(Number.isFinite(v.zoom) && v.zoom > 0).toBe(true);

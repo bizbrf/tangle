@@ -1,10 +1,11 @@
-import { Fragment, memo, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { NodeData } from '../../lib/graph';
 import { CAPSULE_H, CAPSULE_W } from '../../lib/islands';
 import { hubLabel } from '../../lib/hubs';
 import { C, accessColor, accessLabel, compactCount, nodeAccent, nodeKind } from './constants';
 import { CARD_W, SheetCardContext, useCardScale, usePeekToLeft, usePeekLift } from './sheetCard';
+import { pointerMoved } from './pointer';
 
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -112,6 +113,8 @@ function CardFrame({ nodeId, open, children }: { nodeId: string; open: boolean; 
 /** A sheet as a capsule. Hovering peeks at its details; selecting it alone opens a compact card. */
 function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const [hovered, setHovered] = useState(false);
+  // Only a pointer that moves peeks: a sheet sliding under a resting one would open there
+  const onMove = useCallback(() => { if (pointerMoved()) setHovered(true); }, []);
   const card = useContext(SheetCardContext);
   const kind = nodeKind(data);
   const accent = data.access ? accessColor(data.access) : nodeAccent(data).color;
@@ -139,7 +142,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
     <div
       data-testid="sheet-node"
       data-kind={kind}
-      onMouseEnter={() => setHovered(true)}
+      onMouseMove={onMove}
       onMouseLeave={() => setHovered(false)}
       style={{
         position: 'relative',

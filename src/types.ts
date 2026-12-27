@@ -93,6 +93,8 @@ export interface ParsedSheet {
   workload: SheetWorkload;
   /** The formulas that read cells of this same sheet, which `references` leaves out. */
   ownFormulas?: OwnFormulas;
+  /** What is typed on each row and column, for telling lines that moved from lines that changed. Absent on a very big sheet. */
+  typed?: TypedLines;
   /** Set when the "sheet" is a table or query of an Access database. */
   access?: AccessObject;
   /** Hidden in Excel: `hidden` (Unhide lists it) or `very` (only VBA can show it). */
@@ -101,6 +103,12 @@ export interface ParsedSheet {
   issues?: CellIssue[];
   /** Flagged cells past MAX_ISSUE_CELLS, counted but not listed. */
   unlistedIssues?: Record<CellIssue['kind'], number>;
+}
+
+/** A fingerprint of the text typed on each line of a sheet, or of its numbers where it has no text; 0 for neither. The first line comes first. */
+export interface TypedLines {
+  row: Uint32Array;
+  col: Uint32Array;
 }
 
 export interface OwnFormulas {

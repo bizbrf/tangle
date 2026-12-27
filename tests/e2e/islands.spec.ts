@@ -228,6 +228,27 @@ test('E2E-81: a focused sheet with many readers keeps them clear of the bars', a
   expect(Math.max(...bottoms)).toBeLessThan(strip.y)
 })
 
+// E2E-116: The first row of sheets that aren't connected shows above the longest-chain strip when there is room.
+test("E2E-116: Focus shows the sheets that aren't connected", async ({ page }) => {
+  await page.setViewportSize({ width: 1530, height: 720 })
+  await uploadFiles(page, ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`))
+  await waitForNodes(page)
+  await page.getByTestId('sheet-node').filter({ hasText: 'Cover' }).click()
+  await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
+  await expect(page.getByTestId('focus-chain')).toBeVisible()
+  await page.waitForTimeout(600) // the columns slide into place, then the canvas fits them
+  await waitForStill(page, '[data-testid="focus-label"]')
+  const bar = (await page.getByTestId('focus-panel').boundingBox())!
+  const strip = (await page.getByTestId('focus-chain').boundingBox())!
+  const [feeds, , parked] = await page.getByTestId('focus-label').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+  expect(feeds.top).toBeGreaterThan(bar.y + bar.height)
+  const firstRow = await page.getByTestId('sheet-node').evaluateAll((els, below) => {
+    const tops = els.map((el) => el.getBoundingClientRect()).filter((r) => r.top > below)
+    return Math.min(...tops.map((r) => r.bottom))
+  }, parked.top)
+  expect(firstRow).toBeLessThan(strip.y)
+})
+
 // E2E-84: Scrolling a matrix bigger than the window keeps the row and column names in view.
 test('E2E-84: matrix headings stay in view while the cells scroll', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })

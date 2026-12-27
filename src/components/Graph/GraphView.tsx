@@ -201,7 +201,7 @@ function FocusLabels({ labels }: { labels: FocusLayout['labels'] }) {
 }
 
 type ViewPadding = { top: Px; right: Px; bottom: Px; left: Px };
-type FitRequest = { nodes?: { id: string }[]; padding: ViewPadding; maxZoom?: number; duration?: number; /** Canvas y of a heading above the nodes, to keep in view too. */ headingY?: number };
+type FitRequest = { nodes?: { id: string }[]; padding: ViewPadding; maxZoom?: number; duration?: number; /** Canvas y of a heading above the nodes, to keep in view too. */ headingY?: number; /** Canvas y to show down to when that takes a little less zoom at most. */ showToY?: number };
 
 function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, openedSheet = null, onHighlightClear, hiddenFiles, onToggleHidden, sidebarOpen = false }: GraphViewProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<NodeData>>([]);
@@ -350,6 +350,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       { top, right, bottom, left },
       minZoom,
       Math.min(request.maxZoom ?? maxZoom, maxZoom),
+      request.showToY,
     );
     setViewport(viewport, { duration: request.duration });
   }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom, headerBottom]);
@@ -731,7 +732,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     else if (result.nodeIds.length > 1) showNodes(result.nodeIds);
   }, [handleNavigateToNode, traceCellsOf, showNodes]);
 
-  const animateLayoutUpdate = useCallback((nextNodes: Node<NodeData>[], fitTo?: { ids: string[]; headingY: number }) => {
+  const animateLayoutUpdate = useCallback((nextNodes: Node<NodeData>[], fitTo?: { ids: string[]; headingY: number; showToY?: number }) => {
     setNodes((current) => {
       const nextById = new Map(nextNodes.map((node) => [node.id, node]));
       return current.map((node) => {
@@ -745,7 +746,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     });
     clearTimeout(reorganizeTimerRef.current);
     reorganizeTimerRef.current = setTimeout(() => {
-      fitView({ nodes: fitTo?.ids.map((id) => ({ id })), headingY: fitTo?.headingY, padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 350 });
+      fitView({ nodes: fitTo?.ids.map((id) => ({ id })), headingY: fitTo?.headingY, showToY: fitTo?.showToY, padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 350 });
       setNodes((current) =>
         current.map((n) => {
           const s = { ...(n.style ?? {}) } as Record<string, unknown>;
@@ -830,7 +831,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   useEffect(() => {
     if (focus) {
       wasFocusedRef.current = true;
-      animateLayoutUpdate(focus.nodes, { ids: [...focus.level.keys()], headingY: focus.labels.top });
+      animateLayoutUpdate(focus.nodes, { ids: [...focus.level.keys()], headingY: focus.labels.top, showToY: focus.parkedRowEnd ?? undefined });
     } else if (wasFocusedRef.current) {
       wasFocusedRef.current = false;
       const { algorithm, seed } = layoutRef.current;

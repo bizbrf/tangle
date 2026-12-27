@@ -9,6 +9,8 @@ export type Viewport = { x: number; y: number; zoom: number };
 
 // Below this the panels cover the canvas; fit to all of it instead.
 const MIN_FREE = 80;
+/** How far the zoom may drop to bring in what is below the bounds. */
+const SHRINK_FOR_BELOW = 0.85;
 
 export function viewportForBounds(
   bounds: Bounds,
@@ -17,6 +19,8 @@ export function viewportForBounds(
   padding: FitPadding,
   minZoom: number,
   maxZoom: number,
+  /** Less important things below the bounds end here: they come into view too when that takes a little less zoom at most. */
+  showToY?: number,
 ): Viewport {
   let { top, right, bottom, left } = padding;
   if (width - left - right < MIN_FREE) left = right = 0;
@@ -27,9 +31,17 @@ export function viewportForBounds(
     bounds.width > 0 ? freeW / bounds.width : Infinity,
     bounds.height > 0 ? freeH / bounds.height : Infinity,
   );
-  const zoom = Math.min(maxZoom, Math.max(minZoom, fit));
+  let zoom = Math.min(maxZoom, Math.max(minZoom, fit));
+  let bottomY = bounds.y + bounds.height;
+  if (showToY !== undefined && showToY > bottomY) {
+    const zoomWithBelow = Math.min(zoom, freeH / (showToY - bounds.y));
+    if (zoomWithBelow >= Math.max(minZoom, zoom * SHRINK_FOR_BELOW)) {
+      zoom = zoomWithBelow;
+      bottomY = showToY;
+    }
+  }
   const centerX = bounds.x + bounds.width / 2;
-  const centerY = bounds.y + bounds.height / 2;
+  const centerY = (bounds.y + bottomY) / 2;
   return {
     x: left + freeW / 2 - centerX * zoom,
     y: top + freeH / 2 - centerY * zoom,

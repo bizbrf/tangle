@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { uploadFile, uploadFiles, waitForNodes, waitForDetailPanel } from './helpers'
+import { uploadFile, uploadFiles, waitForNodes, waitForDetailPanel, waitForStill } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -90,7 +90,9 @@ test('E2E-91: a link that slides under a resting pointer opens no tooltip', asyn
   await page.getByTestId('sheet-node').filter({ hasText: 'Cash Flow' }).click()
   await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
   await expect(page.getByTestId('focus-chain')).toBeVisible()
-  await page.waitForTimeout(1200) // the columns slide into place, then the canvas fits them
+  await page.waitForTimeout(600) // the columns slide into place, then the canvas fits them
+  await waitForStill(page, '.react-flow__viewport')
+  await waitForStill(page, '[data-testid="focus-label"]')
   await expect(page.getByTestId('link-tooltip')).toHaveCount(0)
 
   // Moving onto a link still opens it
@@ -110,6 +112,36 @@ test('E2E-91: a link that slides under a resting pointer opens no tooltip', asyn
   await expect(page.getByTestId('link-tooltip')).toBeVisible()
   await page.waitForTimeout(200) // the count that appears on the link must not take the pointer from it
   await expect(page.getByTestId('link-tooltip')).toBeVisible()
+})
+
+// E2E-117: The same for sheets: one that stops under a resting pointer stays closed until the pointer moves.
+test('E2E-117: a sheet that slides under a resting pointer opens no peek', async ({ page }) => {
+  await uploadFiles(page, ['models/annual-budget/Actuals-FY2026.xlsx'])
+  await waitForNodes(page)
+  const settled = async () => {
+    await page.waitForTimeout(600) // the sheets slide into place, then the canvas fits them
+    await waitForStill(page, '.react-flow__viewport')
+  }
+  const may = page.getByTestId('sheet-node').filter({ hasText: 'May' })
+  const focusButton = page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' })
+  await page.getByTestId('sheet-node').filter({ hasText: 'GL Export' }).click()
+  await focusButton.click()
+  await expect(page.getByTestId('focus-chain')).toBeVisible()
+  await settled()
+  const { x, y, width, height } = (await may.boundingBox())!
+  await page.keyboard.press('Escape')
+  await settled()
+
+  // Rest where May will be, then focus again from the keyboard
+  await page.mouse.move(x + width / 2, y + height / 2)
+  await focusButton.press('Enter')
+  await expect(page.getByTestId('focus-chain')).toBeVisible()
+  await settled()
+  expect(Math.abs((await may.boundingBox())!.y - y)).toBeLessThan(2)
+  await expect(page.getByTestId('sheet-peek')).toHaveCount(0)
+
+  await page.mouse.move(x + width / 2 + 3, y + height / 2)
+  await expect(page.getByTestId('sheet-peek')).toContainText('May')
 })
 
 // E2E-107: The count beside a linked sheet opens that link, with its formulas

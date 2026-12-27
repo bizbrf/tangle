@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **Details of sheets at the bottom stay in view.** Pointing at a sheet near the bottom of the window opened its details under the legend. They now open upwards there. With only databases loaded the legend says “object” instead of “sheet”, and a file that a query writes to no longer says it feeds nothing.
+- **Details of sheets at the bottom stay in view.** Pointing at a sheet near the bottom of the window opened its details under the legend. They now open higher up there. With only databases loaded the legend says “object” instead of “sheet”, and a file that a query writes to no longer says it feeds nothing.
 - **Focus shows the sheets that aren't connected.** In a small window the longest chain at the bottom covered them and cut their heading in half, with empty space above the columns. The view now moves up to show the first row of them where there is room.
 - **The title stays readable over the graph.** Sheets moved up under the header ran through the letters of the title and the counts below it. They now fade out there.
 - **Numbered files read in number order.** Files Tangle only knows from formulas, and workbooks that start at the same step, were drawn 1, 10, 11, 2. The graph and the Matrix now list them 1, 2, 10, 11.

@@ -5,8 +5,6 @@ import type { HubCount } from '../../lib/hubs';
 /** Size of a sheet's opened card in flow units; it overflows the capsule's measured box. */
 export const CARD_W = 236;
 export const CARD_H = 150;
-/** The height of a peek, which has no buttons. */
-const PEEK_H = 104;
 
 /** Cards, peeks and tooltips never draw smaller than this share of full size, however far the graph is zoomed out. */
 export const MIN_CARD_ZOOM = 0.9;
@@ -32,12 +30,13 @@ export function usePeekToLeft(nodeId: string, rightInset: number): boolean {
 /** The strip along the bottom of the canvas that the legend stands on. */
 const LEGEND_STRIP = 56;
 
-/** Whether a peek opened down from this sheet would run under the legend, or off the canvas. */
-export function usePeekUp(nodeId: string): boolean {
+/** How far up a peek of this height has to move, in flow units, to end above the legend instead of under it or off the canvas. */
+export function usePeekLift(nodeId: string, height: number): number {
   return useStore((state) => {
     const y = state.nodeLookup.get(nodeId)?.internals.positionAbsolute.y ?? 0;
     const [, top, zoom] = state.transform;
-    return y * zoom + top + PEEK_H * Math.max(zoom, MIN_CARD_ZOOM) > state.height - LEGEND_STRIP;
+    const bottom = y * zoom + top + height * Math.max(zoom, MIN_CARD_ZOOM);
+    return Math.max(0, bottom - (state.height - LEGEND_STRIP)) / zoom;
   });
 }
 

@@ -1,10 +1,10 @@
-import { Fragment, memo, useContext, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, memo, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { NodeData } from '../../lib/graph';
 import { CAPSULE_H, CAPSULE_W } from '../../lib/islands';
 import { hubLabel } from '../../lib/hubs';
 import { C, accessColor, accessLabel, compactCount, nodeAccent, nodeKind } from './constants';
-import { CARD_W, SheetCardContext, useCardScale, usePeekToLeft, usePeekUp } from './sheetCard';
+import { CARD_W, SheetCardContext, useCardScale, usePeekToLeft, usePeekLift } from './sheetCard';
 
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -78,17 +78,22 @@ const stop = (e: MouseEvent) => e.stopPropagation();
 function CardFrame({ nodeId, open, children }: { nodeId: string; open: boolean; children: ReactNode }) {
   const { rightInset, focusNodeId } = useContext(SheetCardContext);
   const scale = useCardScale(true, open && nodeId === focusNodeId);
-  // A selected sheet's card slides into view with the canvas; a peek stays put, so near the pane it opens to the left and near the bottom upwards
+  // A selected sheet's card slides into view with the canvas; a peek stays put, so near the pane it opens to the left and near the bottom it starts higher
   const toLeft = usePeekToLeft(nodeId, rightInset) && !open;
-  const up = usePeekUp(nodeId) && !open;
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(0);
+  // Long names wrap, so how tall it is shows only once it is drawn
+  useLayoutEffect(() => setHeight(boxRef.current?.offsetHeight ?? 0), [children]);
+  const lift = usePeekLift(nodeId, height);
   return (
     <div
+      ref={boxRef}
       data-testid={open ? 'sheet-card' : 'sheet-peek'}
       className={open ? 'nodrag nopan' : undefined}
       onClick={open ? stop : undefined}
       style={{
-        position: 'absolute', [toLeft ? 'right' : 'left']: 0, [up ? 'bottom' : 'top']: 0, width: CARD_W, zIndex: 2,
-        transform: `scale(${scale})`, transformOrigin: `${toLeft ? '100%' : '0'} ${up ? '100%' : '0'}`,
+        position: 'absolute', [toLeft ? 'right' : 'left']: 0, top: open ? 0 : -lift, width: CARD_W, zIndex: 2,
+        transform: `scale(${scale})`, transformOrigin: toLeft ? '100% 0' : '0 0',
         boxSizing: 'border-box', borderRadius: open ? 22 : CAPSULE_H / 2,
         background: C.surface,
         boxShadow: open

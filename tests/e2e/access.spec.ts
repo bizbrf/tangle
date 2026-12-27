@@ -39,5 +39,21 @@ test('E2E-119: a peek at the bottom stays clear of the legend', async ({ page })
   const peek = page.getByTestId('sheet-peek')
   await expect(peek).toContainText('Not loaded · written by 1')
   const card = (await peek.boundingBox())!
-  expect(card.y + card.height).toBeLessThan((await page.getByTestId('legend').boundingBox())!.y)
+  const legend = (await page.getByTestId('legend').boundingBox())!
+  expect(card.y + card.height).toBeLessThan(legend.y)
+
+  // Also a taller one, of an object dragged so far down that the legend covers half of it
+  const object = page.getByTestId('sheet-node').filter({ hasText: 'qryOpenClaims' })
+  const box = (await object.boundingBox())!
+  await page.mouse.move(900, 200)
+  await page.mouse.down()
+  await page.mouse.move(900, 200 + legend.y - (box.y + box.height / 2), { steps: 5 })
+  await page.mouse.up()
+  const down = (await object.boundingBox())!
+  expect(down.y + down.height).toBeGreaterThan(legend.y)
+  await page.mouse.move(down.x + 30, down.y + 5, { steps: 3 })
+  await expect(peek).toContainText('Select query')
+  const taller = (await peek.boundingBox())!
+  expect(taller.height).toBeGreaterThan(card.height)
+  expect(taller.y + taller.height).toBeLessThan(legend.y)
 })

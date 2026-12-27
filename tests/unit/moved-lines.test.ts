@@ -81,6 +81,30 @@ describe('added and removed lines', () => {
     expect(compare(table(six), table(next, six.length + 1)).filter((c) => c.kind === 'lines').map((c) => c.detail)).toEqual(['Row 8 added']);
   });
 
+  it('knows a row and a column added at once', () => {
+    /** Items down the side, months across, each month growing on the one before, and a total under them. */
+    const grid = (side: string[], top: string[]) => (b: Book) => {
+      const s = b.sheet('Plan');
+      const col = (name: string) => colName(top.indexOf(name)), row = (item: string) => side.indexOf(item) + 1;
+      for (const month of ['Jan', 'Feb', 'Mar', 'Apr']) s.set(`${col(month)}${row('Head')}`, month);
+      for (const item of six) {
+        s.set(`${col('Item')}${row(item)}`, item).set(`${col('Jan')}${row(item)}`, item.length);
+        for (const [was, is] of [['Jan', 'Feb'], ['Feb', 'Mar'], ['Mar', 'Apr']]) s.set(`${col(is)}${row(item)}`, `=${col(was)}${row(item)}*1.1`);
+      }
+      if (side[0] === 'New') s.set('A1', 'Plan for next year');
+    };
+    const side = ['Head', ...six], top = ['Item', 'Jan', 'Feb', 'Mar', 'Apr'];
+    expect(compare(grid(side, top), grid(['New', ...side], ['New', ...top])).map(brief)).toEqual(['lines Plan||Row 1 added|', 'lines Plan||Column A added|']);
+    expect(compare(grid(['New', ...side], ['New', ...top]), grid(side, top)).map(brief)).toEqual(['lines Plan||Row 1 of the old version removed|', 'lines Plan||Column A of the old version removed|']);
+  });
+
+  it('names the sheet as the new version does, so the entry can open it', () => {
+    const next = [...six.slice(0, 2), 'Discount', ...six.slice(2)];
+    const after = parse(inputs(next, six));
+    after.sheets[0].sheetName = 'INPUTS';
+    expect(compareVersions(parse(inputs(six)), after).filter((c) => c.kind === 'lines').map((c) => c.sheet)).toEqual(['INPUTS']);
+  });
+
   it('does not take formulas that slipped by a row for a moved row', () => {
     const slipped = (by: number) => (b: Book) => {
       const data = b.sheet('Data'), model = b.sheet('Model');

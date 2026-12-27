@@ -105,11 +105,11 @@ function WeightedEdgeImpl({
     tx = tgtPt.x; ty = tgtPt.y; tp = getEdgePosition(targetNode, tgtPt);
   }
 
-  const { cardNodeId, focusNodeId } = useContext(SheetCardContext);
+  const { cardNodeId, focusNodeId, exporting } = useContext(SheetCardContext);
   const trunk = edgeData?.trunk as Trunk | undefined;
   const bundled = trunk && sourceNode && targetNode ? bundlePath(rectOf(sourceNode), rectOf(targetNode), trunk) : null;
-  // Focus draws its links between columns; the focused sheet stands there as its open card
-  const inColumn = (node: InternalNode) => ({ ...rectOf(node), ...(node.id === cardNodeId && node.id === focusNodeId ? { width: FOCUS_CARD_W, height: FOCUS_CARD_H } : {}) });
+  // Focus draws its links between columns; the focused sheet stands there as its open card, except in an exported picture
+  const inColumn = (node: InternalNode) => ({ ...rectOf(node), ...(!exporting && node.id === cardNodeId && node.id === focusNodeId ? { width: FOCUS_CARD_W, height: FOCUS_CARD_H } : {}) });
   // Its links meet at its side, so their counts stand nearer the other end, clear of each other
   const labelAt = source === focusNodeId ? 0.65 : target === focusNodeId ? 0.35 : 0.5;
   const shift = edgeData?.column as number | undefined;

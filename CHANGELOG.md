@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **A resting pointer opens nothing.** After clicking **Focus**, or when the graph moved by itself, whichever sheet stopped under the pointer opened its details over the sheets around it. They now open only when you point at a sheet.
+- **Focus shows the sheets that aren't connected.** In a small window the longest chain at the bottom covered them and cut their heading in half, with empty space above the columns. The view now moves up to show the first row of them where there is room.
 - **The title stays readable over the graph.** Sheets moved up under the header ran through the letters of the title and the counts below it. They now fade out there.
 - **Numbered files read in number order.** Files Tangle only knows from formulas, and workbooks that start at the same step, were drawn 1, 10, 11, 2. The graph and the Matrix now list them 1, 2, 10, 11.
 - **Binary .xlsb files link to other files.** A formula in an `.xlsb` that read another file showed up as a read of a sheet called `SH33TJSSRC355`. It now links to the sheet and file it names.
@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Linked files keep their name after a comma.** In `MIN(C6,[2]Financing!C15)` a formula still showed Excel's number for the file. It now reads `[Drivers.xlsx]Financing!C15`, as it already did elsewhere.
 - **Statistics counts only other files as external.** A sheet or table missing from a file that is loaded was counted as one more file. A count of one now says “Sheet” and “Formula”.
 - **Named ranges and Tables switches only where they do something.** A workbook whose names no other sheet reads through still offered **Named ranges**, which drew nothing and added an empty filter. A workbook that reads names in other files, without names of its own, now has the switch.
+- **A resting pointer opens nothing.** After clicking **Focus**, or when the graph moved by itself, whichever sheet stopped under the pointer opened its details over the sheets around it. They now open only when you point at a sheet.
 
 ## [3.1.0] - 2026-12-23
 

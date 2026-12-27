@@ -9,10 +9,13 @@ export const CARD_H = 150;
 /** Cards, peeks and tooltips never draw smaller than this share of full size, however far the graph is zoomed out. */
 export const MIN_CARD_ZOOM = 0.9;
 
+/** The focused sheet's card has a column on either side, and its details are in the pane as well. */
+const MAX_FOCUS_CARD_SCALE = 1.1;
+
 /** How much to enlarge a card drawn on the canvas so its text stays readable at the current zoom. A caller with no card
- *  open passes false, so zooming doesn't draw it again. */
-export function useCardScale(open = true): number {
-  return useStore((state) => (open ? Math.max(1, MIN_CARD_ZOOM / state.transform[2]) : 1));
+ *  open passes false, so zooming doesn't draw it again. The focused sheet's card stays off the column beside it. */
+export function useCardScale(open = true, focused = false): number {
+  return useStore((state) => (open ? Math.min(Math.max(1, MIN_CARD_ZOOM / state.transform[2]), focused ? MAX_FOCUS_CARD_SCALE : Infinity) : 1));
 }
 
 /** Whether a peek opened from this sheet's left edge would run under the pane, or off the canvas. */

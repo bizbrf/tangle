@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import type { InternalNode } from '@xyflow/react'
 import { Position } from '@xyflow/react'
-import { edgeStrokeWidth, edgeAccentColor, getNodeIntersection, getEdgePosition, labelOutside } from '../../src/components/Graph/edge-helpers'
+import { columnPath, edgeStrokeWidth, edgeAccentColor, getNodeIntersection, getEdgePosition, labelOutside } from '../../src/components/Graph/edge-helpers'
 
 // ── Helper: build a minimal InternalNode mock ──────────────────────────────
 
@@ -202,3 +202,27 @@ describe('labelOutside', () => {
     expect(labelOutside('M0 0 C133.333 0 266.667 0 400 0', card(-100, 300))!.x).toBeGreaterThan(280)
   })
 })
+
+describe('columnPath', () => {
+  const box = (x: number, y: number) => ({ x, y, width: 180, height: 40 });
+
+  it('runs from side to facing side, whichever way the link goes', () => {
+    expect(columnPath(box(0, 0), box(240, 100), 0)).toEqual({ path: 'M180 20 C210 20 210 120 240 120', label: { x: 210, y: 70 } });
+    expect(columnPath(box(240, 100), box(0, 0), 0)!.path).toBe('M240 120 C210 120 210 20 180 20');
+  });
+
+  it('keeps the two links of sheets that read each other apart', () => {
+    const there = columnPath(box(0, 0), box(240, 0), -10)!, back = columnPath(box(240, 0), box(0, 0), 10)!;
+    expect(back.label.y - there.label.y).toBe(20);
+  });
+
+  it('puts the label part of the way along', () => {
+    const { label } = columnPath(box(0, 0), box(240, 100), 0, 1)!;
+    expect(label).toEqual({ x: 240, y: 120 });
+  });
+
+  it('leaves sheets in one column to another shape', () => {
+    expect(columnPath(box(0, 0), box(0, 100), 0)).toBeNull();
+    expect(columnPath(box(0, 0), box(180, 100), 0)).toBeNull();
+  });
+});

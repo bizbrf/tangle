@@ -385,6 +385,34 @@ test('E2E-100: link counts stand clear of the open card', async ({ page }) => {
   }
 })
 
+// E2E-118: Focus's links enter the side of a sheet at its middle, and their counts stand clear of its name and of each other.
+test('E2E-118: links in Focus run from side to side', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await uploadFiles(page, ['Assumptions', 'Claims-Data', 'Reserving-Model', 'Board-Exhibits'].map((name) => `models/actuarial-reserving/${name}.xlsx`))
+  await waitForNodes(page)
+  await page.getByTestId('sheet-node').filter({ hasText: 'Exposure' }).click()
+  await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
+  await expect(page.getByTestId('focus-chain')).toBeVisible()
+  await page.waitForTimeout(600) // the columns slide into place, then the canvas fits them
+  await waitForStill(page, '[data-testid="focus-label"]')
+
+  const readers = await page.getByTestId('sheet-node').filter({ hasText: /^(Paid Triangle|Incurred Triangle|Claim Counts|BF)/ })
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+  expect(readers).toHaveLength(4)
+  const ends = await page.locator('.react-flow__edge-path').evaluateAll((paths) => (paths as SVGPathElement[]).map((path) => {
+    const { x, y } = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM()!)
+    return { x, y }
+  }))
+  for (const r of readers) expect(ends.some((p) => Math.abs(p.x - r.left) < 3 && Math.abs(p.y - (r.top + r.height / 2)) < 3)).toBe(true)
+
+  const counts = await page.getByTestId('link-count').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+  expect(counts).toHaveLength(5)
+  const apart = (a: DOMRect, b: DOMRect) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
+  counts.forEach((c, i) => {
+    for (const other of [...counts.slice(i + 1), ...readers]) expect(apart(c, other)).toBe(true)
+  })
+})
+
 // E2E-101: The Matrix's first column name isn't cut by the corner it stands beside.
 test('E2E-101: the first Matrix column shows its whole name', async ({ page }) => {
   await uploadFiles(page, ['Assumptions', 'Claims-Data', 'Reserving-Model', 'Board-Exhibits'].map((name) => `models/actuarial-reserving/${name}.xlsx`))

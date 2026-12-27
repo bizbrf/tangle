@@ -8,7 +8,7 @@ export type FocusDepth = 1 | 2 | 'all';
 
 /** Width of the focused sheet's open card, which the columns leave room for. */
 export const FOCUS_CARD_W = 236;
-const FOCUS_CARD_H = 118;
+export const FOCUS_CARD_H = 118;
 const COLUMN_GAP = 60;
 const COLUMN_STEP = CAPSULE_W + COLUMN_GAP;
 const ROW_STEP = 56;

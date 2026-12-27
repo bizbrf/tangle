@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx';
 import type { WorkbookFile, ParsedSheet, SheetReference, SheetWorkload, NamedRange, NamedRangeTarget, ExcelTable, CellIssue, OwnFormulas } from '../types';
 import { EXCEL_EXT_RE } from './fileKinds';
 import { maskStringLiterals } from './formulaText';
+import { readTypedLines } from './typedLines';
 import { OwnFormulaList, pinned, tableRange } from './ownFormulas';
 import { analyzeCells, boxRange, rangeBox, structuredRanges, type FormulaDeps } from './cellGraph';
 
@@ -843,11 +844,13 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
     const { references, workload, issues, unlisted, own } = extractReferences(
       wb.Sheets[sheetName], sheetName, fileName, linkMap, namesVisibleFrom(namedRanges, sheetName), tableMap, wb.SheetNames, externalLinks, deps,
     );
+    const typed = readTypedLines(wb.Sheets[sheetName]);
     const state = wb.Workbook?.Sheets?.[i]?.Hidden;
     return {
       workbookName: fileName, sheetName, references, workload,
       ...(state === 1 ? { hidden: 'hidden' as const } : state === 2 ? { hidden: 'very' as const } : {}),
       ...(own ? { ownFormulas: own } : {}),
+      ...(typed ? { typed } : {}),
       ...(issues.length ? { issues } : {}),
       ...(unlisted.broken || unlisted.indirect ? { unlistedIssues: unlisted } : {}),
     };

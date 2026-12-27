@@ -4,9 +4,10 @@
 
 import type { ParsedSheet, SheetReference, WorkbookFile } from '../types';
 import { csvField } from './linksCsv';
+import { describeMoves, findMoves, moveLines } from './movedLines';
 import { compareOwn } from './ownChanges';
 
-export type ChangeKind = 'sheet' | 'link-added' | 'link-removed' | 'formula' | 'own-formula' | 'name' | 'count';
+export type ChangeKind = 'sheet' | 'lines' | 'link-added' | 'link-removed' | 'formula' | 'own-formula' | 'name' | 'count';
 
 export interface Change {
   kind: ChangeKind;
@@ -32,15 +33,20 @@ export interface VersionChanges {
 /** Each kind's heading and one-line explanation, in the order the list shows them. */
 export const CHANGE_KINDS: Record<ChangeKind, { label: string; about: string }> = {
   sheet: { label: 'Sheets', about: 'Added, removed, hidden or shown again. A renamed sheet counts as one removed and one added.' },
+  lines: { label: 'Rows and columns', about: 'Added or removed. Formulas that only moved with them, or read cells that did, aren’t listed below. Old formulas are shown as they would read after the move.' },
   'link-added': { label: 'New links', about: 'Reads something it didn’t read before.' },
   'link-removed': { label: 'Links gone', about: 'No longer reads what it used to.' },
-  formula: { label: 'Changed formulas', about: 'Formulas that read another sheet, file, name or table. Inserted rows move formulas, so cells below them count too.' },
+  formula: { label: 'Changed formulas', about: 'Formulas that read another sheet, file, name or table.' },
   'own-formula': { label: 'Changed formulas within a sheet', about: 'Formulas that read only their own sheet. A formula filled into other cells is listed once.' },
   name: { label: 'Named ranges', about: 'Added, removed or pointing somewhere else.' },
   count: { label: 'Number of formulas', about: 'All formulas on the sheet, also those that stay on it.' },
 };
 
 export const CHANGE_KIND_ORDER = Object.keys(CHANGE_KINDS) as ChangeKind[];
+
+const TOO_MANY = 'Too many different formulas to compare';
+/** How long a list that stands for when two comparisons are weighed. */
+const TOO_MANY_COUNTS = 10_000;
 
 const fold = (s: string) => s.normalize('NFC').toLowerCase();
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
@@ -83,7 +89,16 @@ const hiddenWord = (sheet: ParsedSheet) => (sheet.hidden === 'very' ? 'Very hidd
 
 /** Compares two versions of a workbook. Sheets and names are matched as Excel does, in any case. */
 export function compareVersions(before: WorkbookFile, after: WorkbookFile): Change[] {
-  const out: Record<ChangeKind, Change[]> = { sheet: [], 'link-added': [], 'link-removed': [], formula: [], 'own-formula': [], name: [], count: [] };
+  const moves = findMoves(before, after, (old, now) => compareAsIs(old, now).reduce((sum, c) => sum + (c.detail === TOO_MANY ? TOO_MANY_COUNTS : 1), 0));
+  const lines = describeMoves(moves).map(({ sheet, detail }): Change => ({ kind: 'lines', sheet, present: true, cell: '', detail }));
+  const rest = compareAsIs(moveLines(before, moves), after);
+  const sheets = rest.filter((c) => c.kind === 'sheet');
+  return [...sheets, ...lines, ...rest.slice(sheets.length)];
+}
+
+/** The same, with every row and column taken to be where it was. */
+function compareAsIs(before: WorkbookFile, after: WorkbookFile): Change[] {
+  const out: Record<ChangeKind, Change[]> = { sheet: [], lines: [], 'link-added': [], 'link-removed': [], formula: [], 'own-formula': [], name: [], count: [] };
   const old = new Map(before.sheets.map((s) => [fold(s.sheetName), s]));
   const current = new Set(after.sheets.map((s) => fold(s.sheetName)));
 
@@ -117,7 +132,7 @@ export function compareVersions(before: WorkbookFile, after: WorkbookFile): Chan
 
     const own = compareOwn(was.ownFormulas, sheet.ownFormulas, linkingCells(was), linkingCells(sheet));
     if (!own || was.ownFormulas?.cut || sheet.ownFormulas?.cut) {
-      out['own-formula'].push({ kind: 'own-formula', ...at, detail: 'Too many different formulas to compare' });
+      out['own-formula'].push({ kind: 'own-formula', ...at, detail: TOO_MANY });
     } else {
       for (const { cells, before: a, after: b } of own) {
         out['own-formula'].push({

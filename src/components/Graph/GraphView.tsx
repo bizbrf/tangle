@@ -251,6 +251,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   const [layoutAlgorithm, setLayoutAlgorithm] = useState<LayoutAlgorithm>('islands');
   const { getViewport, setViewport, getInternalNode, getNodes, getNodesBounds } = useReactFlow();
   const storeApi = useStoreApi();
+  /** While a box is being drawn around sheets. */
+  const drawingBox = useStore((state) => state.userSelectionActive);
   const nodesInitialized = useNodesInitialized();
   // Fits wait for a render: the nodes they fit may have just been set and not yet
   // reached React Flow, or not yet been measured.
@@ -1060,8 +1062,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   useEffect(() => {
     const picked = selectedNodes.flatMap((n) => getInternalNode(n.id) ?? []);
     const box = canvasRef.current?.getBoundingClientRect();
-    // While a box is being drawn around sheets the canvas stays where it is
-    if (picked.length === 0 || !box || storeApi.getState().userSelectionActive) return;
+    if (picked.length === 0 || !box || drawingBox) return;
     const vp = getViewport();
     const cardZoom = picked.length === 1 ? Math.max(vp.zoom, MIN_CARD_ZOOM) : 0;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -1080,7 +1081,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     const dy = y1 > bottom ? bottom - y1 : y0 < top ? top - y0 : 0;
     // The smooth path zooms out a little on its way, which would stick when another slide interrupts this one
     if (dx !== 0 || dy !== 0) setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 300, interpolate: 'linear' });
-  }, [selectedNodes, storeApi, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom, compact, short, paneRight, paneBottom, compactSize]);
+  }, [selectedNodes, drawingBox, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom, compact, short, paneRight, paneBottom, compactSize]);
 
   const fileWords = useMemo(() => statsWords(workbooks), [workbooks]);
 

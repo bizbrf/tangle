@@ -9,7 +9,7 @@ import { colToIndex, indexToCol, parseAddress, rewriteReferences, shiftFormula }
 export type Axis = 'row' | 'col';
 
 /** `count` lines added before the old line `at`, or removed from it on when negative. */
-export interface Move { sheet: string; axis: Axis; at: number; count: number }
+export interface Move { /** As the new version spells it. */ sheet: string; axis: Axis; at: number; count: number }
 
 const fold = (s: string) => s.normalize('NFC').toLowerCase();
 
@@ -107,7 +107,12 @@ function breaks(axis: Axis, own: SheetMap, formula: string, at: number, sheet: s
       for (const part of ref.split(':')) {
         const end = endOf(part);
         if (axis === 'row' ? !end.row || end.rowFixed : !end.col || end.colFixed) continue;
-        for (const { from } of map.slice(1)) out.add(from - (axis === 'row' ? end.row : end.col) + at);
+        const add = (line: number) => out.add(line - (axis === 'row' ? end.row : end.col) + at);
+        map.forEach(({ from, by }, i) => {
+          if (i > 0) add(from);
+          // A range that ends on a removed line gives way by another amount for each of those lines
+          if (by === null) for (let line = from + 1; line < map[i + 1].from; line++) add(line);
+        });
       }
     }
     return ref;
@@ -186,8 +191,8 @@ const blank = (ref: string, axis: Axis) => (axis === 'row' ? ref.replace(/\d+/g,
 /** Copies are compared as if moved to one line across the axis, far enough in that no reference runs off the sheet. */
 const MID_COL = 8_000, MID_ROW = 500_000;
 
-/** A sheet's formulas by line and place on the line, with what is typed on the line at place 0. Null when there are too many. */
-function linesOf(sheet: ParsedSheet, axis: Axis): Lines | null {
+/** A sheet's formulas by line and place on the line, with what is typed on the line at place 0, or `typedOnly` that. Null when there are too many. */
+function linesOf(sheet: ParsedSheet, axis: Axis, typedOnly = false): Lines | null {
   const lines: Lines = new Map();
   const put = (line: number, place: number, mark: Mark) => {
     const cells = lines.get(line);
@@ -207,6 +212,7 @@ function linesOf(sheet: ParsedSheet, axis: Axis): Lines | null {
   typed?.forEach((print, i) => {
     if (print) put(i + 1, 0, { same: String(print), like: String(print) });
   });
+  if (typedOnly) return lines;
   for (const { formula, cell, cells } of sheet.ownFormulas?.formulas ?? []) {
     const mark = markOf(formula, parseAddress(cell)!);
     for (const range of cells) {
@@ -298,7 +304,8 @@ function typedMoved(before: ParsedSheet, after: ParsedSheet, axis: Axis, moves: 
 
 /**
  * The rows and columns added and removed between two versions. `differences` counts what is left to list between
- * two versions; moves that would make that longer are dropped.
+ * two versions besides the moves; moves that would add to that are dropped. The moves don't count themselves: that a
+ * row was added is worth a line, also when a total that now misses it stays listed.
  */
 export function findMoves(before: WorkbookFile, after: WorkbookFile, differences: (old: WorkbookFile, now: WorkbookFile) => number): Move[] {
   if (before.format === 'access' || after.format === 'access') return [];
@@ -318,9 +325,14 @@ export function findMoves(before: WorkbookFile, after: WorkbookFile, differences
       const oldLines = linesOf(moves.length > 0 ? moveSheet(sheet, buildMaps(moves)) : sheet, axis), newLines = linesOf(now, axis);
       if (!oldLines || !newLines) continue;
       let found = movesOf(sheet.sheetName, axis, oldLines, newLines);
-      const moved = found.length > 0 ? typedMoved(sheet, now, axis, found) : 'no';
+      let moved = found.length > 0 ? typedMoved(sheet, now, axis, found) : 'no';
+      if (moved === 'no') {
+        // With both rows and columns added no formula stands where it did, but what is typed can still tell
+        found = movesOf(sheet.sheetName, axis, linesOf(sheet, axis, true)!, linesOf(now, axis, true)!);
+        if (found.length > 0 && typedMoved(sheet, now, axis, found) === 'surely') moved = 'surely';
+      }
       if (moved === 'no') continue;
-      const keep = () => moves.push(...found.map((m) => ({ sheet: m.sheet, axis: m.axis, at: m.at, count: m.count })));
+      const keep = () => moves.push(...found.map((m) => ({ sheet: now.sheetName, axis: m.axis, at: m.at, count: m.count })));
       // Weighed alone it could look wrong: two sheets that got the same row still read each other as before
       if (moved === 'surely' && found.every((m) => m.from >= m.at)) {
         keep();

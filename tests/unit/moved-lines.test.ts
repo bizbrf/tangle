@@ -81,6 +81,30 @@ describe('added and removed lines', () => {
     expect(compare(table(six), table(next, six.length + 1)).filter((c) => c.kind === 'lines').map((c) => c.detail)).toEqual(['Row 8 added']);
   });
 
+  it('knows a row and a column added at once', () => {
+    /** Items down the side, months across, each month growing on the one before, and a total under them. */
+    const grid = (side: string[], top: string[]) => (b: Book) => {
+      const s = b.sheet('Plan');
+      const col = (name: string) => colName(top.indexOf(name)), row = (item: string) => side.indexOf(item) + 1;
+      for (const month of ['Jan', 'Feb', 'Mar', 'Apr']) s.set(`${col(month)}${row('Head')}`, month);
+      for (const item of six) {
+        s.set(`${col('Item')}${row(item)}`, item).set(`${col('Jan')}${row(item)}`, item.length);
+        for (const [was, is] of [['Jan', 'Feb'], ['Feb', 'Mar'], ['Mar', 'Apr']]) s.set(`${col(is)}${row(item)}`, `=${col(was)}${row(item)}*1.1`);
+      }
+      if (side[0] === 'New') s.set('A1', 'Plan for next year');
+    };
+    const side = ['Head', ...six], top = ['Item', 'Jan', 'Feb', 'Mar', 'Apr'];
+    expect(compare(grid(side, top), grid(['New', ...side], ['New', ...top])).map(brief)).toEqual(['lines Plan||Row 1 added|', 'lines Plan||Column A added|']);
+    expect(compare(grid(['New', ...side], ['New', ...top]), grid(side, top)).map(brief)).toEqual(['lines Plan||Row 1 of the old version removed|', 'lines Plan||Column A of the old version removed|']);
+  });
+
+  it('names the sheet as the new version does, so the entry can open it', () => {
+    const next = [...six.slice(0, 2), 'Discount', ...six.slice(2)];
+    const after = parse(inputs(next, six));
+    after.sheets[0].sheetName = 'INPUTS';
+    expect(compareVersions(parse(inputs(six)), after).filter((c) => c.kind === 'lines').map((c) => c.sheet)).toEqual(['INPUTS']);
+  });
+
   it('does not take formulas that slipped by a row for a moved row', () => {
     const slipped = (by: number) => (b: Book) => {
       const data = b.sheet('Data'), model = b.sheet('Model');
@@ -99,6 +123,29 @@ describe('added and removed lines', () => {
       for (let i = 0; i < 6; i++) model.set(`B${i + 2}`, `=Data!B${last - i}`);
     };
     expect(compare(rolled(20), rolled(21)).map((c) => c.kind)).toEqual(Array(6).fill('formula'));
+  });
+
+  it('ends a range that names its sheet twice on the nearest line left', () => {
+    const range = (first: number, last: number) => `=SUM(Inputs!B${first}:Inputs!B${last})`;
+    const plan = (labels: string[], total: string) => (b: Book) => { inputs(labels, six.filter((l) => l !== 'Tax'))(b); b.sheets.find((s) => s.name === 'Model')!.set('F1', total); };
+    expect(compare(plan(six, range(3, 6)), plan(six.filter((l) => l !== 'Tax'), range(3, 5))).map(brief)).toEqual(['lines Inputs||Row 3 of the old version removed|']);
+  });
+
+  it('follows running ranges whose ends were on removed rows', () => {
+    /** Running sums over the last 11 lines; Excel ends a range on the nearest line left when one of its ends is removed. */
+    const running = (kept: number[], change = '') => (b: Book) => {
+      const s = b.sheet('Data');
+      kept.forEach((line, i) => {
+        s.set(`A${i + 1}`, `Line ${line}`).set(`B${i + 1}`, line);
+        const first = kept.findIndex((k) => k >= line - 19) + 1, last = kept.findLastIndex((k) => k <= line - 9) + 1;
+        if (line >= 20) s.set(`C${i + 1}`, `=SUM(B${first}:B${last})`);
+      });
+      if (change) s.set('C17', change);
+    };
+    const all = Array.from({ length: 30 }, (_, i) => i + 1), left = all.filter((l) => l < 2 || l > 4);
+    const removed = 'lines Data||Rows 2 to 4 of the old version removed|';
+    expect(compare(running(all), running(left)).map(brief)).toEqual([removed]);
+    expect(compare(running(all), running(left, '=SUM(B1:B9)')).map(brief)).toEqual([removed, 'own-formula Data|C17|SUM(B1:B8)|SUM(B1:B9)']);
   });
 
   it('finds nothing but the added and removed rows of a random sheet', () => {
@@ -142,9 +189,11 @@ describe('rewriteReferences', () => {
   it('finds each reference with its sheet', () => {
     expect(seen("SUM(A1:$B$2,Jan!C3:D4)+'My ''own'' sheet'!E5*F6")).toEqual(['A1:$B$2', 'Jan|C3:D4', "My 'own' sheet|E5", 'F6']);
     expect(seen('SUM(B:B)+SUM(Jan!$3:4)')).toEqual(['B:B', 'Jan|$3:4']);
+    expect(seen("SUM(Jan!A1:Jan!B2)+SUM('My sheet'!A1:'My sheet'!B$2)")).toEqual(['Jan|A1:B2', 'My sheet|A1:B$2']);
+    expect(rewriteReferences('SUM(Jan!A1:Jan!B2)*2', () => '#REF!')).toBe('SUM(Jan!#REF!)*2');
   });
 
   it('leaves other files, runs of sheets, text, names and tables alone', () => {
-    expect(seen("[Rates.xlsx]Jan!A1+'[My rates.xlsx]Jan'!B2:B3+SUM(Jan:Mar!C4)+LOG10(D5)&\"E6\"+Sales[Q1]+XFE7+Tax2024x")).toEqual(['D5']);
+    expect(seen("[Rates.xlsx]Jan!A1+'[My rates.xlsx]Jan'!B2:B3+SUM(Jan:Mar!C4)+SUM('Jan':'Mar'!C4)+SUM(Jan:'Mar'!C4)+LOG10(D5)&\"E6\"+Sales[Q1]+XFE7+Tax2024x")).toEqual(['D5']);
   });
 });

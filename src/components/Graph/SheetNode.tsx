@@ -76,8 +76,8 @@ const stop = (e: MouseEvent) => e.stopPropagation();
 
 /** The box a capsule opens into: a peek while hovered, a card once selected. Readable at any zoom. */
 function CardFrame({ nodeId, open, children }: { nodeId: string; open: boolean; children: ReactNode }) {
-  const scale = useCardScale();
-  const { rightInset } = useContext(SheetCardContext);
+  const { rightInset, focusNodeId } = useContext(SheetCardContext);
+  const scale = useCardScale(true, open && nodeId === focusNodeId);
   // A selected sheet's card slides into view with the canvas; a peek stays put, so near the pane it opens to the left
   const toLeft = usePeekToLeft(nodeId, rightInset) && !open;
   return (

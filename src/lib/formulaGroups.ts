@@ -24,7 +24,7 @@ const FAR_COL = 20_000;
 const FAR_ROW = 2_000_000;
 
 /** Excel ignores case outside text, and some programs write references in lower case. */
-function upperCase(formula: string): string {
+export function upperCase(formula: string): string {
   return formula.replace(/"(?:[^"]|"")*"|[^"]+/g, (part) => (part.startsWith('"') ? part : part.toUpperCase()));
 }
 

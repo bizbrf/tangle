@@ -90,6 +90,19 @@ describe('compareVersions', () => {
     ]);
   });
 
+  it('knows copies written in lower case, and cells that read the same one', () => {
+    const lower = (factor: number, copies: boolean) => parse((b) => {
+      const inputs = b.sheet('Inputs'), model = b.sheet('Model');
+      for (let r = 2; r <= 4; r++) {
+        inputs.set(`A${r}`, r);
+        model.set(`A${r}`, r).set(`B${r}`, `=Inputs!A${r}+a${copies ? r : 2}*${factor}`);
+      }
+    });
+    const rows = (copies: boolean) => compareVersions(lower(2, copies), lower(3, copies)).map((c) => `${c.cell} ${c.after}`);
+    expect(rows(true)).toEqual(['B2:B4 Inputs!A2+a2*3']);
+    expect(rows(false)).toEqual(['B2 Inputs!A2+a2*3', 'B3 Inputs!A3+a2*3', 'B4 Inputs!A4+a2*3']);
+  });
+
   it('notices a hidden sheet', () => {
     const shown = parse(base);
     const hidden: WorkbookFile = { ...shown, sheets: shown.sheets.map((s) => (s.sheetName === 'Inputs' ? { ...s, hidden: 'hidden' as const } : s)) };

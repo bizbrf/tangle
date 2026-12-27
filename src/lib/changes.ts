@@ -4,11 +4,11 @@
 
 import type { ParsedSheet, SheetReference, WorkbookFile } from '../types';
 import { boxRange, rangeBox, type Box } from './cellGraph';
-import { compactBoxes, copyPattern } from './formulaGroups';
+import { compactBoxes, copyPattern, upperCase } from './formulaGroups';
 import { csvField } from './linksCsv';
 import { describeMoves, findMoves, moveLines } from './movedLines';
 import { compareOwn } from './ownChanges';
-import { parseAddress, shiftFormula } from './shiftFormula';
+import { indexToCol, parseAddress } from './shiftFormula';
 
 export type ChangeKind = 'sheet' | 'lines' | 'link-added' | 'link-removed' | 'formula' | 'own-formula' | 'name' | 'count';
 
@@ -108,7 +108,7 @@ function cellsOf(change: Change): number {
 
 /** Puts formulas that changed in the same way, copies of one before and of one now, together as the ranges they fill. */
 function listCopiesOnce(changes: Change[]): Change[] {
-  const groups = new Map<string, { change: Change; at: { col: number; row: number }; boxes: Box[] }>();
+  const groups = new Map<string, { cells: Map<string, Change>; boxes: Box[] }>();
   const out: Array<Change | string> = [];
   for (const change of changes) {
     const at = change.kind === 'formula' ? parseAddress(change.cell) : null;
@@ -116,23 +116,22 @@ function listCopiesOnce(changes: Change[]): Change[] {
       out.push(change);
       continue;
     }
-    const pattern = (formula: string | undefined) => (formula === undefined ? '' : copyPattern(formula, at));
+    const pattern = (formula: string | undefined) => (formula === undefined ? '' : copyPattern(upperCase(formula), at));
     const key = [change.sheet, change.detail, pattern(change.before), pattern(change.after)].join('\u0000');
     const box = { c1: at.col + 1, c2: at.col + 1, r1: at.row, r2: at.row };
-    const group = groups.get(key);
-    if (group) group.boxes.push(box);
-    else {
-      groups.set(key, { change, at, boxes: [box] });
+    let group = groups.get(key);
+    if (!group) {
+      groups.set(key, (group = { cells: new Map(), boxes: [] }));
       out.push(key);
     }
+    group.cells.set(boxRange(box), change);
+    group.boxes.push(box);
   }
   return out.flatMap((entry) => {
     if (typeof entry !== 'string') return [entry];
-    const { change, at, boxes } = groups.get(entry)!;
-    return compactBoxes(boxes).map((box): Change => {
-      const there = (formula: string | undefined) => (formula === undefined ? undefined : shiftFormula(formula, box.c1 - 1 - at.col, box.r1 - at.row));
-      return { ...change, cell: boxRange(box), before: there(change.before), after: there(change.after) };
-    });
+    const { cells, boxes } = groups.get(entry)!;
+    // Each range shows the formulas its first cell had and has
+    return compactBoxes(boxes).map((box): Change => ({ ...cells.get(`${indexToCol(box.c1 - 1)}${box.r1}`)!, cell: boxRange(box) }));
   });
 }
 

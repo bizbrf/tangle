@@ -101,6 +101,23 @@ describe('added and removed lines', () => {
     expect(compare(rolled(20), rolled(21)).map((c) => c.kind)).toEqual(Array(6).fill('formula'));
   });
 
+  it('follows running ranges whose ends were on removed rows', () => {
+    /** Running sums over the last 11 lines; Excel ends a range on the nearest line left when one of its ends is removed. */
+    const running = (kept: number[], change = '') => (b: Book) => {
+      const s = b.sheet('Data');
+      kept.forEach((line, i) => {
+        s.set(`A${i + 1}`, `Line ${line}`).set(`B${i + 1}`, line);
+        const first = kept.findIndex((k) => k >= line - 19) + 1, last = kept.findLastIndex((k) => k <= line - 9) + 1;
+        if (line >= 20) s.set(`C${i + 1}`, `=SUM(B${first}:B${last})`);
+      });
+      if (change) s.set('C17', change);
+    };
+    const all = Array.from({ length: 30 }, (_, i) => i + 1), left = all.filter((l) => l < 2 || l > 4);
+    const removed = 'lines Data||Rows 2 to 4 of the old version removed|';
+    expect(compare(running(all), running(left)).map(brief)).toEqual([removed]);
+    expect(compare(running(all), running(left, '=SUM(B1:B9)')).map(brief)).toEqual([removed, 'own-formula Data|C17|SUM(B1:B8)|SUM(B1:B9)']);
+  });
+
   it('finds nothing but the added and removed rows of a random sheet', () => {
     let seed = 5;
     const next = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
@@ -142,9 +159,10 @@ describe('rewriteReferences', () => {
   it('finds each reference with its sheet', () => {
     expect(seen("SUM(A1:$B$2,Jan!C3:D4)+'My ''own'' sheet'!E5*F6")).toEqual(['A1:$B$2', 'Jan|C3:D4', "My 'own' sheet|E5", 'F6']);
     expect(seen('SUM(B:B)+SUM(Jan!$3:4)')).toEqual(['B:B', 'Jan|$3:4']);
+    expect(seen('SUM(Jan!A1:Jan!B2)')).toEqual(['Jan|A1', 'Jan|B2']);
   });
 
   it('leaves other files, runs of sheets, text, names and tables alone', () => {
-    expect(seen("[Rates.xlsx]Jan!A1+'[My rates.xlsx]Jan'!B2:B3+SUM(Jan:Mar!C4)+LOG10(D5)&\"E6\"+Sales[Q1]+XFE7+Tax2024x")).toEqual(['D5']);
+    expect(seen("[Rates.xlsx]Jan!A1+'[My rates.xlsx]Jan'!B2:B3+SUM(Jan:Mar!C4)+SUM('Jan':'Mar'!C4)+SUM(Jan:'Mar'!C4)+LOG10(D5)&\"E6\"+Sales[Q1]+XFE7+Tax2024x")).toEqual(['D5']);
   });
 });

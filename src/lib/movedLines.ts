@@ -107,7 +107,12 @@ function breaks(axis: Axis, own: SheetMap, formula: string, at: number, sheet: s
       for (const part of ref.split(':')) {
         const end = endOf(part);
         if (axis === 'row' ? !end.row || end.rowFixed : !end.col || end.colFixed) continue;
-        for (const { from } of map.slice(1)) out.add(from - (axis === 'row' ? end.row : end.col) + at);
+        const add = (line: number) => out.add(line - (axis === 'row' ? end.row : end.col) + at);
+        map.forEach(({ from, by }, i) => {
+          if (i > 0) add(from);
+          // A range that ends on a removed line gives way by another amount for each of those lines
+          if (by === null) for (let line = from + 1; line < map[i + 1].from; line++) add(line);
+        });
       }
     }
     return ref;

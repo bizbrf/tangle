@@ -83,9 +83,9 @@ describe('compareVersions', () => {
     });
     const changes = compareVersions(filled(2, '=Inputs!A5*2'), filled(3, '=Inputs!A6*3'));
     expect(changes.map((c) => [c.cell, c.before, c.after])).toEqual([
-      ['B2:C4', 'Inputs!A2*2', 'Inputs!A2*3'],
-      ['C5', 'Inputs!B5*2', 'Inputs!B5*3'],
-      ['B6:C9', 'Inputs!A6*2', 'Inputs!A6*3'],
+      ['B2:B4', 'Inputs!A2*2', 'Inputs!A2*3'],
+      ['C2:C9', 'Inputs!B2*2', 'Inputs!B2*3'],
+      ['B6:B9', 'Inputs!A6*2', 'Inputs!A6*3'],
       ['B5', 'Inputs!A5*2', 'Inputs!A6*3'],
     ]);
   });

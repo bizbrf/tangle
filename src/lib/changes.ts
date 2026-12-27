@@ -33,7 +33,7 @@ export interface VersionChanges {
 /** Each kind's heading and one-line explanation, in the order the list shows them. */
 export const CHANGE_KINDS: Record<ChangeKind, { label: string; about: string }> = {
   sheet: { label: 'Sheets', about: 'Added, removed, hidden or shown again. A renamed sheet counts as one removed and one added.' },
-  lines: { label: 'Rows and columns', about: 'Added or removed. Formulas that only moved with them, or read cells that did, aren’t listed below.' },
+  lines: { label: 'Rows and columns', about: 'Added or removed. Formulas that only moved with them, or read cells that did, aren’t listed below. Old formulas are shown as they would read after the move.' },
   'link-added': { label: 'New links', about: 'Reads something it didn’t read before.' },
   'link-removed': { label: 'Links gone', about: 'No longer reads what it used to.' },
   formula: { label: 'Changed formulas', about: 'Formulas that read another sheet, file, name or table.' },

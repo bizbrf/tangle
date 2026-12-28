@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Going to a sheet you can already see keeps the graph still.** Picking one from the search, the file list or a pane moved it to the middle, which could push the sheets around it under the side pane. It now moves only when the sheet is out of view, or too small to read.
 - **Link counts no longer cover each other.** With a sheet picked, the counts on two links along the same line sat on top of one another, and one could cover a workbook's title or another sheet's name. Each now slides along its link to a clear spot.
 - **Details of sheets at the bottom stay in view.** Pointing at a sheet near the bottom of the window opened its details under the legend. They now open higher up there. With only databases loaded the legend says “object” instead of “sheet”, and a file that a query writes to no longer says it feeds nothing.
 - **Focus shows the sheets that aren't connected.** In a small window the longest chain at the bottom covered them and cut their heading in half, with empty space above the columns. The view now moves up to show the first row of them where there is room.

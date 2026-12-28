@@ -47,6 +47,22 @@ test('E2E-113: clicking a sheet in the sidebar opens it on the graph', async ({ 
   await expect(row).toBeDisabled()
 })
 
+// E2E-123: Going to a sheet that is in view leaves the graph where it is, so the sheets around it stay in view too.
+test('E2E-123: going to a sheet in plain view does not move the graph', async ({ page }) => {
+  await uploadFile(page, 'cross-sheet.xlsx')
+  await waitForNodes(page)
+  await page.waitForTimeout(500)
+  const places = () => page.getByTestId('sheet-node').evaluateAll((nodes) => nodes.map((n) => Math.round(n.getBoundingClientRect().x)))
+  const before = await places()
+  const first = page.getByTestId('sheet-list-item').first()
+  const name = (await first.innerText()).split('\n')[0]
+  await first.click()
+  await expect(page.getByTestId('detail-panel').getByText(name, { exact: true }).first()).toBeVisible()
+  await page.waitForTimeout(700)
+  const after = await places()
+  for (const [i, x] of after.entries()) expect(Math.abs(x - before[i])).toBeLessThan(3)
+})
+
 // E2E-04: Multiple files upload and all appear in sidebar and graph
 test('E2E-04: multiple files upload and appear in sidebar and graph', async ({ page }) => {
   await uploadFiles(page, ['cross-sheet.xlsx', 'external-ref.xlsx'])

@@ -534,6 +534,29 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     setPathResult(null);
   }, []);
 
+  /** The part of the canvas the header, the panes and the legend leave free. */
+  const clearArea = useCallback(() => {
+    const box = canvasRef.current?.getBoundingClientRect();
+    return box && {
+      left: canvasLeft + 8, right: box.width - paneRight - (compact ? 8 : 24),
+      top: chromeBottom() + 8, bottom: box.height - (compact ? paneBottom + 8 : short ? 8 : 56),
+    };
+  }, [canvasLeft, chromeBottom, compact, short, paneRight, paneBottom]);
+
+  /** Whether sheets can be read where they are, so going to them needn't move the sheets around them. */
+  const inPlainView = useCallback((ids: string[]) => {
+    const area = viewMode === 'graph' && clearArea();
+    const { x, y, zoom } = getViewport();
+    if (!area || zoom < MIN_CARD_ZOOM) return false;
+    return ids.every((id) => {
+      const node = getInternalNode(id);
+      if (!node?.measured.width) return false;
+      const left = node.internals.positionAbsolute.x * zoom + x, top = node.internals.positionAbsolute.y * zoom + y;
+      return left >= area.left && top >= area.top
+        && left + node.measured.width * zoom <= area.right && top + (node.measured.height ?? 0) * zoom <= area.bottom;
+    });
+  }, [viewMode, clearArea, getViewport, getInternalNode]);
+
   // Navigate to a node from the detail panel: select it, pan to it, update detail panel
   const handleNavigateToNode = useCallback((nodeId: string) => {
     const targetNode = nodes.find((n) => n.id === nodeId);
@@ -553,11 +576,12 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     setSelectedEdge(null);
     setViewMode('graph');
 
+    if (inPlainView([nodeId])) return; // where its card needs room, it slides as a clicked sheet does
     // Pan to the node
     requestAnimationFrame(() => {
       fitView({ nodes: [{ id: nodeId }], padding: paddingRef.current, maxZoom: Math.max(getViewport().zoom, 1), duration: 400 });
     });
-  }, [nodes, setNodes, setEdges, fitView, getViewport]);
+  }, [nodes, setNodes, setEdges, fitView, getViewport, inPlainView]);
 
   /** Go to a sheet and look up cells on it. */
   const traceCellsOf = useCallback((nodeId: string, cells: string) => {
@@ -569,11 +593,11 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   const openLink = useCallback((edgeId: string) => {
     selectEdgeById(edgeId);
     const edge = edges.find((e) => e.id === edgeId);
-    if (!edge || viewMode !== 'graph') return;
+    if (!edge || viewMode !== 'graph' || inPlainView([edge.source, edge.target])) return;
     requestAnimationFrame(() => {
       fitView({ nodes: [{ id: edge.source }, { id: edge.target }], padding: paddingRef.current, maxZoom: Math.max(getViewport().zoom, 1), duration: 400 });
     });
-  }, [selectEdgeById, edges, viewMode, fitView, getViewport]);
+  }, [selectEdgeById, edges, viewMode, fitView, getViewport, inPlainView]);
 
   /** Select several nodes, such as a workbook's sheets, and bring them into view. */
   const showNodes = useCallback((ids: string[]) => {
@@ -1061,8 +1085,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   // Selected sheets slide into view, one with its opened card, when the pane, the header or the legend would cover them.
   useEffect(() => {
     const picked = selectedNodes.flatMap((n) => getInternalNode(n.id) ?? []);
-    const box = canvasRef.current?.getBoundingClientRect();
-    if (picked.length === 0 || !box || drawingBox) return;
+    const area = clearArea();
+    if (picked.length === 0 || !area || drawingBox) return;
     const vp = getViewport();
     const cardZoom = picked.length === 1 ? Math.max(vp.zoom, MIN_CARD_ZOOM) : 0;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -1073,15 +1097,14 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       x1 = Math.max(x1, x + Math.max((measured.width ?? 0) * vp.zoom, CARD_W * cardZoom));
       y1 = Math.max(y1, y + Math.max((measured.height ?? 0) * vp.zoom, CARD_H * cardZoom));
     }
-    const left = canvasLeft + 8, right = box.width - paneRight - (compact ? 8 : 24);
-    const top = chromeBottom() + 8, bottom = box.height - (compact ? paneBottom + 8 : short ? 8 : 56);
+    const { left, right, top, bottom } = area;
     // Sheets too far apart to show together stay where they were picked
     if (picked.length > 1 && (x1 - x0 > right - left || y1 - y0 > bottom - top)) return;
     const dx = x1 > right ? right - x1 : x0 < left ? left - x0 : 0;
     const dy = y1 > bottom ? bottom - y1 : y0 < top ? top - y0 : 0;
     // The smooth path zooms out a little on its way, which would stick when another slide interrupts this one
     if (dx !== 0 || dy !== 0) setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }, { duration: 300, interpolate: 'linear' });
-  }, [selectedNodes, drawingBox, getInternalNode, getViewport, setViewport, canvasLeft, chromeBottom, compact, short, paneRight, paneBottom, compactSize]);
+  }, [selectedNodes, drawingBox, getInternalNode, getViewport, setViewport, clearArea, compactSize]);
 
   const fileWords = useMemo(() => statsWords(workbooks), [workbooks]);
 

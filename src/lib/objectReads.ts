@@ -123,9 +123,8 @@ function pivotReads(parts: WorkbookParts, path: string): ObjectRead[] {
       const sheet = attr(tag, 'sheet'), cells = attr(tag, 'ref'), named = attr(tag, 'name');
       const onSheet = sheet ? sheet.replace(/'/g, "''") : '';
       if (sheet && cells) reads.push(`'${file ? `[${file}]` : ''}${onSheet}'!${cells}`);
-      else if (named && file) reads.push(`'[${file}]'!${named}`);
       // A name, perhaps one of that sheet's own, or a table: PivotTables read its headers too
-      else if (named) reads.push(`${sheet ? `'${onSheet}'!` : ''}${named}[[#Headers],[#Data]]`);
+      else if (named) reads.push(`${file ? `'[${file}]'!` : sheet ? `'${onSheet}'!` : ''}${named}[[#Headers],[#Data]]`);
     }
   }
   return [{ label, reads: distinct(reads) }];

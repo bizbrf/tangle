@@ -32,6 +32,17 @@ describe('importing files', () => {
     expect(() => parseFileFromBuffer(bytes(utf16), 'Report16.xls', 'id')).not.toThrow()
   })
 
+  it.each(['', '<v></v>', '<v/>'])('reads formulas saved without a result (%j)', (result) => {
+    const book = new Book('Made by a script.xlsx')
+    book.sheet('Data').set('A1', 1).set('A2', 2)
+    const calc = book.sheet('Calc').set('A1', '=Data!A1*2').set('B1', '=SUM(Data!A1:A2)').set('C1', '=A1+B1')
+    calc.result = result
+    const file = parseFileFromBuffer(bytes(toXlsx(book).bytes), 'Made by a script.xlsx', 'id')
+    const sheet = file.sheets[1]
+    expect(sheet.references.map((r) => `${r.sourceCell} ${r.targetSheet}!${r.cells}`)).toEqual(['A1 Data!A1', 'B1 Data!A1:A2'])
+    expect(sheet.workload).toMatchObject({ totalFormulas: 3, withinSheetRefs: 2 })
+  })
+
   it('opens templates and add-ins, and links a workbook to one', () => {
     const kinds = {
       'Budget.xltx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml',

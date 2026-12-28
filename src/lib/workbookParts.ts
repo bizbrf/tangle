@@ -27,6 +27,9 @@ function decodeEntry(entry: unknown): string | null {
   return null;
 }
 
+/** Ends the cells, with or without a namespace prefix. */
+const CELLS_END = 'sheetData>';
+
 export class WorkbookParts {
   private readonly files: Record<string, unknown>;
   private lowerKeys: Map<string, string> | null = null;
@@ -37,13 +40,28 @@ export class WorkbookParts {
 
   /** The text of the part at `path` (no leading slash), or null. */
   read(path: string): string | null {
+    return decodeEntry(this.entry(path));
+  }
+
+  private entry(path: string): unknown {
     const direct = this.files[path] ?? this.files[`/${path}`];
-    if (direct) return decodeEntry(direct);
+    if (direct) return direct;
     if (!this.lowerKeys) {
       this.lowerKeys = new Map(Object.keys(this.files).map((k) => [k.replace(/^\//, '').toLowerCase(), k]));
     }
     const key = this.lowerKeys.get(path.toLowerCase());
-    return key ? decodeEntry(this.files[key]) : null;
+    return key ? this.files[key] : undefined;
+  }
+
+  /** The text of a worksheet part after its cells, which can be most of a big file. */
+  readAfterCells(path: string): string {
+    const entry = this.entry(path);
+    const content = entry instanceof Uint8Array ? entry : (entry as CfbEntry | undefined)?.content;
+    if (!(content instanceof Uint8Array)) return this.read(path)?.split(CELLS_END).pop() ?? '';
+    const end = new TextEncoder().encode(CELLS_END);
+    let at = content.length - end.length;
+    while (at >= 0 && !end.every((byte, i) => content[at + i] === byte)) at--;
+    return new TextDecoder().decode(content.subarray(Math.max(at, 0)));
   }
 
   /** Relationship id → target path for the part at `path`. */

@@ -152,6 +152,9 @@ export class Sheet {
   /** Parts the sheet links to besides its tables, such as a drawing; Book.parts holds them. */
   readonly links: { type: string; path: string }[] = []
   readonly widths: Record<number, number> = {}
+  /** XML after the cells: conditional formats and data validation, and at the very end their extension (`<extLst>`). */
+  rules = ''
+  extension = ''
   hidden: 0 | 1 | 2 = 0
   private sharedCounter: { n: number }
 
@@ -404,9 +407,9 @@ function sheetXml(sheet: Sheet, links: ExternalLinks, tableRelIds: string[]): st
     `<worksheet xmlns="${NS}" xmlns:r="${NS_R}"><dimension ref="${dim}"/>` +
     `<sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>` +
     (cols ? `<cols>${cols}</cols>` : '') +
-    `<sheetData>${body}</sheetData>` +
+    `<sheetData>${body}</sheetData>${sheet.rules}` +
     `<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>` +
-    parts +
+    parts + sheet.extension +
     `</worksheet>`
   )
 }

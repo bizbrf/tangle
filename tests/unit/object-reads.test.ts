@@ -33,18 +33,30 @@ describe('charts, PivotTables and linked text boxes', () => {
 
   it('follows the hidden names of a newer chart without listing them', () => {
     expect(reads('Chart “Bridge” at N2')).toEqual([[null, 'Targets', '$A$2:$A$4']])
-    expect(book.namedRanges.map((n) => n.name)).toEqual(['CostRange'])
+    expect(book.namedRanges.map((n) => n.name)).toEqual(['CostRange', 'Source', 'Source'])
     expect(dashboard.references.some((r) => r.namedRangeName?.startsWith('_xlchart'))).toBe(false)
   })
 
   it('links a PivotTable to its table or to a range in another file', () => {
-    expect(reads('PivotTable “ByMonth” at A20')[0].slice(0, 2)).toEqual([null, 'Sales Data'])
+    // The table's headers are its fields
+    expect(reads('PivotTable “ByMonth” at A20')).toEqual([[null, 'Sales Data', 'A1:C4']])
     expect(reads('PivotTable “Ledger” at A30')).toEqual([['Ledger 2026.xlsx', 'GL Lines', 'A1:F900']])
+  })
+
+  it('reads a name of another sheet’s own from that sheet', () => {
+    expect(reads('PivotTable “ByName” at A50')).toEqual([[null, 'Sales Data', '$A$1:$B$4']])
+  })
+
+  it('leaves out a place that isn’t on the grid', () => {
+    const odd = dashboardBook()
+    odd.parts['xl/drawings/drawing1.xml'] = odd.parts['xl/drawings/drawing1.xml'].replace(/<xdr:col>5</g, `<xdr:col>${'9'.repeat(400)}<`)
+    const labels = parse(odd).sheets.flatMap((s) => s.references.map((r) => r.sourceCell))
+    expect(labels).toContain('Chart “Revenue & cost”')
   })
 
   it('links a text box to its cell, and passes over pictures and plain shapes', () => {
     expect(reads('Text box at A1')).toEqual([[null, 'Sales Data', '$B$4']])
-    expect(new Set(dashboard.references.map((r) => r.sourceCell)).size).toBe(6)
+    expect(new Set(dashboard.references.map((r) => r.sourceCell)).size).toBe(7)
   })
 
   it('counts no formulas and finds no circular references in them', () => {

@@ -31,12 +31,16 @@ export function dashboardBook(): Book {
   book.sheet('Targets').column('A1', ['Target', 11, 12, 13])
   const dashboard = book.sheet('Dashboard')
   book.name('CostRange', "'Sales Data'!$C$2:$C$4")
+  // Two sheets' own names of one spelling; the PivotTable means the one on Sales Data
+  book.name('Source', "'Sales Data'!$A$1:$B$4", { scope: 'Sales Data' })
+  book.name('Source', 'Targets!$A$1', { scope: 'Dashboard' })
   book.name('_xlchart.v1.0', 'Targets!$A$2:$A$4', { hidden: true })
 
   dashboard.links.push(
     { type: 'drawing', path: 'xl/drawings/drawing1.xml' },
     { type: 'pivotTable', path: 'xl/pivotTables/pivotTable1.xml' },
     { type: 'pivotTable', path: 'xl/pivotTables/pivotTable2.xml' },
+    { type: 'pivotTable', path: 'xl/pivotTables/pivotTable3.xml' },
   )
   Object.assign(book.parts, {
     'xl/drawings/drawing1.xml': `<xdr:wsDr>${anchor(5, 1, frame('rId1'))}${anchor(5, 20, frame('rId2'))}` +
@@ -54,6 +58,9 @@ export function dashboardBook(): Book {
     'xl/pivotTables/pivotTable1.xml': pivot('ByMonth', 'A20:B24'),
     'xl/pivotTables/_rels/pivotTable1.xml.rels': rels(['rId1', 'pivotCacheDefinition', '../pivotCache/pivotCacheDefinition1.xml']),
     'xl/pivotCache/pivotCacheDefinition1.xml': cache('<worksheetSource name="Sales"/>'),
+    'xl/pivotTables/pivotTable3.xml': pivot('ByName', 'A50:B54'),
+    'xl/pivotTables/_rels/pivotTable3.xml.rels': rels(['rId1', 'pivotCacheDefinition', '../pivotCache/pivotCacheDefinition3.xml']),
+    'xl/pivotCache/pivotCacheDefinition3.xml': cache('<worksheetSource name="Source" sheet="Sales Data"/>'),
     'xl/pivotTables/pivotTable2.xml': pivot('Ledger', 'A30:C40'),
     'xl/pivotTables/_rels/pivotTable2.xml.rels': rels(['rId1', 'pivotCacheDefinition', '../pivotCache/pivotCacheDefinition2.xml']),
     'xl/pivotCache/pivotCacheDefinition2.xml': cache('<worksheetSource ref="A1:F900" sheet="GL Lines" r:id="rId2"/>'),

@@ -1,4 +1,5 @@
 import { PROBLEM_KINDS, PROBLEM_KIND_ORDER, problemPlace, problemRows, type Problem, type ProblemKind } from '../../lib/problems';
+import { parseAddress } from '../../lib/shiftFormula';
 import { C } from './constants';
 import { PaneHeader, PaneSection } from './PaneList';
 import { formulaStyle, noteStyle, paneStyle } from './paneStyles';
@@ -40,7 +41,7 @@ export function ProblemsPanel({ problems, hiddenCount = 0, onClose, onExport, on
           rows={problemRows(problems.filter((p) => p.kind === kind)).map(({ problem: p, count }) => ({
             text: problemPlace(p),
             title: p.formula ? `=${p.formula}` : undefined,
-            onClick: p.sheet ? () => onOpenSheet(p.workbook, p.sheet, p.cell) : undefined,
+            onClick: p.sheet ? () => onOpenSheet(p.workbook, p.sheet, parseAddress(p.cell.split(':')[0]) ? p.cell : '') : undefined,
             note: kind !== 'unchecked' && (
               <div style={{ ...noteStyle, ...(p.note?.startsWith('=') ? formulaStyle : {}) }}>{p.note ?? p.detail}</div>
             ),

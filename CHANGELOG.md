@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A resting pointer opens nothing.** After clicking **Focus**, or when the graph moved by itself, whichever sheet stopped under the pointer opened its details over the sheets around it. They now open only when you point at a sheet.
 - **Two picked sheets stay in view.** Picking one sheet moved it clear of the legend and the pane, but picking a second one beside it could leave that one half covered. All picked sheets now move clear where they fit together.
 - **Going to a sheet you can already see keeps the graph still.** Picking one from the search, the file list or a pane moved it to the middle, which could push the sheets around it under the side pane. It now moves only when the sheet is out of view, or too small to read.
+- **Workbooks made by scripts show their links.** Tools such as openpyxl save formulas without their results until Excel opens the file. Tangle skipped every such formula, so these workbooks looked as if nothing was linked.
 
 ## [3.1.0] - 2026-12-23
 

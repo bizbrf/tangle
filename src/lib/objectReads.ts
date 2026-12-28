@@ -111,18 +111,36 @@ function readsAcross(formulas: string[], areas: string[]): string[] {
   const most = (side: 'c2' | 'r2') => boxes.reduce((max, box) => Math.max(max, box[side]), 0);
   const c0 = least('c1'), r0 = least('r1');
   const over = boxes.length > FOLLOWED_AREAS ? [{ c1: c0, r1: r0, c2: most('c2'), r2: most('r2') }] : boxes;
-  return distinct(formulas.flatMap((formula) => over.map((box) => rewriteReferences(formula, (ref) => {
-    const [first, last = first] = ref.split(':');
-    const from = moved(first, box.c1 - c0, box.r1 - r0), to = moved(last, box.c2 - c0, box.r2 - r0);
-    return from === to && !ref.includes(':') ? from : `${from}:${to}`;
-  }))));
+  return distinct(formulas.flatMap((formula) => over.map((box) => rewriteReferences(formula, (ref) => widen(ref, [
+    { dc: box.c1 - c0, dr: box.r1 - r0 }, { dc: box.c2 - c0, dr: box.r2 - r0 },
+  ])))));
 }
 
-/** `$A2` moved right and down, kept on the grid. It can also be a whole column or row, `A` or `2`. */
-const moved = (cell: string, dc: number, dr: number) =>
-  cell.replace(/^(?:(\$?)([A-Z]+))?(?:(\$?)(\d+))?$/, (_, fixedCol = '', col = '', fixedRow = '', row = '') =>
-    fixedCol + (col && !fixedCol ? indexToCol(Math.min(colToIndex(col) + dc, MAX_COLS - 1)) : col) +
-    fixedRow + (row && !fixedRow ? Math.min(Number(row) + dr, MAX_ROWS) : row));
+const REF_PART = /^(?:(\$?)([A-Z]+))?(?:(\$?)(\d+))?$/;
+
+/**
+ * What a cell or range (`$A2`, `A1:A$5`), whole columns or whole rows cover between two moves, kept on the grid. Either
+ * end of a range can become its first: `A1:A$5` moved down ten rows is `A11:A$5`.
+ */
+function widen(ref: string, moves: { dc: number; dr: number }[]): string {
+  const cols: { at: number; text: string }[] = [], rows: { at: number; text: string }[] = [];
+  for (const part of ref.split(':')) {
+    const [, fixedCol = '', col, fixedRow = '', row] = REF_PART.exec(part) ?? [];
+    for (const { dc, dr } of moves) {
+      if (col) {
+        const at = fixedCol ? colToIndex(col) : Math.min(colToIndex(col) + dc, MAX_COLS - 1);
+        cols.push({ at, text: fixedCol + indexToCol(at) });
+      }
+      if (row) {
+        const at = fixedRow ? Number(row) : Math.min(Number(row) + dr, MAX_ROWS);
+        rows.push({ at, text: fixedRow + at });
+      }
+    }
+  }
+  const ends = [cols, rows].map((axis) => axis.sort((a, b) => a.at - b.at));
+  const first = ends.map((axis) => axis[0]?.text ?? '').join(''), last = ends.map((axis) => axis.at(-1)?.text ?? '').join('');
+  return first === last && !ref.includes(':') ? first : `${first}:${last}`;
+}
 
 const distinct = (list: string[]) => [...new Set(list)].filter((text) => text.trim() !== '');
 

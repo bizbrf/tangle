@@ -196,8 +196,8 @@ function EdgeTooltip({
   const totalCells = edgeData.references.reduce((n, r) => n + r.targetCells.length, 0);
   const hasMore = totalCells > 3;
 
-  // First formula, truncated
-  const firstFormula = edgeData.references[0]?.formula ?? '';
+  // First formula, truncated; a chart or PivotTable has none, so its name
+  const firstFormula = edgeData.references[0]?.formula || (edgeData.references[0]?.sourceCell ?? '');
   const formulaTruncated = firstFormula.length > 60
     ? firstFormula.slice(0, 57) + '...'
     : firstFormula;

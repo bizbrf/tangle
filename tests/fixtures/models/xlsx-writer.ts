@@ -149,6 +149,8 @@ export class Sheet {
   readonly name: string
   readonly cells = new Map<string, CellSpec>()
   readonly tables: TableSpec[] = []
+  /** Parts the sheet links to besides its tables, such as a drawing; Book.parts holds them. */
+  readonly links: { type: string; path: string }[] = []
   readonly widths: Record<number, number> = {}
   hidden: 0 | 1 | 2 = 0
   private sharedCounter: { n: number }
@@ -260,6 +262,8 @@ export class Book {
   readonly file: string
   readonly sheets: Sheet[] = []
   readonly names: NameDef[] = []
+  /** Extra parts of the zip, path → XML: drawings, charts, PivotTables and their .rels. */
+  readonly parts: Record<string, string> = {}
   private shared = { n: 0 }
 
   constructor(file: string) {
@@ -463,6 +467,7 @@ export function toXlsx(book: Book, firstTableId = 1): { bytes: Buffer; nextTable
       files.push([`xl/tables/table${id}.xml`, tableXml(t, id)])
       overrides.push(`<Override PartName="/xl/tables/table${id}.xml" ContentType="${CT}.table+xml"/>`)
     })
+    sheet.links.forEach(({ type, path }, j) => sheetRels.push(`<Relationship Id="rIdX${j + 1}" Type="${REL}/${type}" Target="/${path}"/>`))
     files.push([`xl/worksheets/sheet${n}.xml`, sheetXml(sheet, links, relIds)])
     overrides.push(`<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="${CT}.worksheet+xml"/>`)
     wbRels.push(`<Relationship Id="rId${n}" Type="${REL}/worksheet" Target="worksheets/sheet${n}.xml"/>`)
@@ -524,6 +529,7 @@ export function toXlsx(book: Book, firstTableId = 1): { bytes: Buffer; nextTable
     (definedNames ? `<definedNames>${definedNames}</definedNames>` : '') +
     `<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`
 
+  files.push(...Object.entries(book.parts))
   files.unshift(
     [
       '[Content_Types].xml',

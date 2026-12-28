@@ -30,6 +30,7 @@ CI runs every one of these except `tauri:build`, with end-to-end tests in all th
 src/lib/              the core: plain TypeScript, no React
   parser.ts           workbook bytes → WorkbookFile (sheets, references, named ranges, tables)
   workbookParts.ts    reads the .xlsx parts SheetJS CE skips: tables, external links and their names, raw shared formulas
+  objectReads.ts      what a sheet's charts, PivotTables and linked text boxes read, from their .xlsx parts
   xlsLinks.ts         names the linked file in an old .xls's formulas, which SheetJS drops
   xlsbLinks.ts        the same for .xlsb
   accessParser.ts     Access bytes → WorkbookFile: tables, linked tables and queries as "sheets", query reads and writes as references
@@ -139,5 +140,6 @@ A published tag never moves. Fix a bad release with a new version.
 ## Known gaps and roadmap
 
 - An INDIRECT whose address is built when Excel calculates (`INDIRECT("'"&A1&"'!B4")`) cannot be followed; it is counted on the sheet instead. A fixed text address is followed.
+- Charts, PivotTables and linked text boxes are read from .xlsx and .xlsm files only, not .xls or .xlsb. One that reads only its own sheet makes no link and isn't listed.
 - Access: forms, reports and macros are not read (Access stores them in binary blobs); hidden `~sq_` record-source queries are skipped.
 - The desktop app has no Content Security Policy (`csp: null`); see SECURITY.md.

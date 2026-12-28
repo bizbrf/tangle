@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest'
+import { compareVersions } from '../../src/lib/changes'
+import { parseCells, traceCells } from '../../src/lib/cellLinks'
+import { groupFormulas } from '../../src/lib/formulaGroups'
+import { buildGraph } from '../../src/lib/graph'
+import { linksToCsv } from '../../src/lib/linksCsv'
+import { parseWorkbookFromBuffer } from '../../src/lib/parser'
+import { findProblems } from '../../src/lib/problems'
+import { Book, toXlsx } from '../fixtures/models/xlsx-writer'
+import { dashboardBook } from '../fixtures/dashboard'
+
+const parse = (book: Book) => {
+  const { bytes } = toXlsx(book)
+  return parseWorkbookFromBuffer(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer, book.file, 'id')
+}
+const book = parse(dashboardBook())
+const dashboard = book.sheets.find((s) => s.sheetName === 'Dashboard')!
+const reads = (label: string) => dashboard.references.filter((r) => r.sourceCell === label).map((r) => [r.targetWorkbook, r.targetSheet, r.cells.join(' ')])
+
+describe('charts, PivotTables and linked text boxes', () => {
+  it('links a chart to what its series read, also through a name', () => {
+    expect(reads('Chart “Revenue & cost” at F2')).toEqual([
+      [null, 'Sales Data', '$B$1 $A$2:$A$4 $B$2:$B$4 $C$1'],
+      [null, 'Sales Data', '$C$2:$C$4'],
+    ])
+    expect(dashboard.references.find((r) => r.namedRangeName)?.namedRangeName).toBe('CostRange')
+  })
+
+  it('names a chart without a title by its place, never by an axis title', () => {
+    expect(reads('Chart at F21').map(([, sheet]) => sheet)).toEqual(['Targets', 'Sales Data'])
+  })
+
+  it('follows the hidden names of a newer chart without listing them', () => {
+    expect(reads('Chart “Bridge” at N2')).toEqual([[null, 'Targets', '$A$2:$A$4']])
+    expect(book.namedRanges.map((n) => n.name)).toEqual(['CostRange', 'Source', 'Source'])
+    expect(dashboard.references.some((r) => r.namedRangeName?.startsWith('_xlchart'))).toBe(false)
+  })
+
+  it('links a PivotTable to its table or to a range in another file', () => {
+    // The table's headers are its fields
+    expect(reads('PivotTable “ByMonth” at A20')).toEqual([[null, 'Sales Data', 'A1:C4']])
+    expect(reads('PivotTable “Ledger” at A30')).toEqual([['Ledger 2026.xlsx', 'GL Lines', 'A1:F900']])
+  })
+
+  it('reads a name of another sheet’s own from that sheet', () => {
+    expect(reads('PivotTable “ByName” at A50')).toEqual([[null, 'Sales Data', '$A$1:$B$4']])
+  })
+
+  it('reads a table or name of another file with its headers', () => {
+    const report = dashboardBook()
+    report.parts['xl/pivotCache/pivotCacheDefinition2.xml'] = '<pivotCacheDefinition><cacheSource type="worksheet"><worksheetSource name="Lines" r:id="rId2"/></cacheSource></pivotCacheDefinition>'
+    const readsFrom = (ledger: Book) => {
+      ledger.sheet('GL').table({ topLeft: 'A1', name: ledger.names.length ? 'Other' : 'Lines', columns: ['Account'], rows: [['1000'], ['2000']] })
+      const { edges } = buildGraph([parse(report), parse(ledger)])
+      return edges.find((e) => e.id === 'Ledger 2026.xlsx::GL->Sales.xlsx::Dashboard')?.data?.references.map((r) => r.targetCells)
+    }
+    expect(readsFrom(new Book('Ledger 2026.xlsx'))).toEqual([['A1:A3']])
+    expect(readsFrom(new Book('Ledger 2026.xlsx').name('Lines', 'GL!$A$1:$A$3'))).toEqual([['$A$1:$A$3']])
+  })
+
+  it('leaves out a place that isn’t on the grid', () => {
+    const odd = dashboardBook()
+    odd.parts['xl/drawings/drawing1.xml'] = odd.parts['xl/drawings/drawing1.xml'].replace(/<xdr:col>5</g, `<xdr:col>${'9'.repeat(400)}<`)
+    const labels = parse(odd).sheets.flatMap((s) => s.references.map((r) => r.sourceCell))
+    expect(labels).toContain('Chart “Revenue & cost”')
+  })
+
+  it('links a text box to its cell, and passes over pictures and plain shapes', () => {
+    expect(reads('Text box at A1')).toEqual([[null, 'Sales Data', '$B$4']])
+    expect(new Set(dashboard.references.map((r) => r.sourceCell)).size).toBe(7)
+  })
+
+  it('counts no formulas and finds no circular references in them', () => {
+    expect(dashboard.workload.totalFormulas).toBe(0)
+    expect(book.cellCheck?.circular).toEqual([])
+  })
+
+  it('says who reads: in a link, a cell lookup, the CSV and Problems', () => {
+    const { nodes, edges } = buildGraph([book])
+    const link = edges.find((e) => e.id === 'Sales.xlsx::Sales Data->Sales.xlsx::Dashboard')!
+    expect(groupFormulas(link.data!.references).map((g) => [g.formula, g.cells])).toContainEqual(['', ['Chart “Revenue & cost” at F2']])
+    const trace = traceCells('Sales.xlsx::Sales Data', parseCells('B4')!, edges)
+    expect(trace.readBy.flatMap((l) => l.formulas.flatMap((f) => f.cells))).toEqual(expect.arrayContaining(['Chart “Revenue & cost” at F2', 'Text box at A1']))
+    expect(linksToCsv(nodes, edges, (k) => k)).toContain('PivotTable “Ledger” at A30')
+    expect(findProblems([book], { circular: [], unchecked: [] }).find((p) => p.kind === 'missing-file')?.detail).toContain('Ledger 2026.xlsx')
+  })
+
+  it('names the chart that brought a new link when a version changes', () => {
+    const old = dashboardBook()
+    old.parts['xl/charts/chart2.xml'] = ''
+    old.parts['xl/charts/chartEx1.xml'] = ''
+    expect(compareVersions(parse(old), book).map((c) => c.detail)).toEqual(['Now reads Targets (Chart at F21, Chart “Bridge” at N2)'])
+  })
+})

@@ -77,6 +77,14 @@ function linksOf(sheet: ParsedSheet): Map<string, Link> {
   return links;
 }
 
+/** What reads through a link: `3 cells`, `Chart “Revenue” at F2`, or both. */
+function readers(cells: Set<string>): string {
+  const objects = [...cells].filter((cell) => !parseAddress(cell));
+  const inCells = cells.size - objects.length;
+  const more = objects.length - 3;
+  return [...(inCells ? [plural(inCells, 'cell')] : []), ...objects.slice(0, 3), ...(more > 0 ? [`${more.toLocaleString()} more`] : [])].join(', ');
+}
+
 /** The formula of each cell that reads another place, or an Access query's SQL. */
 function formulasOf(sheet: ParsedSheet): Map<string, string> {
   if (sheet.access) return new Map(sheet.access.sql ? [['', sheet.access.sql]] : []);
@@ -151,7 +159,7 @@ function compareAsIs(before: WorkbookFile, after: WorkbookFile): Change[] {
     if (was.hidden !== sheet.hidden) out.sheet.push({ kind: 'sheet', ...at, detail: `${hiddenWord(sheet)}, was ${hiddenWord(was).toLowerCase()}` });
 
     const oldLinks = linksOf(was), newLinks = linksOf(sheet);
-    const cellCount = (link: Link) => (sheet.access ? '' : ` (${plural(link.cells.size, 'cell')})`);
+    const cellCount = (link: Link) => (sheet.access ? '' : ` (${readers(link.cells)})`);
     for (const [key, link] of newLinks) {
       if (!oldLinks.has(key)) out['link-added'].push({ kind: 'link-added', ...at, detail: `Now ${link.writes ? 'writes' : 'reads'} ${link.label}${cellCount(link)}` });
     }

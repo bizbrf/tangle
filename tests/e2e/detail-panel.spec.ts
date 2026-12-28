@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { uploadFile, uploadFiles, waitForNodes, waitForDetailPanel, waitForStill } from './helpers'
+import { dashboardBytes } from '../fixtures/dashboard'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -174,4 +175,19 @@ test('E2E-109: a filtered link opens from a sheet and shows while it is picked',
   await expect(page.getByTestId('edge-title')).toHaveText('Sheet1 reads Sheet2')
   await page.getByTestId('detail-panel-close').click()
   await expect(page.locator('.react-flow__edge')).toHaveCount(0)
+})
+
+// E2E-122: A dashboard has no formulas; its charts and PivotTables are what it reads through.
+test('E2E-122: a dashboard links to what its charts read, and the link names them', async ({ page }) => {
+  await page.locator('input[type="file"]').setInputFiles([{ name: 'Sales.xlsx', mimeType: 'application/octet-stream', buffer: dashboardBytes() }])
+  await waitForNodes(page)
+  await page.getByTestId('sheet-node').filter({ hasText: 'Dashboard' }).click()
+  const panel = page.getByTestId('detail-panel')
+  await expect(panel).toContainText('Reads from (3)')
+  await panel.getByRole('button', { name: /linking Sales Data/ }).click()
+  await expect(page.getByTestId('edge-title')).toHaveText('Dashboard reads Sales Data')
+  const formulas = page.getByTestId('link-formulas')
+  await expect(formulas).toContainText('Read by')
+  await expect(formulas).toContainText('Chart “Revenue & cost” at F2')
+  await expect(formulas).toContainText('PivotTable “ByMonth” at A20')
 })

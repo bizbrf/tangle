@@ -828,7 +828,10 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
   const bytes = new Uint8Array(data);
   const xlsb = numberXlsbLinks(bytes);
   const numbered = xlsb ?? numberXlsLinks(bytes);
-  const wb = XLSX.read(numbered?.stream ?? data, { type: 'array', cellFormula: true, cellText: false, cellHTML: false, bookFiles: true });
+  // Files made by scripts often have formulas without a saved result. SheetJS
+  // leaves those cells out unless it is asked for empty cells (stubs) too. An
+  // .xls (0xD0) always has the result, and often blank formatted cells by the 100,000.
+  const wb = XLSX.read(numbered?.stream ?? data, { type: 'array', cellFormula: true, cellText: false, cellHTML: false, sheetStubs: bytes[0] !== 0xd0, bookFiles: true });
   if (xlsb) dropAddedSheets(wb, xlsb.addedSheets);
   // A name for a value (`Tax_Rate` = 0.25) in an .xls comes as that value; everywhere else it is text
   for (const name of wb.Workbook?.Names ?? []) {

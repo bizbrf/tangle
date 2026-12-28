@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **A workbook no longer links to itself as “Unknown file 0”.** Excel sometimes writes `[0]!Rate` for a name in the same workbook. Tangle took the 0 for another file that wasn't loaded.
+- **Old .xls files with a name for a number open.** A name set to a whole number or TRUE, such as `Months` = 12 or the ones the Solver leaves behind, made the whole file fail to open.
 - **Links go beside a workbook, not through it.** A link to a file further away ran straight through the workbooks in between, as if it read their sheets. On a busy graph it now takes the gap beside them, and the links of one workbook share that line and branch off to each file, so a consolidation of 25 files reads like a tree.
 - **Link counts no longer cover each other.** With a sheet picked, the counts on two links along the same line sat on top of one another, and one could cover a workbook's title or another sheet's name. Each now slides along its link to a clear spot.
 - **Details of sheets at the bottom stay in view.** Pointing at a sheet near the bottom of the window opened its details under the legend. They now open higher up there. With only databases loaded the legend says “object” instead of “sheet”, and a file that a query writes to no longer says it feeds nothing.
@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A resting pointer opens nothing.** After clicking **Focus**, or when the graph moved by itself, whichever sheet stopped under the pointer opened its details over the sheets around it. They now open only when you point at a sheet.
 - **Two picked sheets stay in view.** Picking one sheet moved it clear of the legend and the pane, but picking a second one beside it could leave that one half covered. All picked sheets now move clear where they fit together.
 - **Going to a sheet you can already see keeps the graph still.** Picking one from the search, the file list or a pane moved it to the middle, which could push the sheets around it under the side pane. It now moves only when the sheet is out of view, or too small to read.
+- **A workbook no longer links to itself as “Unknown file 0”.** Excel sometimes writes `[0]!Rate` for a name in the same workbook. Tangle took the 0 for another file that wasn't loaded.
 
 ## [3.1.0] - 2026-12-23
 

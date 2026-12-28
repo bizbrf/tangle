@@ -829,6 +829,10 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
   const numbered = xlsb ?? numberXlsLinks(bytes);
   const wb = XLSX.read(numbered?.stream ?? data, { type: 'array', cellFormula: true, cellText: false, cellHTML: false, bookFiles: true });
   if (xlsb) dropAddedSheets(wb, xlsb.addedSheets);
+  // A name for a value (`Tax_Rate` = 0.25) in an .xls comes as that value; everywhere else it is text
+  for (const name of wb.Workbook?.Names ?? []) {
+    if (name.Ref !== undefined && typeof name.Ref !== 'string') name.Ref = String(name.Ref).toUpperCase();
+  }
   if (numbered) tidySheetRuns(wb);
   const parts = new WorkbookParts(wb);
   const externalLinks = numbered?.links ?? readExternalLinks(parts);

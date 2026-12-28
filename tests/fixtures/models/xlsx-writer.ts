@@ -260,6 +260,8 @@ export class Book {
   readonly file: string
   readonly sheets: Sheet[] = []
   readonly names: NameDef[] = []
+  /** Content type of the main part; templates and add-ins have their own. */
+  mainType = `${CT}.sheet.main+xml`
   private shared = { n: 0 }
 
   constructor(file: string) {
@@ -338,18 +340,18 @@ function externalLinks(): ExternalLinks {
 /** Replace [File.xlsx] qualifiers with [n] and remember which sheets each link uses. */
 function numberExternalRefs(formula: string, links: ExternalLinks): string {
   // quoted: '[File.xlsx]Sheet Name'!  or  '[File.xlsx]Jan':'Dec'! is not valid Excel, so only one form
-  let f = formula.replace(/'\[([^\]]+\.xls[xmb]?)\]((?:[^']|'')+)'!/gi, (_m, file: string, sheet: string) => {
+  let f = formula.replace(/'\[([^\]]+\.xl(?:s[xmb]?|t[xm]|am))\]((?:[^']|'')+)'!/gi, (_m, file: string, sheet: string) => {
     const i = links.index(file)
     for (const s of sheet.split(':')) links.noteSheet(i, s.replace(/''/g, "'"))
     return `'[${i}]${sheet}'!`
   })
-  f = f.replace(/\[([^\]]+\.xls[xmb]?)\]([A-Za-z_][\w.]*(?::[A-Za-z_][\w.]*)?)!/gi, (_m, file: string, sheet: string) => {
+  f = f.replace(/\[([^\]]+\.xl(?:s[xmb]?|t[xm]|am))\]([A-Za-z_][\w.]*(?::[A-Za-z_][\w.]*)?)!/gi, (_m, file: string, sheet: string) => {
     const i = links.index(file)
     for (const s of sheet.split(':')) links.noteSheet(i, s)
     return `[${i}]${sheet}!`
   })
   // an external defined name: [File.xlsx]!Name
-  f = f.replace(/\[([^\]]+\.xls[xmb]?)\](?=!)/gi, (_m, file: string) => `[${links.index(file)}]`)
+  f = f.replace(/\[([^\]]+\.xl(?:s[xmb]?|t[xm]|am))\](?=!)/gi, (_m, file: string) => `[${links.index(file)}]`)
   return f
 }
 
@@ -530,7 +532,7 @@ export function toXlsx(book: Book, firstTableId = 1): { bytes: Buffer; nextTable
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
         `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
         `<Default Extension="xml" ContentType="application/xml"/>` +
-        `<Override PartName="/xl/workbook.xml" ContentType="${CT}.sheet.main+xml"/>` +
+        `<Override PartName="/xl/workbook.xml" ContentType="${book.mainType}"/>` +
         `<Override PartName="/xl/styles.xml" ContentType="${CT}.styles+xml"/>` +
         overrides.join('') +
         `</Types>`,

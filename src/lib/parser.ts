@@ -67,9 +67,11 @@ function indirectAddresses(formula: string): { text: string; dynamic: number } {
   if (!/INDIRECT\(/i.test(formula)) return { text: '', dynamic: 0 };
   let text = '';
   let dynamic = 0;
-  const call = /INDIRECT\(\s*(?:"((?:[^"]|"")*)"\s*(?=[,)]))?/gi;
+  // Text comes first, so an INDIRECT( inside it, as in a typed list of choices, is no call
+  const call = /"(?:[^"]|"")*"|INDIRECT\(\s*(?:"((?:[^"]|"")*)"\s*(?=[,)]))?/gi;
   let m: RegExpExecArray | null;
   while ((m = call.exec(formula)) !== null) {
+    if (m[0].startsWith('"')) continue;
     // INDIRECT("R1C1",FALSE) is in R1C1 style, which these passes do not read
     const mode = m[1] === undefined ? null : /^\s*,([^,)]*)\)/.exec(formula.slice(call.lastIndex));
     if (m[1] === undefined || (mode && !/^\s*(TRUE|1)\s*$/i.test(mode[1]))) dynamic++;
@@ -850,11 +852,12 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
     );
     const objects = readObjects(parts, sheetPaths.get(sheetName) ?? '');
     if (objects.length) {
-      const read = objectReferences(objects, sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks);
-      references.push(...read.references);
-      issues.push(...read.issues);
-      workload.brokenRefs += read.issues.filter((issue) => issue.kind === 'broken').length;
-      workload.indirectRefs += read.issues.filter((issue) => issue.kind === 'indirect').length;
+      references.push(...objectReferences(objects, sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks));
+      for (const { count, ...issue } of objectIssues(objects, linkMap, names)) {
+        workload[issue.kind === 'broken' ? 'brokenRefs' : 'indirectRefs'] += count;
+        if (issues.length < MAX_ISSUE_CELLS) issues.push(issue);
+        else unlisted[issue.kind]++;
+      }
     }
     const typed = readTypedLines(wb.Sheets[sheetName]);
     const state = wb.Workbook?.Sheets?.[i]?.Hidden;
@@ -878,29 +881,36 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
 /** Hidden names Excel makes for what a waterfall, treemap or other newer chart reads. */
 const CHART_NAME_RE = /^_xlchart\./i;
 
-/** What charts, dropdown lists and the like read, and what is wrong there, found as in formulas: as the cells of a scratch sheet. */
+/** What charts, dropdown lists and the like read, found as in formulas: as the cells of a scratch sheet. */
 function objectReferences(
   objects: ObjectRead[], sheetName: string, workbookName: string, linkMap: Map<string, string>,
   names: Map<string, NamedRange>, tableMap: Map<string, ExcelTable>, sheetNames: readonly string[], externalLinks: ReadonlyMap<string, ExternalLink>,
-): { references: SheetReference[]; issues: CellIssue[] } {
+): SheetReference[] {
   const scratch: Record<string, unknown> = {};
   objects.forEach(({ reads }, i) => { scratch[`A${i + 1}`] = { t: 'n', v: 0, f: reads.join(',') }; });
-  const { references, issues } = extractReferences(scratch as XLSX.WorkSheet, sheetName, workbookName, linkMap, names, tableMap, sheetNames, externalLinks);
-  const objectOf = (cell: string) => objects[Number(cell.slice(1)) - 1];
-  return {
-    references: references.map(({ namedRangeName, ...ref }) => ({
-      ...ref,
-      sourceCell: objectOf(ref.sourceCell).label,
-      formula: '',
-      ...(namedRangeName && !CHART_NAME_RE.test(namedRangeName) ? { namedRangeName } : {}),
-    })),
-    issues: issues.map(({ kind, cell }) => {
-      const { label, reads, written = reads } = objectOf(cell);
-      // Of all a chart reads, only the part that is wrong
-      const wrong = written.filter((text) => (kind === 'broken' ? text.includes('#REF!') : /INDIRECT\(/i.test(text)));
-      return { kind, cell: label, formula: displayFormula(wrong.join(', '), linkMap) };
-    }),
-  };
+  const { references } = extractReferences(scratch as XLSX.WorkSheet, sheetName, workbookName, linkMap, names, tableMap, sheetNames, externalLinks);
+  return references.map(({ namedRangeName, ...ref }) => ({
+    ...ref,
+    sourceCell: objects[Number(ref.sourceCell.slice(1)) - 1].label,
+    formula: '',
+    ...(namedRangeName && !CHART_NAME_RE.test(namedRangeName) ? { namedRangeName } : {}),
+  }));
+}
+
+/** What is wrong in the ranges and formulas of charts, dropdown lists and the like: one issue for each that is, with how often. */
+function objectIssues(objects: ObjectRead[], linkMap: Map<string, string>, names: Map<string, NamedRange>): Array<CellIssue & { count: number }> {
+  const out: Array<CellIssue & { count: number }> = [];
+  for (const { label, reads, written = reads } of objects) {
+    for (const text of written) {
+      // A newer chart reads through hidden names, which aren't listed themselves
+      const formula = (CHART_NAME_RE.test(text) && names.get(text.toLowerCase())?.ref) || text;
+      const counts = { broken: maskStringLiterals(formula).split('#REF!').length - 1, indirect: indirectAddresses(formula).dynamic };
+      for (const kind of ['broken', 'indirect'] as const) {
+        if (counts[kind]) out.push({ kind, cell: label, formula: displayFormula(formula, linkMap), count: counts[kind] });
+      }
+    }
+  }
+  return out;
 }
 
 /**

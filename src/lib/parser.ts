@@ -849,7 +849,13 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
       wb.Sheets[sheetName], sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks, deps,
     );
     const objects = readObjects(parts, sheetPaths.get(sheetName) ?? '');
-    if (objects.length) references.push(...objectReferences(objects, sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks));
+    if (objects.length) {
+      const read = objectReferences(objects, sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks);
+      references.push(...read.references);
+      issues.push(...read.issues);
+      workload.brokenRefs += read.issues.filter((issue) => issue.kind === 'broken').length;
+      workload.indirectRefs += read.issues.filter((issue) => issue.kind === 'indirect').length;
+    }
     const typed = readTypedLines(wb.Sheets[sheetName]);
     const state = wb.Workbook?.Sheets?.[i]?.Hidden;
     return {
@@ -872,20 +878,29 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
 /** Hidden names Excel makes for what a waterfall, treemap or other newer chart reads. */
 const CHART_NAME_RE = /^_xlchart\./i;
 
-/** What charts, PivotTables and linked text boxes read, found as in formulas: as the cells of a scratch sheet. */
+/** What charts, dropdown lists and the like read, and what is wrong there, found as in formulas: as the cells of a scratch sheet. */
 function objectReferences(
   objects: ObjectRead[], sheetName: string, workbookName: string, linkMap: Map<string, string>,
   names: Map<string, NamedRange>, tableMap: Map<string, ExcelTable>, sheetNames: readonly string[], externalLinks: ReadonlyMap<string, ExternalLink>,
-): SheetReference[] {
+): { references: SheetReference[]; issues: CellIssue[] } {
   const scratch: Record<string, unknown> = {};
   objects.forEach(({ reads }, i) => { scratch[`A${i + 1}`] = { t: 'n', v: 0, f: reads.join(',') }; });
-  const { references } = extractReferences(scratch as XLSX.WorkSheet, sheetName, workbookName, linkMap, names, tableMap, sheetNames, externalLinks);
-  return references.map(({ namedRangeName, ...ref }) => ({
-    ...ref,
-    sourceCell: objects[Number(ref.sourceCell.slice(1)) - 1].label,
-    formula: '',
-    ...(namedRangeName && !CHART_NAME_RE.test(namedRangeName) ? { namedRangeName } : {}),
-  }));
+  const { references, issues } = extractReferences(scratch as XLSX.WorkSheet, sheetName, workbookName, linkMap, names, tableMap, sheetNames, externalLinks);
+  const objectOf = (cell: string) => objects[Number(cell.slice(1)) - 1];
+  return {
+    references: references.map(({ namedRangeName, ...ref }) => ({
+      ...ref,
+      sourceCell: objectOf(ref.sourceCell).label,
+      formula: '',
+      ...(namedRangeName && !CHART_NAME_RE.test(namedRangeName) ? { namedRangeName } : {}),
+    })),
+    issues: issues.map(({ kind, cell }) => {
+      const { label, reads } = objectOf(cell);
+      // Of all a chart reads, only the part that is wrong
+      const wrong = reads.filter((text) => (kind === 'broken' ? text.includes('#REF!') : /INDIRECT\(/i.test(text)));
+      return { kind, cell: label, formula: displayFormula(wrong.join(', '), linkMap) };
+    }),
+  };
 }
 
 /**

@@ -81,11 +81,18 @@ const spanOf = (r: Rect, axis: 'x' | 'y'): Span => (axis === 'y'
 
 const pointAt = (u: number, v: number, axis: 'x' | 'y'): Point => (axis === 'y' ? { x: v, y: u } : { x: u, y: v });
 
-/** Whether the curve from (u0, v0) to (u1, v1) runs through one of `others`. */
-function crosses(u0: number, v0: number, u1: number, v1: number, others: Span[]): boolean {
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24, u = u0 + (u1 - u0) * (1.5 * t * (1 - t) + t ** 3), v = v0 + (v1 - v0) * t * t * (3 - 2 * t);
-    if (others.some((o) => u > o.u0 && u < o.u1 && v > o.v0 && v < o.v1)) return true;
+/** Steps along a line close enough together that no island fits between two. */
+const STEP = 30;
+
+/** Whether the trunk's curve from (u0, v0) to (u1, v1), or the straight line, runs through one of `others`. */
+function crosses(u0: number, v0: number, u1: number, v1: number, others: Span[], straight = false): boolean {
+  const inReach = others.filter((o) => o.u1 > Math.min(u0, u1) && o.u0 < Math.max(u0, u1) && o.v1 > Math.min(v0, v1) && o.v0 < Math.max(v0, v1));
+  if (inReach.length === 0) return false;
+  const steps = Math.ceil((1.5 * Math.max(Math.abs(u1 - u0), Math.abs(v1 - v0))) / STEP);
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const u = u0 + (u1 - u0) * (straight ? t : 1.5 * t * (1 - t) + t ** 3), v = v0 + (v1 - v0) * (straight ? t : t * t * (3 - 2 * t));
+    if (inReach.some((o) => u > o.u0 && u < o.u1 && v > o.v0 && v < o.v1)) return true;
   }
   return false;
 }
@@ -96,16 +103,14 @@ interface Lane { v: number; lo: number; hi: number; ends: Rect[] }
 /**
  * A trunk past islands that stand between its two would run through them, as
  * if it read or fed their sheets. This leads it along the nearest gap beside
- * them. Null when nothing is in the way, or no gap runs all the way.
+ * them. Null when no gap runs all the way.
  */
 function laneBeside(trunk: Trunk, ends: [Rect, Rect], others: Span[], lanes: Lane[]): Trunk | null {
   const { axis } = trunk;
   const [a, b] = ends.map((r) => spanOf(r, axis));
-  const [u0, v0, u1, v1] = axis === 'y' ? [trunk.from.y, trunk.from.x, trunk.to.y, trunk.to.x] : [trunk.from.x, trunk.from.y, trunk.to.x, trunk.to.y];
+  const [u0, v0, u1] = axis === 'y' ? [trunk.from.y, trunk.from.x, trunk.to.y] : [trunk.from.x, trunk.from.y, trunk.to.x];
   const lo = Math.min(u0, u1), hi = Math.max(u0, u1);
   const between = others.filter((o) => o.u1 > lo && o.u0 < hi);
-  if (!crosses(u0, v0, u1, v1, between)) return null;
-
   const turn = Math.min(BESIDE * 2, (hi - lo) / 3) * Math.sign(u1 - u0);
   const near = (v: number, s: Span) => clamp(v, s.v0 + CORNER, s.v1 - CORNER);
   const detour = (v: number) => Math.abs(v - near(v, a)) + Math.abs(v - near(v, b)) + Math.abs(v - v0) / 100;
@@ -118,10 +123,12 @@ function laneBeside(trunk: Trunk, ends: [Rect, Rect], others: Span[], lanes: Lan
       }
     }
   }
+  // Beside the lanes already in use, for when the gaps nearby are full
+  for (const l of lanes) for (const v of [l.v - LANE_SPACING, l.v + LANE_SPACING]) if (!tried.has(v)) tried.set(v, detour(v) + TIDY);
   let best: number | null = null, cost = MAX_DETOUR, count = 0;
   for (const [v, way] of [...tried].sort((p, q) => p[1] - q[1] || p[0] - q[0])) {
     if (way - TIDY >= cost || count === MAX_LANES) break;
-    if (between.some((o) => v > o.v0 && v < o.v1)) continue;
+    if (between.some((o) => v > o.v0 - LANE_SPACING && v < o.v1 + LANE_SPACING)) continue;
     count++;
     if (crosses(u0, near(v, a), u0 + turn, v, between) || crosses(u1 - turn, v, u1, near(v, b), between)) continue;
     const beside = lanes.filter((l) => l.hi > lo && l.lo < hi && Math.abs(l.v - v) < LANE_SPACING);
@@ -204,7 +211,12 @@ export function bundleLinks(
       const [y0, y1] = crossings(mean(starts.map((p) => p.y)), mean(ends.map((p) => p.y)), a.y, a.height, b.y, b.height, out, into);
       trunk = { axis, from: { x: x0, y: y0 }, to: { x: x1, y: y1 } };
     }
-    const beside = laneBeside(trunk, [a, b], others, lanes[axis]);
+    const along = (p: Point) => (axis === 'y' ? [p.y, p.x] as const : [p.x, p.y] as const);
+    // A few links are drawn each on its own, so each has to be clear
+    const blocked = many
+      ? crosses(...along(trunk.from), ...along(trunk.to), others)
+      : starts.some((start, i) => crosses(...along(start), ...along(ends[i]), others, true));
+    const beside = blocked ? laneBeside(trunk, [a, b], others, lanes[axis]) : null;
     if (!beside && !many) continue;
     for (const e of links) trunks.set(e.id, beside ?? trunk);
   }

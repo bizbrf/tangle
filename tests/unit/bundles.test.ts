@@ -93,6 +93,30 @@ describe('bundleLinks', () => {
     expect(Math.abs(lane(two, 'A::0>C::0') - lane(two, 'B::0>D::0'))).toBeGreaterThanOrEqual(8)
   })
 
+  it('sees an island in the way of a very long trunk', () => {
+    const [trunk] = bundleLinks([...sheets('A', 0, 0), ...sheets('C', 0, 5000)], links('A', 'C'), [island('A', 0, 0), island('B', 0, 240, 400, 110), island('C', 0, 5000)]).values()
+    expect(trunk.lane).toBeDefined()
+  })
+
+  it('gives each of many unrelated pairs past the same workbooks a lane of its own', () => {
+    // Seven workbooks above the wall, each read by its own one below
+    const names = [0, 1, 2, 3, 4, 5, 6]
+    const above = names.map((i) => island(`A${i}`, 0, i * -240)), below = names.map((i) => island(`B${i}`, 0, 480 + i * 240))
+    const nodes = [...names.flatMap((i) => sheets(`A${i}`, 0, i * -240)), ...names.flatMap((i) => sheets(`B${i}`, 0, 480 + i * 240))]
+    const trunks = bundleLinks(nodes, names.flatMap((i) => links(`A${i}`, `B${i}`)), [...above, island('Wall', 0, 240), ...below])
+    const at = names.map((i) => trunks.get(`A${i}::0>B${i}::0`)!.lane![0].x).sort((p, q) => p - q)
+    for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThanOrEqual(8)
+  })
+
+  it('looks at each of a few links, not at their average', () => {
+    const wide = [island('A', 0, 0, 800), island('B', 0, 240, 300), island('C', 0, 480, 800)]
+    const nodes = [node('A', '0', 50, 80), node('A', '1', 650, 80), node('C', '0', 50, 560), node('C', '1', 650, 560)]
+    const trunks = bundleLinks(nodes, links('A', 'C', 2), wide)
+    expect(trunks.size).toBe(2)
+    expect(laneHits([...trunks.values()][0], wide[1])).toBe(false)
+    expect(bundleLinks(nodes, [edge('A::1', 'C::1')], wide).size).toBe(0)
+  })
+
   it('runs straight where no gap goes all the way', () => {
     const staggered = [island('A', 0, 0, 900), island('B', -300, 240, 800), island('D', 400, 480, 800), island('C', 0, 720, 900)]
     const wall = [...staggered, island('E', 540, 240, 5000), island('F', -5000, 480, 5360)]

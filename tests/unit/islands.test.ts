@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { SheetReference, WorkbookFile } from '../../src/types'
 import { applyLayoutAlgorithm, buildGraph } from '../../src/lib/graph'
-import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, PHONE_ASPECT, flowDepths, forwardEdges, islandBounds, islandsLayout, layoutScore, packRows } from '../../src/lib/islands'
+import { ARC_ROOM, CAPSULE_H, CAPSULE_W, ISLAND_PAD, PHONE_ASPECT, flowDepths, forwardEdges, islandBounds, islandsLayout, layoutScore, packRows, titleBox } from '../../src/lib/islands'
 import { compareSheets } from '../../src/lib/sheetOrder'
 
 function ref(targetWorkbook: string | null, targetSheet: string): SheetReference {
@@ -442,3 +442,16 @@ describe('layoutScore', () => {
     }
   })
 })
+
+describe('titleBox', () => {
+  const island = { external: false, note: '3 sheets', x: 0, y: 0, height: 200 };
+  const long = `${'Quarterly consolidation '.repeat(4)}.xlsx`;
+
+  it('covers the whole of a long name on an island wide enough to show it', () => {
+    expect(titleBox({ ...island, workbookName: long, width: 1200 }).width).toBeGreaterThan(600);
+  });
+  it('ends with the island where the name is cut short', () => {
+    const box = titleBox({ ...island, workbookName: long, width: 300 });
+    expect(box.x + box.width).toBeLessThanOrEqual(300);
+  });
+});

@@ -49,7 +49,7 @@ Prefer a desktop app? Download **[Tangle-Setup.exe](https://github.com/bizbrf/ta
 | Violet | Through an Excel table |
 | Cyan / pink | An Access query reads / writes a table |
 
-A thicker line, or a number on it, means more formulas use that link. A sheet also links to what its charts, PivotTables and linked text boxes read. The filter chips at the top hide or show each kind.
+A thicker line, or a number on it, means more formulas use that link. A sheet also links to what its charts, PivotTables, linked text boxes, dropdown lists and conditional formats read. The filter chips at the top hide or show each kind.
 
 **Focus** on a sheet to line up everything that feeds it on the left and everything that reads it on the right. Pick how far to follow the links, and use the chain at the bottom to walk from the first input to the last output.
 
@@ -86,7 +86,7 @@ Tangle never sends your files anywhere. It does keep a copy in your browser's st
 ## Known limits
 
 - A named range defined through another named range links to the sheets its own formula names.
-- Charts, PivotTables and linked text boxes are read from `.xlsx` and `.xlsm` files, not from `.xls` or `.xlsb`.
+- Charts, PivotTables, linked text boxes, dropdown lists and conditional formats are read from `.xlsx` and `.xlsm` files, not from `.xls` or `.xlsb`.
 - Access forms, reports and macros are not read; tables, linked tables and saved queries are.
 
 Found something else? [Open an issue](https://github.com/bizbrf/tangle/issues/new/choose).

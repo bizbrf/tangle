@@ -79,7 +79,8 @@ export function boxRange({ c1, c2, r1, r2 }: Box): string {
 /**
  * The cells a structured reference reads, for the cell-level check:
  * Sales[Amount] is that column's data (not its totals row), Sales[[#This Row],[Rate]] and
- * Sales[@Rate] the cell in the formula's row, Sales[#All] the whole table.
+ * Sales[@Rate] the cell in the formula's row, Sales[#All] the whole table, and
+ * Sales[[#Headers],[#Data]] the table without its totals.
  */
 export function structuredRanges(table: ExcelTable, spec: string, sourceCell: string): string[] {
   const box = rangeBox(table.ref);
@@ -92,12 +93,18 @@ export function structuredRanges(table: ExcelTable, spec: string, sourceCell: st
   if (text.startsWith('@')) { rows = [sourceRow, sourceRow]; text = text.slice(1); }
   const items = text.match(/\[(?:[^\]']|'.)*\]|[^,[\]]+/g)?.map((t) => t.replace(/^\[|\]$/g, '').replace(/'(.)/g, '$1').trim()) ?? [];
   const columnsNamed: number[] = [];
+  // Sales[[#Headers],[#Data]] is both parts
+  let picked = false;
+  const pick = (first: number, last: number) => {
+    rows = picked ? [Math.min(rows[0], first), Math.max(rows[1], last)] : [first, last];
+    picked = true;
+  };
   for (const item of items) {
     const special = item.toLowerCase();
-    if (special === '#all') rows = [box.r1, box.r2];
-    else if (special === '#data') rows = [box.r1 + 1, dataEnd];
-    else if (special === '#headers') rows = [box.r1, box.r1];
-    else if (special === '#totals') rows = [Math.min(dataEnd + 1, box.r2), box.r2];
+    if (special === '#all') pick(box.r1, box.r2);
+    else if (special === '#data') pick(box.r1 + 1, dataEnd);
+    else if (special === '#headers') pick(box.r1, box.r1);
+    else if (special === '#totals') pick(Math.min(dataEnd + 1, box.r2), box.r2);
     else if (special === '#this row') rows = [sourceRow, sourceRow];
     else if (item && item !== ':') {
       const i = table.columns?.findIndex((c) => c.toLowerCase() === special) ?? -1;

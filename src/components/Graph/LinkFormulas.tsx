@@ -65,13 +65,12 @@ export function FormulaCard({ groups, limit = SHOWN, sheetName, lookUpCells, loo
           const inCells = group.reads.length > 0;
           return (
             <div key={i} data-testid="link-formula" style={{ padding: '10px 0', borderTop: i ? `1px solid ${C.border}` : 'none' }}>
-              {group.formula && (
-                <div style={{ fontFamily: 'var(--tg-font-mono)', fontSize: 11, color: C.textPrimary, overflowWrap: 'anywhere', lineHeight: 1.5, marginBottom: 6 }}>
-                  {group.formula}
-                </div>
-              )}
+              {/* A chart, a PivotTable or an Access linked table has no formula: its name stands in for it */}
+              <div style={{ ...(group.formula ? { fontFamily: 'var(--tg-font-mono)', fontSize: 11 } : { fontSize: 12 }), color: C.textPrimary, overflowWrap: 'anywhere', lineHeight: 1.5, marginBottom: 6 }}>
+                {group.formula || group.cells.join(', ')}
+              </div>
               {sheetName && group.sheet && <Line label="On"><span style={{ color: C.textSecondary }}>{sheetName(group.sheet)}</span></Line>}
-              <Ranges label={inCells ? 'In' : undefined} ranges={group.cells} note={group.count > 1 ? `${group.count.toLocaleString()} cells` : undefined} lookUp={lookUpCells?.(group)} />
+              {group.formula && <Ranges label={inCells ? 'In' : undefined} ranges={group.cells} note={group.count > 1 ? `${group.count.toLocaleString()} cells` : undefined} lookUp={lookUpCells?.(group)} />}
               {inCells && <Ranges label="Reads" ranges={group.reads} lookUp={lookUpReads} />}
             </div>
           );
@@ -90,9 +89,9 @@ export function LinkFormulas({ references, ...card }: { references: EdgeReferenc
   const groups = useMemo(() => groupFormulas(references), [references]);
   if (groups.length === 0) return null;
   return (
-    <section data-testid="link-formulas" aria-label="Formulas">
+    <section data-testid="link-formulas" aria-label="What reads through this link">
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '4px 0 0 4px' }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary }}>Formulas</span>
+        <span style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary }}>{groups.every((g) => g.formula) ? 'Formulas' : 'Read by'}</span>
         <span style={{ fontSize: 11, color: C.textMuted, fontVariantNumeric: 'tabular-nums' }}>{groups.length.toLocaleString()}</span>
       </div>
       {groups.some((g) => g.count > 1) && (

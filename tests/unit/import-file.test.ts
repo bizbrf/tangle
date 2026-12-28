@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
 import { contentHash, isLockFile, parseFileFromBuffer, UnreadableFileError } from '../../src/lib/importFile'
+import { Book, toXlsx } from '../fixtures/models/xlsx-writer'
 
 const bytes = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
 const fixture = (name: string) => bytes(readFileSync(new URL(`../fixtures/${name}`, import.meta.url)))
@@ -28,6 +29,17 @@ describe('importing files', () => {
     const utf16 = new Uint8Array(text.length * 2)
     for (let i = 0; i < text.length; i++) { utf16[i * 2] = text.charCodeAt(i) & 0xff; utf16[i * 2 + 1] = text.charCodeAt(i) >> 8 }
     expect(() => parseFileFromBuffer(bytes(utf16), 'Report16.xls', 'id')).not.toThrow()
+  })
+
+  it.each(['', '<v></v>', '<v/>'])('reads formulas saved without a result (%j)', (result) => {
+    const book = new Book('Made by a script.xlsx')
+    book.sheet('Data').set('A1', 1).set('A2', 2)
+    const calc = book.sheet('Calc').set('A1', '=Data!A1*2').set('B1', '=SUM(Data!A1:A2)').set('C1', '=A1+B1')
+    calc.result = result
+    const file = parseFileFromBuffer(bytes(toXlsx(book).bytes), 'Made by a script.xlsx', 'id')
+    const sheet = file.sheets[1]
+    expect(sheet.references.map((r) => `${r.sourceCell} ${r.targetSheet}!${r.cells}`)).toEqual(['A1 Data!A1', 'B1 Data!A1:A2'])
+    expect(sheet.workload).toMatchObject({ totalFormulas: 3, withinSheetRefs: 2 })
   })
 
   it('fingerprints the bytes, so the same file matches and a changed one does not', () => {

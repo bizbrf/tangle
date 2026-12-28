@@ -151,6 +151,8 @@ export class Sheet {
   readonly tables: TableSpec[] = []
   readonly widths: Record<number, number> = {}
   hidden: 0 | 1 | 2 = 0
+  /** What stands where a formula's result would, such as `<v></v>` in files openpyxl writes. */
+  result = '<v>0</v>'
   private sharedCounter: { n: number }
 
   constructor(name: string, sharedCounter: { n: number }) {
@@ -370,7 +372,7 @@ function sheetXml(sheet: Sheet, links: ExternalLinks, tableRelIds: string[]): st
       else if (cell.sharedIndex !== undefined && cell.sharedRef) fx = `<f t="shared" ref="${cell.sharedRef}" si="${cell.sharedIndex}">${f}</f>`
       else if (cell.sharedIndex !== undefined) fx = `<f t="shared" si="${cell.sharedIndex}"/>`
       else fx = `<f>${f}</f>`
-      xml = `<c r="${a}"${s}>${fx}<v>0</v></c>`
+      xml = `<c r="${a}"${s}>${fx}${sheet.result}</c>`
     } else if (typeof cell.value === 'number') {
       xml = `<c r="${a}"${s}><v>${cell.value}</v></c>`
     } else if (typeof cell.value === 'boolean') {

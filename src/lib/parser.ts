@@ -825,7 +825,9 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
   const bytes = new Uint8Array(data);
   const xlsb = numberXlsbLinks(bytes);
   const numbered = xlsb ?? numberXlsLinks(bytes);
-  const wb = XLSX.read(numbered?.stream ?? data, { type: 'array', cellFormula: true, cellText: false, cellHTML: false, bookFiles: true });
+  // Files made by scripts often have formulas without a saved result. SheetJS
+  // leaves those cells out unless it is asked for empty cells (stubs) too.
+  const wb = XLSX.read(numbered?.stream ?? data, { type: 'array', cellFormula: true, cellText: false, cellHTML: false, sheetStubs: true, bookFiles: true });
   if (xlsb) dropAddedSheets(wb, xlsb.addedSheets);
   if (numbered) tidySheetRuns(wb);
   const parts = new WorkbookParts(wb);

@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { WorkbookFile, ParsedSheet, SheetReference, SheetWorkload, NamedRange, NamedRangeTarget, ExcelTable, CellIssue, OwnFormulas } from '../types';
 import { EXCEL_EXT_RE } from './fileKinds';
-import { maskStringLiterals } from './formulaText';
+import { maskStringLiterals, withoutOwnNumber } from './formulaText';
 import { readTypedLines } from './typedLines';
 import { OwnFormulaList, pinned, tableRange } from './ownFormulas';
 import { analyzeCells, boxRange, rangeBox, structuredRanges, type FormulaDeps } from './cellGraph';
@@ -187,7 +187,7 @@ export function extractNamedRanges(
     // Skip Excel built-in names like _xlnm.Print_Area
     if (entry.Name.startsWith('_xlnm.') || entry.Name.startsWith('_xlnm\\')) continue;
 
-    const ref = entry.Ref.replace(/^=/, '');
+    const ref = withoutOwnNumber(entry.Ref.replace(/^=/, ''));
     const scope: 'workbook' | 'sheet' = entry.Sheet != null ? 'sheet' : 'workbook';
     const scopeSheet = entry.Sheet != null ? (wb.SheetNames[entry.Sheet] ?? undefined) : undefined;
 
@@ -440,8 +440,9 @@ export function extractReferences(
 
   for (const [cellAddr, cell] of Object.entries(sheet)) {
     if (cellAddr.startsWith('!') || !cell || typeof cell !== 'object') continue;
-    const formula: string | undefined = (cell as XLSX.CellObject).f;
-    if (!formula) continue;
+    const raw: string | undefined = (cell as XLSX.CellObject).f;
+    if (!raw) continue;
+    const formula = withoutOwnNumber(raw);
     const formulaText = displayFormula(formula, linkMap);
     // Mask string literals so regex passes don't produce false-positive refs
     // from ref-like patterns inside "..." segments. Keep original for display.

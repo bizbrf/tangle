@@ -10,6 +10,7 @@
 //   - extractReferences: plain within-sheet ref (no workbook prefix, same sheet)
 import * as XLSX from 'xlsx'
 import { describe, it, expect } from 'vitest'
+import { withoutOwnNumber } from '../../src/lib/formulaText'
 import { buildGraph } from '../../src/lib/graph'
 import { extractNamedRanges, extractReferences, parseWorkbookFromBuffer } from '../../src/lib/parser'
 import type { NamedRange } from '../../src/types'
@@ -248,5 +249,31 @@ describe('links to a file the workbook only numbers', () => {
     const loaded = parseWorkbookFromBuffer(XLSX.write(other, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer, '2024.xlsx', '2024.xlsx')
     const { edges } = buildGraph([book('Report [2024].xlsx'), loaded])
     expect(new Set(edges.map((e) => e.source))).toEqual(new Set(['[file]Unknown file 1 (Report (2024).xlsx)']))
+  })
+})
+
+describe('the number 0 for the workbook itself', () => {
+  it('reads [0]!Name and [0]Sheet!A1 as its own name and sheet', () => {
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[1]]), 'Defines')
+    XLSX.utils.book_append_sheet(wb, {
+      '!ref': 'A1:A4',
+      A1: { t: 'n', v: 1, f: 'IF(A9=1,[0]!Rate,-1)' },
+      A2: { t: 'n', v: 1, f: '[0]Defines!B7' },
+      A3: { t: 's', v: '', f: '"[0]Defines!B8"' },
+      A4: { t: 'n', v: 1, f: "'[0]Defines'!B9" },
+    }, 'Uses')
+    wb.Workbook = { Names: [{ Name: 'Rate', Ref: 'Defines!$B$2' }] }
+    const file = parseWorkbookFromBuffer(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer, 'Own.xlsx', 'id')
+    expect(file.sheets[1].references.map((r) => [r.sourceCell, r.targetWorkbook, r.targetSheet, r.cells.join(), r.formula])).toEqual([
+      ['A1', null, 'Defines', '$B$2', 'IF(A9=1,Rate,-1)'],
+      ['A2', null, 'Defines', 'B7', 'Defines!B7'],
+      ['A4', null, 'Defines', 'B9', "'Defines'!B9"],
+    ])
+    expect(buildGraph([file]).nodes).toHaveLength(2)
+  })
+
+  it('leaves a column called 0 alone', () => {
+    for (const formula of ['SUM(Sales[0])', 'SUM(Sales[[#All],[0]])', 'Sales[[#This Row],[0]]*2']) expect(withoutOwnNumber(formula)).toBe(formula)
   })
 })

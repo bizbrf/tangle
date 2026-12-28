@@ -34,6 +34,8 @@ export function dashboardBook(): Book {
   const entry = book.sheet('Entry').row('A1', ['Month', 'Amount', 'Kind', 'Size'])
   entry.rules = '<conditionalFormatting sqref="B2:B9"><cfRule type="expression" dxfId="0" priority="1"><formula>$B2&gt;CostRange</formula></cfRule></conditionalFormatting>' +
     '<conditionalFormatting sqref="C2:C9"><cfRule type="expression" dxfId="0" priority="2"><formula>$C2&gt;$B2</formula></cfRule></conditionalFormatting>' +
+    '<conditionalFormatting sqref="E2:E9"><cfRule type="colorScale" priority="4"><colorScale><cfvo type="num" val="0"/><cfvo type="formula" val="CostRange"/><color rgb="FFFFFFFF"/><color rgb="FF63BE7B"/></colorScale></cfRule></conditionalFormatting>' +
+    '<conditionalFormatting sqref="F3:G6 F10"><cfRule type="expression" dxfId="0" priority="5"><formula>F3&gt;Targets!$A2+Targets!B$1</formula></cfRule></conditionalFormatting>' +
     '<dataValidations count="4"><dataValidation type="list" sqref="C2:C9"><formula1>"Targets!A1,Other"</formula1></dataValidation><dataValidation sqref="E1"/>' +
     ['A2:A9', 'A12 A14', 'A20'].map((cells) => `<dataValidation type="list" allowBlank="1" sqref="${cells}"><formula1>'Sales Data'!$A$2:$A$4</formula1></dataValidation>`).join('') + '</dataValidations>'
   entry.extension = '<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}"><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="expression" priority="3"><xm:f>$D2&gt;Targets!$A$2</xm:f></x14:cfRule><xm:sqref>D2:D9</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext>' +

@@ -2,7 +2,9 @@ export interface SheetReference {
   targetWorkbook: string | null; // null = same workbook
   targetSheet: string;
   cells: string[];
+  /** Empty for a chart, a PivotTable or a linked text box. */
   formula: string;
+  /** The formula's cell; for those, what reads and where: `Chart “Revenue” at F2`. */
   sourceCell: string;
   /** The range an array formula fills, from sourceCell on. */
   outputCells?: string;

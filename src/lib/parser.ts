@@ -11,6 +11,7 @@ import {
   CELL_LIKE_SHEET_RE, WorkbookParts, readExternalLinks, readTables, repairSharedFormulas, splitSheetRef,
   type ExternalLink,
 } from './workbookParts';
+import { readObjects, type ObjectRead } from './objectReads';
 import { numberXlsLinks, tidySheetRuns } from './xlsLinks';
 import { dropAddedSheets, numberXlsbLinks } from './xlsbLinks';
 
@@ -832,7 +833,8 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
   const externalLinks = numbered?.links ?? readExternalLinks(parts);
   const linkMap = linkFiles(externalLinks);
   repairCellLikeSheetNames(wb, parts, externalLinks);
-  const namedRanges = extractNamedRanges(wb, linkMap, externalLinks);
+  const allNames = extractNamedRanges(wb, linkMap, externalLinks);
+  const namedRanges = allNames.filter((nr) => !CHART_NAME_RE.test(nr.name));
   const tables = extractTables(wb, parts);
   // Build lookup map: lowercase name → ExcelTable
   const tableMap = new Map<string, ExcelTable>();
@@ -840,10 +842,14 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
     tableMap.set(t.name.toLowerCase(), t);
   }
   const deps: FormulaDeps[] = [];
+  const sheetPaths = parts.sheetPaths();
   const sheets: ParsedSheet[] = wb.SheetNames.map((sheetName, i) => {
+    const names = namesVisibleFrom(allNames, sheetName);
     const { references, workload, issues, unlisted, own } = extractReferences(
-      wb.Sheets[sheetName], sheetName, fileName, linkMap, namesVisibleFrom(namedRanges, sheetName), tableMap, wb.SheetNames, externalLinks, deps,
+      wb.Sheets[sheetName], sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks, deps,
     );
+    const objects = readObjects(parts, sheetPaths.get(sheetName) ?? '');
+    if (objects.length) references.push(...objectReferences(objects, sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks));
     const typed = readTypedLines(wb.Sheets[sheetName]);
     const state = wb.Workbook?.Sheets?.[i]?.Hidden;
     return {
@@ -861,6 +867,25 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
     id: fileId, name: fileName, originalName: fileName, sheets, namedRanges, tables, cellCheck: analyzeCells(deps),
     ...(linkTargets.length ? { linkTargets } : {}),
   };
+}
+
+/** Hidden names Excel makes for what a waterfall, treemap or other newer chart reads. */
+const CHART_NAME_RE = /^_xlchart\./i;
+
+/** What charts, PivotTables and linked text boxes read, found as in formulas: as the cells of a scratch sheet. */
+function objectReferences(
+  objects: ObjectRead[], sheetName: string, workbookName: string, linkMap: Map<string, string>,
+  names: Map<string, NamedRange>, tableMap: Map<string, ExcelTable>, sheetNames: readonly string[], externalLinks: ReadonlyMap<string, ExternalLink>,
+): SheetReference[] {
+  const scratch: Record<string, unknown> = {};
+  objects.forEach(({ reads }, i) => { scratch[`A${i + 1}`] = { t: 'n', v: 0, f: reads.join(',') }; });
+  const { references } = extractReferences(scratch as XLSX.WorkSheet, sheetName, workbookName, linkMap, names, tableMap, sheetNames, externalLinks);
+  return references.map(({ namedRangeName, ...ref }) => ({
+    ...ref,
+    sourceCell: objects[Number(ref.sourceCell.slice(1)) - 1].label,
+    formula: '',
+    ...(namedRangeName && !CHART_NAME_RE.test(namedRangeName) ? { namedRangeName } : {}),
+  }));
 }
 
 /**

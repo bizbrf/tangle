@@ -135,6 +135,7 @@ export interface OwnFormula {
 /** A formula cell Tangle flags: a `#REF!` error, or an INDIRECT whose address is built when Excel calculates. */
 export interface CellIssue {
   kind: 'broken' | 'indirect';
+  /** Its address, or what else reads: `Chart “Revenue” at F2`. */
   cell: string;
   formula: string;
 }

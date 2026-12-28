@@ -10,6 +10,7 @@ import { workbooksNamed } from './graph';
 import { pushTo } from './islands';
 import { csvField } from './linksCsv';
 import { maskStringLiterals } from './formulaText';
+import { parseAddress } from './shiftFormula';
 
 export type ProblemKind = 'circular' | 'broken' | 'missing-file' | 'indirect' | 'hidden-sheet' | 'unlinked-file' | 'unchecked';
 
@@ -31,7 +32,7 @@ export interface Problem {
 /** Each kind's heading and one-line explanation, in the order the list shows them. */
 export const PROBLEM_KINDS: Record<ProblemKind, { label: string; about: string }> = {
   circular: { label: 'Circular references', about: 'A cell depends on itself, so Excel warns and may not calculate it.' },
-  broken: { label: 'Broken references (#REF!)', about: 'A formula or name points at cells that were deleted.' },
+  broken: { label: 'Broken references (#REF!)', about: 'A formula, name, chart or dropdown list points at cells that were deleted.' },
   'missing-file': { label: 'Links to files not loaded', about: 'Formulas or queries read a file you haven’t added, so what it feeds can’t be checked.' },
   indirect: { label: 'INDIRECT not followed', about: 'The address is built when Excel calculates, so Tangle can’t tell what it reads.' },
   'hidden-sheet': { label: 'Sheets hidden in Excel', about: 'Easy to miss when reviewing the workbook. Home › Format › Unhide Sheet shows a hidden sheet; only VBA can show a very hidden one.' },
@@ -48,7 +49,7 @@ export const PROBLEM_KIND_ORDER = Object.keys(PROBLEM_KINDS) as ProblemKind[];
  */
 export function problemPlace(p: Pick<Problem, 'workbook' | 'sheet' | 'cell'>): string {
   if (!p.sheet) return p.workbook;
-  const at = !p.cell ? '' : /^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$/.test(p.cell) ? `!${p.cell}` : ` (${p.cell.replace(/ /g, '\u00a0')})`; // kept whole when the row wraps
+  const at = !p.cell ? '' : /^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$/.test(p.cell) ? `!${p.cell}` : ` (${p.cell.length > 24 ? p.cell : p.cell.replace(/ /g, '\u00a0')})`; // a short one is kept whole when the row wraps
   return `${p.workbook} › ${p.sheet}${at}`;
 }
 
@@ -85,7 +86,7 @@ export function findProblems(workbooks: readonly WorkbookFile[], circular: Circu
       for (const issue of sheet.issues ?? []) {
         out[issue.kind].push({
           kind: issue.kind, workbook: wb.name, sheet: sheet.sheetName, cell: issue.cell, formula: issue.formula,
-          detail: issue.kind === 'broken' ? 'The formula has a #REF! error' : 'INDIRECT reads an address built from other cells',
+          detail: issue.kind === 'broken' ? (parseAddress(issue.cell) ? 'The formula has a #REF! error' : 'It reads cells that were deleted (#REF!)') : 'INDIRECT reads an address built from other cells',
           note: `=${issue.formula}`,
         });
       }
@@ -152,7 +153,7 @@ export interface ProblemRow {
 
 /** The rows for problems of one kind. A formula filled down a column is one row; the CSV has one for each cell. */
 export function problemRows(problems: readonly Problem[]): ProblemRow[] {
-  const inCell = (p: Problem) => (p.kind === 'broken' || p.kind === 'indirect') && p.cell !== '' && p.formula !== undefined;
+  const inCell = (p: Problem) => (p.kind === 'broken' || p.kind === 'indirect') && parseAddress(p.cell) !== null && p.formula !== undefined;
   const sheetOf = (p: Problem) => `${p.workbook}\u0000${p.sheet}`;
   const bySheet = new Map<string, Problem[]>();
   for (const p of problems) if (inCell(p)) pushTo(bySheet, sheetOf(p), p);

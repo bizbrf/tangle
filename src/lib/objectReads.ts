@@ -13,6 +13,9 @@ export interface ObjectRead {
 }
 
 const MAX_TITLE = 60;
+/** Excel's grid; a damaged file can place an object anywhere. */
+const MAX_COLS = 16_384;
+const MAX_ROWS = 1_048_576;
 const ANCHOR_RE = /<(?:\w+:)?(twoCellAnchor|oneCellAnchor|absoluteAnchor)\b[\s\S]*?<\/(?:\w+:)?\1>/g;
 
 /** The objects on the sheet at `sheetPath`, a worksheet or a chart sheet, that read cells. */
@@ -45,7 +48,7 @@ function drawingReads(parts: WorkbookParts, path: string): ObjectRead[] {
     const from = inside(anchor, 'from');
     const col = from && inside(from, 'col'), row = from && inside(from, 'row');
     // A chart sheet's chart fills it, so it has no cell
-    const at = col && row ? ` at ${indexToCol(Number(col))}${Number(row) + 1}` : '';
+    const at = col && row && Number(col) < MAX_COLS && Number(row) < MAX_ROWS ? ` at ${indexToCol(Number(col))}${Number(row) + 1}` : '';
     for (const [tag] of anchor.matchAll(/<(?:\w+:)?chart\s[^>]*>/g)) {
       const chart = parts.read(rels.get(attr(tag, 'r:id') ?? '')?.target ?? '');
       if (!chart) continue;
@@ -118,8 +121,11 @@ function pivotReads(parts: WorkbookParts, path: string): ObjectRead[] {
       const link = rels.get(attr(tag, 'r:id') ?? '')?.target;
       const file = link ? decodeUriSafe(link).replace(/\\/g, '/').split('/').pop()! : '';
       const sheet = attr(tag, 'sheet'), cells = attr(tag, 'ref'), named = attr(tag, 'name');
-      if (sheet && cells) reads.push(`'${file ? `[${file}]` : ''}${sheet.replace(/'/g, "''")}'!${cells}`);
-      else if (named) reads.push(file ? `'[${file}]'!${named}` : named);
+      const onSheet = sheet ? sheet.replace(/'/g, "''") : '';
+      if (sheet && cells) reads.push(`'${file ? `[${file}]` : ''}${onSheet}'!${cells}`);
+      else if (named && file) reads.push(`'[${file}]'!${named}`);
+      // A name, perhaps one of that sheet's own, or a table: PivotTables read its headers too
+      else if (named) reads.push(`${sheet ? `'${onSheet}'!` : ''}${named}[[#Headers],[#Data]]`);
     }
   }
   return [{ label, reads: distinct(reads) }];

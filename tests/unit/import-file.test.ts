@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
-import { contentHash, isLockFile, parseFileFromBuffer, UnreadableFileError } from '../../src/lib/importFile'
+import { buildGraph } from '../../src/lib/graph'
+import { contentHash, isLockFile, isSupportedFile, parseFileFromBuffer, UnreadableFileError } from '../../src/lib/importFile'
 import { Book, toXlsx } from '../fixtures/models/xlsx-writer'
 
 const bytes = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
@@ -40,6 +41,26 @@ describe('importing files', () => {
     const sheet = file.sheets[1]
     expect(sheet.references.map((r) => `${r.sourceCell} ${r.targetSheet}!${r.cells}`)).toEqual(['A1 Data!A1', 'B1 Data!A1:A2'])
     expect(sheet.workload).toMatchObject({ totalFormulas: 3, withinSheetRefs: 2 })
+  })
+
+  it('opens templates and add-ins, and links a workbook to one', () => {
+    const kinds = {
+      'Budget.xltx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml',
+      'Budget.xltm': 'application/vnd.ms-excel.template.macroEnabled.main+xml',
+      'Budget.xlam': 'application/vnd.ms-excel.addin.macroEnabled.main+xml',
+    }
+    for (const [name, mainType] of Object.entries(kinds)) {
+      expect(isSupportedFile(name)).toBe(true)
+      const source = new Book(name)
+      source.mainType = mainType
+      source.sheet('Rates').set('A1', 1).set('A2', '=A1*2')
+      const file = parseFileFromBuffer(bytes(toXlsx(source).bytes), name, name)
+      expect(file.sheets.map((s) => [s.sheetName, s.workload.totalFormulas])).toEqual([['Rates', 1]])
+      const reader = new Book('Model.xlsx')
+      reader.sheet('Calc').set('A1', `=[${name}]Rates!A1`)
+      const model = parseFileFromBuffer(bytes(toXlsx(reader).bytes), 'Model.xlsx', 'm')
+      expect(buildGraph([model, file]).edges.map((e) => [e.id, e.data!.edgeKind])).toEqual([[`${name}::Rates->Model.xlsx::Calc`, 'cross-file']])
+    }
   })
 
   it('fingerprints the bytes, so the same file matches and a changed one does not', () => {

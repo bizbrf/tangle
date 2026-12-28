@@ -25,7 +25,7 @@ Spreadsheet models grow into webs of links: one sheet reads another, which reads
 
 - **Private.** Your files are read in your browser. Nothing is uploaded, and there is no account.
 - **Free and open source** under the MIT license.
-- **Excel and Access.** `.xlsx`, `.xlsm`, `.xlsb`, `.xls`, plus Access databases (`.accdb`, `.mdb`).
+- **Excel and Access.** `.xlsx`, `.xlsm`, `.xlsb`, `.xls`, templates (`.xltx`, `.xltm`) and add-ins (`.xlam`), plus Access databases (`.accdb`, `.mdb`).
 
 ## Get started
 

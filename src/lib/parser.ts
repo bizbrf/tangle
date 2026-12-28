@@ -176,6 +176,7 @@ export function extractNamedRanges(
   wb: XLSX.WorkBook,
   linkMap: Map<string, string> = new Map(),
   externalLinks: ReadonlyMap<string, ExternalLink> = new Map(),
+  workbookName = '',
 ): NamedRange[] {
   const names = (wb.Workbook?.Names ?? []) as Array<{
     Name?: string;
@@ -189,7 +190,7 @@ export function extractNamedRanges(
     // Skip Excel built-in names like _xlnm.Print_Area
     if (entry.Name.startsWith('_xlnm.') || entry.Name.startsWith('_xlnm\\')) continue;
 
-    const ref = withoutOwnNumber(entry.Ref.replace(/^=/, ''));
+    const ref = withoutOwnNumber(entry.Ref.replace(/^=/, ''), workbookName);
     const scope: 'workbook' | 'sheet' = entry.Sheet != null ? 'sheet' : 'workbook';
     const scopeSheet = entry.Sheet != null ? (wb.SheetNames[entry.Sheet] ?? undefined) : undefined;
 
@@ -843,7 +844,7 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
   const externalLinks = numbered?.links ?? readExternalLinks(parts);
   const linkMap = linkFiles(externalLinks);
   repairCellLikeSheetNames(wb, parts, externalLinks);
-  const allNames = extractNamedRanges(wb, linkMap, externalLinks);
+  const allNames = extractNamedRanges(wb, linkMap, externalLinks, fileName);
   const namedRanges = allNames.filter((nr) => !CHART_NAME_RE.test(nr.name));
   const tables = extractTables(wb, parts);
   // Build lookup map: lowercase name → ExcelTable

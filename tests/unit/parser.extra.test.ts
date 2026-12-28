@@ -266,7 +266,7 @@ describe('the number 0 for the workbook itself', () => {
     }, 'Uses')
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[1]]), '$Inputs')
     // The sheet's own name of the same spelling isn't the one meant
-    wb.Workbook = { Names: [{ Name: 'Rate', Ref: 'Defines!$B$2' }, { Name: 'Rate', Ref: 'Uses!$B$9', Sheet: 1 }] }
+    wb.Workbook = { Names: [{ Name: 'Rate', Ref: 'Defines!$B$2' }, { Name: 'Rate', Ref: 'Uses!$B$9', Sheet: 1 }, { Name: 'Twice', Ref: '[0]!Rate*2', Sheet: 1 }, { Name: 'Same', Ref: '[0]!Rate', Sheet: 1 }] }
     const file = parseWorkbookFromBuffer(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer, "This year's.xlsx", 'id')
     expect(file.sheets[1].references.map((r) => [r.sourceCell, r.targetWorkbook, r.targetSheet, r.cells.join(), r.formula])).toEqual([
       ['A1', null, 'Defines', '$B$2', "IF(A9=1,'This year''s.xlsx'!Rate,-1)"],
@@ -275,6 +275,9 @@ describe('the number 0 for the workbook itself', () => {
       ['A5', null, 'Defines', '$B$2', "'This year''s.xlsx'!Rate"],
     ])
     expect(buildGraph([file]).nodes).toHaveLength(3)
+    expect(file.namedRanges.filter((n) => /Twice|Same/.test(n.name)).map((n) => [n.name, n.targetWorkbook, n.targetSheet, n.cells])).toEqual([
+      ['Twice', null, 'Defines', '$B$2'], ['Same', null, 'Defines', '$B$2'],
+    ])
   })
 
   it('leaves a column called 0 alone', () => {

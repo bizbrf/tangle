@@ -2,7 +2,7 @@ export interface SheetReference {
   targetWorkbook: string | null; // null = same workbook
   targetSheet: string;
   cells: string[];
-  /** Empty for a chart, a PivotTable or a linked text box. */
+  /** Empty for what is no cell's formula: a chart, a PivotTable, a dropdown list (objectReads.ts). */
   formula: string;
   /** The formula's cell; for those, what reads and where: `Chart “Revenue” at F2`. */
   sourceCell: string;

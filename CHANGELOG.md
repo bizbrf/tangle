@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Two picked sheets stay in view.** Picking one sheet moved it clear of the legend and the pane, but picking a second one beside it could leave that one half covered. All picked sheets now move clear where they fit together.
 - **Going to a sheet you can already see keeps the graph still.** Picking one from the search, the file list or a pane moved it to the middle, which could push the sheets around it under the side pane. It now moves only when the sheet is out of view, or too small to read.
 - **Workbooks made by scripts show their links.** Tools such as openpyxl save formulas without their results until Excel opens the file. Tangle skipped every such formula, so these workbooks looked as if nothing was linked.
+- **A workbook no longer links to itself as “Unknown file 0”.** Excel sometimes writes `[0]!Rate` for a name in the same workbook. Tangle took the 0 for another file that wasn't loaded.
 
 ## [3.1.0] - 2026-12-23
 

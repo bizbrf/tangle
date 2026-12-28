@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **Workbooks made by scripts show their links.** Tools such as openpyxl save formulas without their results until Excel opens the file. Tangle skipped every such formula, so these workbooks looked as if nothing was linked.
+- **Links go beside a workbook, not through it.** A link to a file further away ran straight through the workbooks in between, as if it read their sheets. On a busy graph it now takes the gap beside them, and the links of one workbook share that line and branch off to each file, so a consolidation of 25 files reads like a tree.
 - **Link counts no longer cover each other.** With a sheet picked, the counts on two links along the same line sat on top of one another, and one could cover a workbook's title or another sheet's name. Each now slides along its link to a clear spot.
 - **Details of sheets at the bottom stay in view.** Pointing at a sheet near the bottom of the window opened its details under the legend. They now open higher up there. With only databases loaded the legend says “object” instead of “sheet”, and a file that a query writes to no longer says it feeds nothing.
 - **Focus shows the sheets that aren't connected.** In a small window the longest chain at the bottom covered them and cut their heading in half, with empty space above the columns. The view now moves up to show the first row of them where there is room.
@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Links in Focus run from side to side.** They came in at the corners of the sheets beside the focused one, or over the top of one to reach the next, with their count on its name. They now leave the side of one sheet and enter the side of the other, and two sheets that read each other show both links instead of one on top of the other.
 - **A resting pointer opens nothing.** After clicking **Focus**, or when the graph moved by itself, whichever sheet stopped under the pointer opened its details over the sheets around it. They now open only when you point at a sheet.
 - **Two picked sheets stay in view.** Picking one sheet moved it clear of the legend and the pane, but picking a second one beside it could leave that one half covered. All picked sheets now move clear where they fit together.
+- **Workbooks made by scripts show their links.** Tools such as openpyxl save formulas without their results until Excel opens the file. Tangle skipped every such formula, so these workbooks looked as if nothing was linked.
 
 ## [3.1.0] - 2026-12-23
 

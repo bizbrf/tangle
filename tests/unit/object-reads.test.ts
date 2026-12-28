@@ -6,8 +6,7 @@ import { buildGraph } from '../../src/lib/graph'
 import { linksToCsv } from '../../src/lib/linksCsv'
 import { parseWorkbookFromBuffer } from '../../src/lib/parser'
 import { findProblems } from '../../src/lib/problems'
-import type { Book } from '../fixtures/models/xlsx-writer'
-import { toXlsx } from '../fixtures/models/xlsx-writer'
+import { Book, toXlsx } from '../fixtures/models/xlsx-writer'
 import { dashboardBook } from '../fixtures/dashboard'
 
 const parse = (book: Book) => {
@@ -45,6 +44,18 @@ describe('charts, PivotTables and linked text boxes', () => {
 
   it('reads a name of another sheet’s own from that sheet', () => {
     expect(reads('PivotTable “ByName” at A50')).toEqual([[null, 'Sales Data', '$A$1:$B$4']])
+  })
+
+  it('reads a table or name of another file with its headers', () => {
+    const report = dashboardBook()
+    report.parts['xl/pivotCache/pivotCacheDefinition2.xml'] = '<pivotCacheDefinition><cacheSource type="worksheet"><worksheetSource name="Lines" r:id="rId2"/></cacheSource></pivotCacheDefinition>'
+    const readsFrom = (ledger: Book) => {
+      ledger.sheet('GL').table({ topLeft: 'A1', name: ledger.names.length ? 'Other' : 'Lines', columns: ['Account'], rows: [['1000'], ['2000']] })
+      const { edges } = buildGraph([parse(report), parse(ledger)])
+      return edges.find((e) => e.id === 'Ledger 2026.xlsx::GL->Sales.xlsx::Dashboard')?.data?.references.map((r) => r.targetCells)
+    }
+    expect(readsFrom(new Book('Ledger 2026.xlsx'))).toEqual([['A1:A3']])
+    expect(readsFrom(new Book('Ledger 2026.xlsx').name('Lines', 'GL!$A$1:$A$3'))).toEqual([['$A$1:$A$3']])
   })
 
   it('leaves out a place that isn’t on the grid', () => {

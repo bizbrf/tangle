@@ -442,7 +442,7 @@ export function extractReferences(
     if (cellAddr.startsWith('!') || !cell || typeof cell !== 'object') continue;
     const raw: string | undefined = (cell as XLSX.CellObject).f;
     if (!raw) continue;
-    const formula = withoutOwnNumber(raw);
+    const formula = withoutOwnNumber(raw, workbookName);
     const formulaText = displayFormula(formula, linkMap);
     // Mask string literals so regex passes don't produce false-positive refs
     // from ref-like patterns inside "..." segments. Keep original for display.

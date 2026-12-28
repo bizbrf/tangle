@@ -257,20 +257,24 @@ describe('the number 0 for the workbook itself', () => {
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[1]]), 'Defines')
     XLSX.utils.book_append_sheet(wb, {
-      '!ref': 'A1:A4',
+      '!ref': 'A1:A5',
       A1: { t: 'n', v: 1, f: 'IF(A9=1,[0]!Rate,-1)' },
       A2: { t: 'n', v: 1, f: '[0]Defines!B7' },
       A3: { t: 's', v: '', f: '"[0]Defines!B8"' },
-      A4: { t: 'n', v: 1, f: "'[0]Defines'!B9" },
+      A4: { t: 'n', v: 1, f: "'[0]$Inputs'!B9" },
+      A5: { t: 'n', v: 1, f: "'[0]'!Rate" },
     }, 'Uses')
-    wb.Workbook = { Names: [{ Name: 'Rate', Ref: 'Defines!$B$2' }] }
-    const file = parseWorkbookFromBuffer(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer, 'Own.xlsx', 'id')
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[1]]), '$Inputs')
+    // The sheet's own name of the same spelling isn't the one meant
+    wb.Workbook = { Names: [{ Name: 'Rate', Ref: 'Defines!$B$2' }, { Name: 'Rate', Ref: 'Uses!$B$9', Sheet: 1 }] }
+    const file = parseWorkbookFromBuffer(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer, "This year's.xlsx", 'id')
     expect(file.sheets[1].references.map((r) => [r.sourceCell, r.targetWorkbook, r.targetSheet, r.cells.join(), r.formula])).toEqual([
-      ['A1', null, 'Defines', '$B$2', 'IF(A9=1,Rate,-1)'],
+      ['A1', null, 'Defines', '$B$2', "IF(A9=1,'This year''s.xlsx'!Rate,-1)"],
       ['A2', null, 'Defines', 'B7', 'Defines!B7'],
-      ['A4', null, 'Defines', 'B9', "'Defines'!B9"],
+      ['A4', null, '$Inputs', 'B9', "'$Inputs'!B9"],
+      ['A5', null, 'Defines', '$B$2', "'This year''s.xlsx'!Rate"],
     ])
-    expect(buildGraph([file]).nodes).toHaveLength(2)
+    expect(buildGraph([file]).nodes).toHaveLength(3)
   })
 
   it('leaves a column called 0 alone', () => {

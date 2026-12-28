@@ -99,3 +99,12 @@ describe('paths of linked files in an old .xls', () => {
     ['Rates.xls', 'Rates.xls'],
   ])('reads %j', (stored, path) => expect(linkPath(stored)).toBe(path));
 });
+
+describe('names for a value in an old .xls', () => {
+  it('opens a file whose names are numbers or TRUE, and still follows the others', () => {
+    const file = load('Constants.xls');
+    expect(file.namedRanges.map((n) => [n.name, n.ref])).toEqual([['Closed', 'TRUE'], ['Months', '12'], ['Offset', '0'], ['Rate_Cell', 'Inputs!$A$1'], ['Tax_Rate', '0.25']]);
+    const calc = file.sheets.find((s) => s.sheetName === 'Calc')!;
+    expect(calc.references.map((r) => [r.sourceCell, r.targetSheet, r.cells.join()])).toEqual([['A1', 'Inputs', 'A1'], ['A2', 'Inputs', '$A$1']]);
+  });
+});

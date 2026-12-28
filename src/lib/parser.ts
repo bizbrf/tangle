@@ -895,9 +895,9 @@ function objectReferences(
       ...(namedRangeName && !CHART_NAME_RE.test(namedRangeName) ? { namedRangeName } : {}),
     })),
     issues: issues.map(({ kind, cell }) => {
-      const { label, reads } = objectOf(cell);
+      const { label, reads, written = reads } = objectOf(cell);
       // Of all a chart reads, only the part that is wrong
-      const wrong = reads.filter((text) => (kind === 'broken' ? text.includes('#REF!') : /INDIRECT\(/i.test(text)));
+      const wrong = written.filter((text) => (kind === 'broken' ? text.includes('#REF!') : /INDIRECT\(/i.test(text)));
       return { kind, cell: label, formula: displayFormula(wrong.join(', '), linkMap) };
     }),
   };

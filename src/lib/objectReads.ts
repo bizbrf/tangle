@@ -10,6 +10,8 @@ export interface ObjectRead {
   label: string;
   /** What it reads, each as a formula would write it: `'Sales Data'!$B$2:$B$13`, a name or a table. */
   reads: string[];
+  /** The same as the workbook has it, where `reads` is widened to all the cells of a rule. */
+  written?: string[];
 }
 
 const MAX_TITLE = 60;
@@ -72,7 +74,7 @@ const AREAS = 3;
  */
 function rules(xml: string): ObjectRead[] {
   // Copying cells leaves the same rule behind in pieces, so equal ones are one entry
-  const found = new Map<string, { kind: string; areas: string[]; reads: string[] }>();
+  const found = new Map<string, { kind: string; areas: string[]; reads: string[]; written: string[] }>();
   for (const [, tag, attributes, body] of xml.matchAll(/<(?:\w+:)?(dataValidation|conditionalFormatting)(\s[^>]*)?(?<!\/)>([\s\S]*?)<\/(?:\w+:)?\1>/g)) {
     // The limits of a color scale, data bar or icon set are attributes, most of them plain numbers
     const limits = [...body.matchAll(/<(?:\w+:)?cfvo\s[^>]*>/g)].map(([cfvo]) => attr(cfvo, 'val') ?? '').filter((val) => Number.isNaN(Number(val)));
@@ -86,11 +88,11 @@ function rules(xml: string): ObjectRead[] {
     if (same) {
       same.areas.push(...areas);
       same.reads.push(...reads);
-    } else found.set(key, { kind, areas, reads });
+    } else found.set(key, { kind, areas, reads, written });
   }
-  return [...found.values()].map(({ kind, areas, reads }) => {
+  return [...found.values()].map(({ kind, areas, reads, written }) => {
     const more = areas.length - AREAS;
-    return { label: `${kind} at ${areas.slice(0, AREAS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`, reads: distinct(reads) };
+    return { label: `${kind} at ${areas.slice(0, AREAS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`, reads: distinct(reads), written };
   });
 }
 

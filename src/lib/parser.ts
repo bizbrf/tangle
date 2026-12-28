@@ -904,7 +904,8 @@ function objectIssues(objects: ObjectRead[], linkMap: Map<string, string>, names
     for (const text of written) {
       // A newer chart reads through hidden names, which aren't listed themselves
       const formula = (CHART_NAME_RE.test(text) && names.get(text.toLowerCase())?.ref) || text;
-      const counts = { broken: maskStringLiterals(formula).split('#REF!').length - 1, indirect: indirectAddresses(formula).dynamic };
+      const { text: addresses, dynamic } = indirectAddresses(formula);
+      const counts = { broken: (maskStringLiterals(formula) + addresses).split('#REF!').length - 1, indirect: dynamic };
       for (const kind of ['broken', 'indirect'] as const) {
         if (counts[kind]) out.push({ kind, cell: label, formula: displayFormula(formula, linkMap), count: counts[kind] });
       }

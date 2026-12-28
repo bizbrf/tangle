@@ -123,14 +123,16 @@ describe('charts, PivotTables and linked text boxes', () => {
     entry.extension = ''
     entry.rules = '<conditionalFormatting sqref="B2:B9"><cfRule type="expression"><formula>B2&gt;#REF!</formula></cfRule><cfRule type="expression"><formula>#REF!+#REF!&gt;0</formula></cfRule></conditionalFormatting>' +
       '<dataValidations><dataValidation type="list" sqref="C2"><formula1>"INDIRECT(A1),#REF!,Other"</formula1></dataValidation>' +
-      '<dataValidation type="whole" sqref="D2"><formula1>INDIRECT(A2)</formula1><formula2>INDIRECT("Lists!B2")</formula2></dataValidation></dataValidations>'
+      '<dataValidation type="whole" sqref="D2"><formula1>INDIRECT(A2)</formula1><formula2>INDIRECT("Lists!B2")</formula2></dataValidation>' +
+      '<dataValidation type="list" sqref="E2"><formula1>INDIRECT("#REF!A1")</formula1></dataValidation></dataValidations>'
     const sheet = parse(odd).sheets.find((s) => s.sheetName === 'Entry')!
     expect(sheet.issues).toEqual([
       { kind: 'broken', cell: 'Conditional format at B2:B9', formula: 'B2>#REF!' },
       { kind: 'broken', cell: 'Conditional format at B2:B9', formula: '#REF!+#REF!>0' },
       { kind: 'indirect', cell: 'Data validation at D2', formula: 'INDIRECT(A2)' },
+      { kind: 'broken', cell: 'Dropdown list at E2', formula: 'INDIRECT("#REF!A1")' },
     ])
-    expect([sheet.workload.brokenRefs, sheet.workload.indirectRefs]).toEqual([3, 1])
+    expect([sheet.workload.brokenRefs, sheet.workload.indirectRefs]).toEqual([4, 1])
   })
 
   it('counts what is past the listing limit, and finds a newer chart whose hidden name is broken', () => {

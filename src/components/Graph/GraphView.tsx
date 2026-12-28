@@ -537,9 +537,10 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   /** The part of the canvas the header, the panes and the legend leave free. */
   const clearArea = useCallback(() => {
     const box = canvasRef.current?.getBoundingClientRect();
+    const chain = focusChainRef.current?.offsetHeight ?? 0; // Focus has its strip at the bottom, in several rows if need be
     return box && {
       left: canvasLeft + 8, right: box.width - paneRight - (compact ? 8 : 24),
-      top: chromeBottom() + 8, bottom: box.height - (compact ? paneBottom + 8 : short ? 8 : 56),
+      top: chromeBottom() + 8, bottom: box.height - Math.max(compact ? paneBottom + 8 : short ? 8 : 56, chain && chain + 24),
     };
   }, [canvasLeft, chromeBottom, compact, short, paneRight, paneBottom]);
 

@@ -1,11 +1,12 @@
-// What a sheet's charts, PivotTables and linked text boxes read. They sit on a sheet
-// without being in a cell, so SheetJS passes them over; their parts come from the zip.
+// What a sheet reads other than through its cells' formulas: its charts, PivotTables and
+// linked text boxes, its dropdown lists and other data validation, and its conditional
+// formats. SheetJS passes them over, so they come from the zip.
 
-import { indexToCol } from './shiftFormula';
+import { colToIndex, indexToCol, parseAddress, rewriteReferences } from './shiftFormula';
 import { attr, decodeUriSafe, decodeXml, type WorkbookParts } from './workbookParts';
 
 export interface ObjectRead {
-  /** What reads, and where it is: `Chart “Revenue” at F2`. */
+  /** What reads, and where it is: `Chart “Revenue” at F2`, `Dropdown list at B2:B9`. */
   label: string;
   /** What it reads, each as a formula would write it: `'Sales Data'!$B$2:$B$13`, a name or a table. */
   reads: string[];
@@ -24,6 +25,7 @@ export function readObjects(parts: WorkbookParts, sheetPath: string): ObjectRead
     if (type.endsWith('/drawing')) out.push(...drawingReads(parts, target));
     else if (type.endsWith('/pivotTable')) out.push(...pivotReads(parts, target));
   }
+  out.push(...rules(parts.readAfterCells(sheetPath)));
   return out.filter((object) => object.reads.length > 0);
 }
 
@@ -59,6 +61,85 @@ function drawingReads(parts: WorkbookParts, path: string): ObjectRead[] {
     }
   }
   return out;
+}
+
+/** Areas named in a rule's label. */
+const AREAS = 3;
+
+/**
+ * Data validation and conditional formats. Excel keeps the ones that read another sheet
+ * apart, in an extension with its cells and formulas in elements of their own (`<xm:f>`).
+ */
+function rules(xml: string): ObjectRead[] {
+  // Copying cells leaves the same rule behind in pieces, so equal ones are one entry
+  const found = new Map<string, { kind: string; areas: string[]; reads: string[] }>();
+  for (const [, tag, attributes, body] of xml.matchAll(/<(?:\w+:)?(dataValidation|conditionalFormatting)(\s[^>]*)?(?<!\/)>([\s\S]*?)<\/(?:\w+:)?\1>/g)) {
+    // The limits of a color scale, data bar or icon set are attributes, most of them plain numbers
+    const limits = [...body.matchAll(/<(?:\w+:)?cfvo\s[^>]*>/g)].map(([cfvo]) => attr(cfvo, 'val') ?? '').filter((val) => Number.isNaN(Number(val)));
+    const written = distinct([...texts(body, 'formula[12]?'), ...texts(body, 'f'), ...limits].map(localName));
+    const list = attr(attributes ?? '', 'type') === 'list';
+    const kind = tag === 'conditionalFormatting' ? 'Conditional format' : list ? 'Dropdown list' : 'Data validation';
+    const areas = (attr(attributes ?? '', 'sqref') ?? texts(body, 'sqref')[0] ?? '').split(/\s+/).filter(Boolean);
+    const key = [kind, ...written].join('\u0000');
+    const reads = readsAcross(written, areas);
+    const same = found.get(key);
+    if (same) {
+      same.areas.push(...areas);
+      same.reads.push(...reads);
+    } else found.set(key, { kind, areas, reads });
+  }
+  return [...found.values()].map(({ kind, areas, reads }) => {
+    const more = areas.length - AREAS;
+    return { label: `${kind} at ${areas.slice(0, AREAS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`, reads: distinct(reads) };
+  });
+}
+
+/** Areas a rule is followed over one by one; more are taken as the block around them. */
+const FOLLOWED_AREAS = 20;
+
+/**
+ * A rule's formulas as all its cells read them. They are written for its top left cell, and move
+ * with each cell as a copied formula does: over B2:B9, `Targets!A2` reads `Targets!A2:A9`.
+ */
+function readsAcross(formulas: string[], areas: string[]): string[] {
+  const boxes = areas.flatMap((area) => {
+    const [a, b] = area.split(':').map(parseAddress);
+    return a ? [{ c1: a.col, r1: a.row, c2: (b ?? a).col, r2: (b ?? a).row }] : [];
+  });
+  if (!boxes.length) return formulas;
+  const least = (side: 'c1' | 'r1') => boxes.reduce((min, box) => Math.min(min, box[side]), Infinity);
+  const most = (side: 'c2' | 'r2') => boxes.reduce((max, box) => Math.max(max, box[side]), 0);
+  const c0 = least('c1'), r0 = least('r1');
+  const over = boxes.length > FOLLOWED_AREAS ? [{ c1: c0, r1: r0, c2: most('c2'), r2: most('r2') }] : boxes;
+  return distinct(formulas.flatMap((formula) => over.map((box) => rewriteReferences(formula, (ref) => widen(ref, [
+    { dc: box.c1 - c0, dr: box.r1 - r0 }, { dc: box.c2 - c0, dr: box.r2 - r0 },
+  ])))));
+}
+
+const REF_PART = /^(?:(\$?)([A-Z]+))?(?:(\$?)(\d+))?$/;
+
+/**
+ * What a cell or range (`$A2`, `A1:A$5`), whole columns or whole rows cover between two moves, kept on the grid. Either
+ * end of a range can become its first: `A1:A$5` moved down ten rows is `A11:A$5`.
+ */
+function widen(ref: string, moves: { dc: number; dr: number }[]): string {
+  const cols: { at: number; text: string }[] = [], rows: { at: number; text: string }[] = [];
+  for (const part of ref.split(':')) {
+    const [, fixedCol = '', col, fixedRow = '', row] = REF_PART.exec(part) ?? [];
+    for (const { dc, dr } of moves) {
+      if (col) {
+        const at = fixedCol ? colToIndex(col) : Math.min(colToIndex(col) + dc, MAX_COLS - 1);
+        cols.push({ at, text: fixedCol + indexToCol(at) });
+      }
+      if (row) {
+        const at = fixedRow ? Number(row) : Math.min(Number(row) + dr, MAX_ROWS);
+        rows.push({ at, text: fixedRow + at });
+      }
+    }
+  }
+  const ends = [cols, rows].map((axis) => axis.sort((a, b) => a.at - b.at));
+  const first = ends.map((axis) => axis[0]?.text ?? '').join(''), last = ends.map((axis) => axis.at(-1)?.text ?? '').join('');
+  return first === last && !ref.includes(':') ? first : `${first}:${last}`;
 }
 
 const distinct = (list: string[]) => [...new Set(list)].filter((text) => text.trim() !== '');

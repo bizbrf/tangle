@@ -70,6 +70,22 @@ describe('charts, PivotTables and linked text boxes', () => {
     expect(new Set(dashboard.references.map((r) => r.sourceCell)).size).toBe(7)
   })
 
+  it('links a sheet to what its dropdown lists, validation and conditional formats read', () => {
+    const entry = book.sheets.find((s) => s.sheetName === 'Entry')!
+    expect(entry.references.map((r) => [r.sourceCell, r.targetSheet, r.cells.join(' ')])).toEqual([
+      ['Conditional format at B2:B9', 'Sales Data', '$C$2:$C$4'],
+      // A color scale that ends at a name
+      ['Conditional format at E2:E9', 'Sales Data', '$C$2:$C$4'],
+      // The relative parts move over the areas
+      ['Conditional format at F3:G6, F10', 'Targets', '$A2:$A5 B$1:C$1 $A9 B$1 D1:E$5 D$5:D8'],
+      // The same list in four places
+      ['Dropdown list at A2:A9, A12, A14 and 1 more', 'Sales Data', '$A$2:$A$4'],
+      // From the extension, where Excel keeps the ones that read another sheet
+      ['Conditional format at D2:D9', 'Targets', '$A$2'],
+      ['Data validation at B2:B9', 'Targets', '$A$2 $A$4'],
+    ])
+  })
+
   it('counts no formulas and finds no circular references in them', () => {
     expect(dashboard.workload.totalFormulas).toBe(0)
     expect(book.cellCheck?.circular).toEqual([])

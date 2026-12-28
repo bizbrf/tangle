@@ -1,5 +1,6 @@
 // A workbook whose Dashboard has no formulas, only what Excel puts on top of the cells:
-// charts, PivotTables and a linked text box. The XML has the shape Excel saves.
+// charts, PivotTables and a linked text box; and whose Entry sheet reads others only
+// through its dropdown lists and conditional formats. The XML has the shape Excel saves.
 import { Book, toXlsx } from './models/xlsx-writer'
 
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -30,6 +31,15 @@ export function dashboardBook(): Book {
   data.table({ topLeft: 'A1', name: 'Sales', columns: ['Month', 'Revenue', 'Cost'], rows: [['Jan', 10, 6], ['Feb', 12, 7], ['Mar', 15, 9]] })
   book.sheet('Targets').column('A1', ['Target', 11, 12, 13])
   const dashboard = book.sheet('Dashboard')
+  const entry = book.sheet('Entry').row('A1', ['Month', 'Amount', 'Kind', 'Size'])
+  entry.rules = '<conditionalFormatting sqref="B2:B9"><cfRule type="expression" dxfId="0" priority="1"><formula>$B2&gt;CostRange</formula></cfRule></conditionalFormatting>' +
+    '<conditionalFormatting sqref="C2:C9"><cfRule type="expression" dxfId="0" priority="2"><formula>$C2&gt;$B2</formula></cfRule></conditionalFormatting>' +
+    '<conditionalFormatting sqref="E2:E9"><cfRule type="colorScale" priority="4"><colorScale><cfvo type="num" val="0"/><cfvo type="formula" val="CostRange"/><color rgb="FFFFFFFF"/><color rgb="FF63BE7B"/></colorScale></cfRule></conditionalFormatting>' +
+    '<conditionalFormatting sqref="F3:G6 F10"><cfRule type="expression" dxfId="0" priority="5"><formula>F3&gt;Targets!$A2+Targets!B$1</formula></cfRule><cfRule type="expression" dxfId="0" priority="6"><formula>SUM(Targets!D1:D$5)&gt;0</formula></cfRule></conditionalFormatting>' +
+    '<dataValidations count="4"><dataValidation type="list" sqref="C2:C9"><formula1>"Targets!A1,Other"</formula1></dataValidation><dataValidation sqref="E1"/>' +
+    ['A2:A9', 'A12 A14', 'A20'].map((cells) => `<dataValidation type="list" allowBlank="1" sqref="${cells}"><formula1>'Sales Data'!$A$2:$A$4</formula1></dataValidation>`).join('') + '</dataValidations>'
+  entry.extension = '<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}"><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="expression" priority="3"><xm:f>$D2&gt;Targets!$A$2</xm:f></x14:cfRule><xm:sqref>D2:D9</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext>' +
+    '<ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}"><x14:dataValidations count="1"><x14:dataValidation type="whole"><x14:formula1><xm:f>Targets!$A$2</xm:f></x14:formula1><x14:formula2><xm:f>Targets!$A$4</xm:f></x14:formula2><xm:sqref>B2:B9</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>'
   book.name('CostRange', "'Sales Data'!$C$2:$C$4")
   // Two sheets' own names of one spelling; the PivotTable means the one on Sales Data
   book.name('Source', "'Sales Data'!$A$1:$B$4", { scope: 'Sales Data' })

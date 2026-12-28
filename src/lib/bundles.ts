@@ -11,6 +11,8 @@ export interface Trunk {
   to: Point;
   /** Which way it leaves the first island and enters the second. */
   axis: 'x' | 'y';
+  /** The straight stretch it takes beside the islands that stand in its way, from one end to the other. */
+  lane?: [Point, Point];
 }
 
 /** Fewer links than this between two workbooks are drawn one by one. */
@@ -19,8 +21,21 @@ export const MIN_BUNDLE = 3;
 const CORNER = 30;
 /** Two trunks at the same side of an island stand at least this far apart. */
 const SPACING = 24;
+/** A lane runs this far from the islands beside it: the middle of the gap between two. */
+const BESIDE = 20;
+/** Trunks that take the same gap run this far apart, unless they come from or go to the same workbook. */
+const LANE_SPACING = 8;
+/** How much further a trunk goes for a lane of its own. */
+const OWN_LANE = 60;
+/** How much further it goes to join one from or to the same workbook, and to run in the middle of a gap. */
+const TIDY = 12;
+/** Further out of the way than this, a trunk runs straight after all. */
+const MAX_DETOUR = 1500;
+/** Lanes tried for one trunk, the nearest first. */
+const MAX_LANES = 16;
 
 const middle = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+const middleOf = (p: Point, q: Point): Point => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
 const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
 const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
 
@@ -57,11 +72,79 @@ function crossings(start: number, end: number, a: number, aSize: number, b: numb
   return [from, to];
 }
 
+/** A rectangle by where it lies along a trunk (`u`) and across it (`v`). */
+interface Span { u0: number; u1: number; v0: number; v1: number }
+
+const spanOf = (r: Rect, axis: 'x' | 'y'): Span => (axis === 'y'
+  ? { u0: r.y, u1: r.y + r.height, v0: r.x, v1: r.x + r.width }
+  : { u0: r.x, u1: r.x + r.width, v0: r.y, v1: r.y + r.height });
+
+const pointAt = (u: number, v: number, axis: 'x' | 'y'): Point => (axis === 'y' ? { x: v, y: u } : { x: u, y: v });
+
+/** Whether the curve from (u0, v0) to (u1, v1) runs through one of `others`. */
+function crosses(u0: number, v0: number, u1: number, v1: number, others: Span[]): boolean {
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24, u = u0 + (u1 - u0) * (1.5 * t * (1 - t) + t ** 3), v = v0 + (v1 - v0) * t * t * (3 - 2 * t);
+    if (others.some((o) => u > o.u0 && u < o.u1 && v > o.v0 && v < o.v1)) return true;
+  }
+  return false;
+}
+
+/** A lane in use: where it runs, and the two islands it joins. */
+interface Lane { v: number; lo: number; hi: number; ends: Rect[] }
+
+/**
+ * A trunk past islands that stand between its two would run through them, as
+ * if it read or fed their sheets. This leads it along the nearest gap beside
+ * them. Null when nothing is in the way, or no gap runs all the way.
+ */
+function laneBeside(trunk: Trunk, ends: [Rect, Rect], others: Span[], lanes: Lane[]): Trunk | null {
+  const { axis } = trunk;
+  const [a, b] = ends.map((r) => spanOf(r, axis));
+  const [u0, v0, u1, v1] = axis === 'y' ? [trunk.from.y, trunk.from.x, trunk.to.y, trunk.to.x] : [trunk.from.x, trunk.from.y, trunk.to.x, trunk.to.y];
+  const lo = Math.min(u0, u1), hi = Math.max(u0, u1);
+  const between = others.filter((o) => o.u1 > lo && o.u0 < hi);
+  if (!crosses(u0, v0, u1, v1, between)) return null;
+
+  const turn = Math.min(BESIDE * 2, (hi - lo) / 3) * Math.sign(u1 - u0);
+  const near = (v: number, s: Span) => clamp(v, s.v0 + CORNER, s.v1 - CORNER);
+  const detour = (v: number) => Math.abs(v - near(v, a)) + Math.abs(v - near(v, b)) + Math.abs(v - v0) / 100;
+  const tried = new Map<number, number>();
+  for (const o of between) {
+    for (const middle of [o.v0 - BESIDE, o.v1 + BESIDE]) {
+      for (const aside of [0, LANE_SPACING, -LANE_SPACING]) {
+        const v = middle + aside;
+        tried.set(v, Math.min(tried.get(v) ?? Infinity, detour(v) + (aside ? TIDY : 0)));
+      }
+    }
+  }
+  let best: number | null = null, cost = MAX_DETOUR, count = 0;
+  for (const [v, way] of [...tried].sort((p, q) => p[1] - q[1] || p[0] - q[0])) {
+    if (way - TIDY >= cost || count === MAX_LANES) break;
+    if (between.some((o) => v > o.v0 && v < o.v1)) continue;
+    count++;
+    if (crosses(u0, near(v, a), u0 + turn, v, between) || crosses(u1 - turn, v, u1, near(v, b), between)) continue;
+    const beside = lanes.filter((l) => l.hi > lo && l.lo < hi && Math.abs(l.v - v) < LANE_SPACING);
+    const joins = (l: Lane) => l.ends.some((end) => ends.includes(end));
+    const total = way + (beside.some((l) => !joins(l)) ? OWN_LANE : beside.some((l) => l.v === v) ? -TIDY : 0);
+    if (total < cost) [best, cost] = [v, total];
+  }
+  if (best === null) return null;
+  lanes.push({ v: best, lo, hi, ends });
+  return {
+    axis,
+    from: pointAt(u0, near(best, a), axis),
+    to: pointAt(u1, near(best, b), axis),
+    lane: [pointAt(u0 + turn, best, axis), pointAt(u1 - turn, best, axis)],
+  };
+}
+
 /**
  * Bundles the links that run from one workbook's island to another's: each
  * leaves its sheet, joins the trunk at the island's edge, and fans out again
  * inside the other island. Links between islands that overlap, which happens
- * once sheets are dragged, stay as they are.
+ * once sheets are dragged, stay as they are. Links that would run through a
+ * third island go beside it, however few they are.
  */
 export function bundleLinks(
   nodes: Node<NodeData>[],
@@ -90,35 +173,40 @@ export function bundleLinks(
   const trunks = new Map<string, Trunk>();
   // Where trunks already cross each side of an island
   const taken = new Map<string, number[]>();
-  const crossingsAt = (island: Rect, edge: number, axis: 'x' | 'y') => {
+  const crossingsAt = (island: Rect, edge: number, axis: 'x' | 'y', keep: boolean) => {
     const key = `${island.x} ${island.y} ${axis} ${edge}`;
     const list = taken.get(key) ?? [];
+    if (!keep) return [...list];
     taken.set(key, list);
     return list;
   };
+  const lanes = { x: [], y: [] } as Record<'x' | 'y', Lane[]>;
   for (const { a, b, edges: links } of groups.values()) {
-    if (links.length < MIN_BUNDLE) continue;
     const gapY = Math.max(b.y - (a.y + a.height), a.y - (b.y + b.height));
     const gapX = Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width));
     if (gapX <= 0 && gapY <= 0) continue;
     const axis = gapY > 0 ? 'y' : 'x';
+    const many = links.length >= MIN_BUNDLE;
+    const others = islands.filter((i) => i !== a && i !== b).map((i) => spanOf(i, axis));
     const starts = links.map((e) => centre(e.source));
     const ends = links.map((e) => centre(e.target));
     let trunk: Trunk;
     if (axis === 'y') {
       const down = b.y > a.y;
       const y0 = down ? a.y + a.height : a.y, y1 = down ? b.y : b.y + b.height;
-      const out = crossingsAt(a, y0, axis), into = crossingsAt(b, y1, axis);
+      const out = crossingsAt(a, y0, axis, many), into = crossingsAt(b, y1, axis, many);
       const [x0, x1] = crossings(mean(starts.map((p) => p.x)), mean(ends.map((p) => p.x)), a.x, a.width, b.x, b.width, out, into);
       trunk = { axis, from: { x: x0, y: y0 }, to: { x: x1, y: y1 } };
     } else {
       const right = b.x > a.x;
       const x0 = right ? a.x + a.width : a.x, x1 = right ? b.x : b.x + b.width;
-      const out = crossingsAt(a, x0, axis), into = crossingsAt(b, x1, axis);
+      const out = crossingsAt(a, x0, axis, many), into = crossingsAt(b, x1, axis, many);
       const [y0, y1] = crossings(mean(starts.map((p) => p.y)), mean(ends.map((p) => p.y)), a.y, a.height, b.y, b.height, out, into);
       trunk = { axis, from: { x: x0, y: y0 }, to: { x: x1, y: y1 } };
     }
-    for (const e of links) trunks.set(e.id, trunk);
+    const beside = laneBeside(trunk, [a, b], others, lanes[axis]);
+    if (!beside && !many) continue;
+    for (const e of links) trunks.set(e.id, beside ?? trunk);
   }
   return trunks;
 }
@@ -138,7 +226,7 @@ function side(sheet: Rect, towards: Point, axis: 'x' | 'y'): Point {
 }
 
 /** A bundled link: from its sheet to the trunk, along it, and on to the other sheet. */
-export function bundlePath(source: Rect, target: Rect, { from, to, axis }: Trunk): {
+export function bundlePath(source: Rect, target: Rect, { from, to, axis, lane }: Trunk): {
   path: string;
   /** Its own two ends, where one link can be told from the others. */
   ends: string;
@@ -148,8 +236,8 @@ export function bundlePath(source: Rect, target: Rect, { from, to, axis }: Trunk
   const end = side(target, to, axis);
   const out = curve(start, from, axis), into = curve(to, end, axis);
   return {
-    path: `M${start.x} ${start.y} ${out} ${curve(from, to, axis)} ${into}`,
+    path: `M${start.x} ${start.y} ${out} ${lane ? `${curve(from, lane[0], axis)} L${lane[1].x} ${lane[1].y} ${curve(lane[1], to, axis)}` : curve(from, to, axis)} ${into}`,
     ends: `M${start.x} ${start.y} ${out} M${to.x} ${to.y} ${into}`,
-    label: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
+    label: middleOf(...(lane ?? [from, to])),
   };
 }

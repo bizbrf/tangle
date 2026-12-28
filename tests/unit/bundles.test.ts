@@ -57,6 +57,49 @@ describe('bundleLinks', () => {
     for (const at of x) expect(at > 1000 && at < 1400).toBe(true)
   })
 
+  /** Whether a trunk's lane runs through an island. */
+  const laneHits = ({ lane }: Trunk, i: ReturnType<typeof island>) => lane![0].x > i.x && lane![0].x < i.x + i.width
+  const stack = [island('A', 0, 0), island('B', 0, 240), island('C', 0, 480)]
+  const stacked = [...sheets('A', 0, 0), ...sheets('B', 0, 240), ...sheets('C', 0, 480)]
+
+  it('leads links beside a workbook that stands in the way, even a single one', () => {
+    const [trunk] = bundleLinks(stacked, [edge('A::0', 'C::0')], stack).values()
+    expect(laneHits(trunk, stack[1])).toBe(false)
+    expect(trunk.lane![0].x).toBe(trunk.lane![1].x)
+    // Along the whole of B, from the gap above it to the gap below
+    expect(trunk.lane![0].y).toBeLessThanOrEqual(240)
+    expect(trunk.lane![1].y).toBeGreaterThanOrEqual(440)
+    // Sideways past islands in a row too
+    const row = [island('A', 0, 0), island('B', 440, 0), island('C', 880, 0)]
+    const [across] = bundleLinks([...sheets('A', 0, 0), ...sheets('C', 880, 0)], [edge('A::0', 'C::0')], row).values()
+    expect(across.axis).toBe('x')
+    expect(across.lane![0].y < 0 || across.lane![0].y > 200).toBe(true)
+  })
+
+  it('takes the gap between two islands rather than going round both', () => {
+    const wide = [island('A', 0, 0, 900), island('B', 0, 240, 430), island('D', 470, 240, 430), island('C', 0, 480, 900)]
+    const nodes = [...sheets('A', 0, 0), ...sheets('C', 0, 480)]
+    const [trunk] = bundleLinks(nodes, links('A', 'C'), wide).values()
+    expect(trunk.lane![0].x).toBe(450)
+  })
+
+  it('shares a lane between trunks of one workbook, and keeps those of others apart', () => {
+    const four = [...stack, island('D', 0, 720)]
+    const nodes = [...stacked, ...sheets('D', 0, 720)]
+    const lane = (trunks: Map<string, Trunk>, id: string) => trunks.get(id)!.lane![0].x
+    const one = bundleLinks(nodes, [...links('A', 'C'), ...links('A', 'D')], four)
+    expect(lane(one, 'A::0>C::0')).toBe(lane(one, 'A::0>D::0'))
+    const two = bundleLinks(nodes, [...links('A', 'C'), ...links('B', 'D')], four)
+    expect(Math.abs(lane(two, 'A::0>C::0') - lane(two, 'B::0>D::0'))).toBeGreaterThanOrEqual(8)
+  })
+
+  it('runs straight where no gap goes all the way', () => {
+    const staggered = [island('A', 0, 0, 900), island('B', -300, 240, 800), island('D', 400, 480, 800), island('C', 0, 720, 900)]
+    const wall = [...staggered, island('E', 540, 240, 5000), island('F', -5000, 480, 5360)]
+    const [trunk] = bundleLinks([...sheets('A', 0, 0), ...sheets('C', 0, 720)], links('A', 'C'), wall).values()
+    expect(trunk.lane).toBeUndefined()
+  })
+
   it('does not bundle islands dragged over each other, or links to nodes not drawn', () => {
     const nodes = [...sheets('A', 0, 0), ...sheets('B', 100, 100)]
     const islands = [island('A', 0, 0), island('B', 100, 100)]
@@ -79,5 +122,12 @@ describe('bundlePath', () => {
     expect(path).toMatch(/^M70 120 C.* 200 200 C.* 200 300 C.* 310 380$/)
     expect(ends.match(/M/g)).toHaveLength(2)
     expect(label).toEqual({ x: 200, y: 250 })
+  })
+
+  it('runs down the lane, with its count halfway along it', () => {
+    const lane: Trunk['lane'] = [{ x: 420, y: 240 }, { x: 420, y: 440 }]
+    const { path, label } = bundlePath({ x: 20, y: 80, width: 100, height: 40 }, { x: 260, y: 580, width: 100, height: 40 }, { ...trunk, to: { x: 200, y: 480 }, lane })
+    expect(path).toMatch(/200 200 C.* 420 240 L420 440 C.* 200 480 C/)
+    expect(label).toEqual({ x: 420, y: 340 })
   })
 })

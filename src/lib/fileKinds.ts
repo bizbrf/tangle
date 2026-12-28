@@ -1,8 +1,9 @@
 // What kind of file a name is, without loading a reader. The page imports these;
 // the readers themselves (SheetJS, mdb-reader) load only with the parser.
 
-export const EXCEL_EXTENSIONS = ['.xlsx', '.xls', '.xlsm', '.xlsb'];
-export const EXCEL_EXT_RE = /\.(xlsx|xls|xlsm|xlsb)$/i;
+// Workbooks, then templates and add-ins, which hold the same parts
+export const EXCEL_EXTENSIONS = ['.xlsx', '.xls', '.xlsm', '.xlsb', '.xltx', '.xltm', '.xlam'];
+export const EXCEL_EXT_RE = /\.(xlsx|xls|xlsm|xlsb|xltx|xltm|xlam)$/i;
 export const ACCESS_EXTENSIONS = ['.accdb', '.mdb'] as const;
 export const ACCESS_EXT_RE = /\.(accdb|mdb)$/i;
 

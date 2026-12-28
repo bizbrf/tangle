@@ -15,9 +15,9 @@ const CFB = [0xd0, 0xcf, 0x11, 0xe0];
 
 /**
  * SheetJS reads any bytes as a one-sheet text file, so a corrupt or renamed
- * file would otherwise load as an empty workbook. .xlsx, .xlsm and .xlsb are
- * zip packages. .xls is a compound file, an old BIFF stream, or the HTML and
- * XML that Excel also saves under that extension.
+ * file would otherwise load as an empty workbook. All are zip
+ * packages but .xls, which is a compound file, an old BIFF stream, or the HTML
+ * and XML that Excel also saves under that extension.
  */
 function checkExcelBytes(bytes: Uint8Array, fileName: string): void {
   const lower = fileName.toLowerCase();

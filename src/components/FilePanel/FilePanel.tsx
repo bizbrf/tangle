@@ -142,7 +142,7 @@ export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocat
       if (lockFiles.length > 0 && unsupported.length === 0) {
         onMessage({ error: null, notice: formatImportNotice({ add: [], replace: [], unchanged: [], copies: [] }, { lockFiles, unsupported }) });
       } else {
-        onMessage({ error: 'Only Excel files (.xlsx, .xls, .xlsm, .xlsb) and Access databases (.accdb, .mdb) are supported.', notice: null });
+        onMessage({ error: 'Only Excel files (.xlsx, .xls, .xlsm, .xlsb, .xltx, .xltm, .xlam) and Access databases (.accdb, .mdb) are supported.', notice: null });
       }
       return;
     }

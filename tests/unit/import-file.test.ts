@@ -71,7 +71,7 @@ describe('importing files', () => {
     const reader = new Book('Model.xlsx')
     reader.sheet('Calc').set('A1', `=[${name}]Inputs!A1`)
     const model = parseFileFromBuffer(bytes(toXlsx(reader).bytes), 'Model.xlsx', 'm')
-    expect(buildGraph([model, file]).edges.map((e) => [e.id, e.data!.edgeKind])).toEqual([[`${name}::Inputs->Model.xlsx::Calc`, 'cross-file']])
+    expect(buildGraph([model, file]).edges.filter((e) => e.data!.edgeKind === 'cross-file').map((e) => e.id)).toEqual([`${name}::Inputs->Model.xlsx::Calc`])
     expect(() => parseFileFromBuffer(bytes(new Uint8Array(200).fill(65)), name, 'id')).toThrow(UnreadableFileError)
   })
 

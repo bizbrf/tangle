@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Copied formulas are listed once.** A link's details repeated a formula for every cell it was filled into, 1,200 times over on a big model, in a small scrolling box. Each distinct formula now shows once, with the cells it fills and the cells it reads, so the one that breaks the pattern stands out.
 - **Problems lists a copied formula once.** An INDIRECT or `#REF!` filled down a column took a row for every cell. It is now one row with the cells it fills; the CSV still has a line for each.
 - **Focus stays readable around a busy sheet.** Twenty-five sheets feeding one stood in a single tall column, which shrank everything until no name could be read. A long column now splits into lanes side by side, and links run between the sheets, so everything shows at least half as big again.
+- **Problems lists a copied formula once.** An INDIRECT or `#REF!` filled down a column took a row for every cell. It is now one row with the cells it fills, and so is a circular reference that repeats in every month's column; the CSV still has a line for each.
 
 ### Fixed
 

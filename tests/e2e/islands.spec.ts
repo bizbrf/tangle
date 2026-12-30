@@ -189,9 +189,12 @@ test('E2E-83: repeated sheet names say their file in Focus, not on islands', asy
   const hint = page.getByTestId('name-hint').filter({ hasText: 'Actuals' }).first()
   await expect(hint).toBeVisible()
   // The file goes under the sheet's name, so neither squeezes the other
-  const name = hint.locator('xpath=preceding-sibling::*[@data-testid="sheet-name"]')
-  const bottom = await name.evaluate((el) => el.getBoundingClientRect().bottom)
-  expect(await hint.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(bottom - 1)
+  // (measured in one go: the canvas is still sliding into place)
+  const gap = await hint.evaluate((el) => {
+    const name = el.parentElement!.querySelector('[data-testid="sheet-name"]')!
+    return el.getBoundingClientRect().top - name.getBoundingClientRect().bottom
+  })
+  expect(gap).toBeGreaterThanOrEqual(-1)
 })
 
 // E2E-82: On a busy graph a hub's fan of links fades behind a count, and lights up on hover.

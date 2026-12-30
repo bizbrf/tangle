@@ -2,8 +2,10 @@
 // the readers themselves (SheetJS, mdb-reader) load only with the parser.
 
 // Workbooks, then templates and add-ins, which hold the same parts
-export const EXCEL_EXTENSIONS = ['.xlsx', '.xls', '.xlsm', '.xlsb', '.xltx', '.xltm', '.xlam'];
-export const EXCEL_EXT_RE = /\.(xlsx|xls|xlsm|xlsb|xltx|xltm|xlam)$/i;
+export const EXCEL_EXTENSIONS = ['.xlsx', '.xls', '.xlsm', '.xlsb', '.xltx', '.xltm', '.xlam', '.xlt', '.xla'];
+export const EXCEL_EXT_RE = /\.(xlsx|xls|xlsm|xlsb|xltx|xltm|xlam|xlt|xla)$/i;
+/** The binary format from before Excel 2007: a workbook, a template or an add-in. */
+export const OLD_EXCEL_EXT_RE = /\.(xls|xlt|xla)$/i;
 export const ACCESS_EXTENSIONS = ['.accdb', '.mdb'] as const;
 export const ACCESS_EXT_RE = /\.(accdb|mdb)$/i;
 

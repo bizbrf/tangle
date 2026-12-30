@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A phone on its side shows more graph.** In a very short window the link filters keep to one row, the legend is gone and Statistics waits to be opened, so the graph gets about twice the room.
 - **Links between two workbooks run together.** On a busy graph, three or more links from one workbook to another now join into one line between their islands and fan out to their sheets inside, so you can see at a glance which file feeds which. The more links, the stronger the line. Point at a link's end to trace it, or at a sheet to draw its own links straight to where they go.
 - **Copied formulas are listed once.** A link's details repeated a formula for every cell it was filled into, 1,200 times over on a big model, in a small scrolling box. Each distinct formula now shows once, with the cells it fills and the cells it reads, so the one that breaks the pattern stands out.
-- **Problems lists a copied formula once.** An INDIRECT or `#REF!` filled down a column took a row for every cell. It is now one row with the cells it fills; the CSV still has a line for each.
+- **Problems lists a copied formula once.** An INDIRECT or `#REF!` filled down a column took a row for every cell. It is now one row with the cells it fills, and so is a circular reference that repeats in every month's column; the CSV still has a line for each.
 
 ### Fixed
 

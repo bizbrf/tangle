@@ -1,5 +1,6 @@
 import { Position, type InternalNode } from '@xyflow/react';
 import type { EdgeKind } from '../../lib/graph';
+import { LANE_GAP, type LinkLanes, type Lane } from '../../lib/focus';
 
 // Stroke width scales with ref count using a log curve: thin for 1, moderate for 20+
 export function edgeStrokeWidth(refCount: number): number {
@@ -117,15 +118,63 @@ export function columnPath(source: Rect, target: Rect, shift: number, labelAt = 
   return { path: `M${sx} ${sy} C${mid} ${sy} ${mid} ${ty} ${tx} ${ty}`, label: { x: sx + (tx - sx) * (1.5 * labelAt * (1 - labelAt) + labelAt ** 3), y: sy + (ty - sy) * labelAt * labelAt * (3 - 2 * labelAt) } };
 }
 
+/** How far off the middle of a gap between two sheets of a lane, 18 high, a link runs at most. */
+const IN_GAP_SHIFT = 5;
+
+/** The points a link goes through from the side of a sheet out of its column, along the gaps in the `passed` lanes beside it. */
+function leadOut(sheet: Rect, dir: 1 | -1, shift: number, passed: number, half: number): Point[] {
+  let x = dir > 0 ? sheet.x + sheet.width : sheet.x;
+  const middle = sheet.y + sheet.height / 2;
+  const points = [{ x, y: middle + shift }];
+  // Two links side by side stand closer together where they share a gap
+  let y = middle + Math.max(-IN_GAP_SHIFT, Math.min(IN_GAP_SHIFT, shift));
+  for (let i = 0; i < passed; i++) {
+    x += dir * LANE_GAP;
+    // The next lane is half a row off, so its gap is level with the sheet; the one after that isn't
+    if (i > 0) y += half;
+    points.push({ x, y });
+    x += dir * sheet.width;
+    points.push({ x, y });
+  }
+  return points;
+}
+
+/**
+ * columnPath for sheets that may stand behind other lanes of their column: the link passes between the
+ * sheets there. Its count stands beside the sheet that is behind. Null when no lane is in the way, or
+ * a sheet was dragged so far that there is no way through.
+ */
+export function lanePath(source: Rect, target: Rect, shift: number, lanes: LinkLanes): ReturnType<typeof columnPath> {
+  const dir = target.x > source.x ? 1 : -1;
+  const passed = (lane: Lane | undefined, way: 1 | -1) => (lane ? (way > 0 ? lane.right : lane.left) : 0);
+  const [out, into] = [passed(lanes.source, dir), passed(lanes.target, dir > 0 ? -1 : 1)];
+  if (!out && !into) return null;
+  const from = leadOut(source, dir, shift, out, lanes.source?.half ?? 0);
+  const to = leadOut(target, dir > 0 ? -1 : 1, shift, into, lanes.target?.half ?? 0).reverse();
+  if ((to[0].x - from[from.length - 1].x) * dir <= 0) return null;
+  const points = [...from, ...to];
+  const path = points.slice(1).reduce((d, { x, y }, i) => {
+    const before = points[i], mid = (before.x + x) / 2;
+    return `${d} C${mid} ${before.y} ${mid} ${y} ${x} ${y}`;
+  }, `M${points[0].x} ${points[0].y}`);
+  const [end, way] = out ? [points[0], dir] : [points[points.length - 1], -dir];
+  return { path, label: { x: end.x + (way * LANE_GAP) / 2, y: end.y } };
+}
+
 const PATH_STEPS = 40;
 
-/** The points along a link drawn as one cubic curve, `M x y C x y x y x y`; null for any other shape. */
+/** The points along a link drawn as cubic curves end to end, `M x y C x y x y x y C ...`; null for any other shape. */
 function pointsAlong(path: string): ((t: number) => Point) | null {
   const n = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)?.map(Number) ?? [];
-  if (n.length !== 8) return null;
-  return (t) => {
-    const u = 1 - t;
-    const mix = (i: number) => u * u * u * n[i] + 3 * u * u * t * n[i + 2] + 3 * u * t * t * n[i + 4] + t * t * t * n[i + 6];
+  if (n.length < 8 || n.length % 6 !== 2 || path.includes('L')) return null;
+  const curves = (n.length - 2) / 6;
+  return (along) => {
+    const curve = Math.min(curves - 1, Math.floor(along * curves));
+    const t = along * curves - curve, u = 1 - t;
+    const mix = (axis: number) => {
+      const i = curve * 6 + axis;
+      return u * u * u * n[i] + 3 * u * u * t * n[i + 2] + 3 * u * t * t * n[i + 4] + t * t * t * n[i + 6];
+    };
     return { x: mix(0), y: mix(1) };
   };
 }

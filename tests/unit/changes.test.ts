@@ -90,6 +90,34 @@ describe('compareVersions', () => {
     ]);
   });
 
+  it('shows the formula within its sheet that a cell had before it read another, or has now', () => {
+    const own = parse((b) => {
+      const inputs = b.sheet('Inputs'), model = b.sheet('Model');
+      for (let r = 1; r <= 9; r++) {
+        inputs.set(`A${r}`, r);
+        model.set(`A${r}`, r).set(`B${r}`, `=A${r}*2`).set(`C${r}`, 1).set(`D${r}`, '=2*3');
+      }
+    });
+    const linked = parse((b) => {
+      const inputs = b.sheet('Inputs'), model = b.sheet('Model');
+      for (let r = 1; r <= 9; r++) {
+        inputs.set(`A${r}`, r);
+        model.set(`A${r}`, r).set(`B${r}`, r >= 3 && r <= 5 ? `=A${r}*Inputs!A${r}` : `=A${r}*2`).set(`C${r}`, r === 9 ? '=Inputs!A9' : 1).set(`D${r}`, r === 9 ? '=Inputs!A8' : '=2*3');
+      }
+    });
+    const rows = (a: WorkbookFile, b: WorkbookFile) => compareVersions(a, b).filter((c) => c.kind.endsWith('formula')).map((c) => [c.kind, c.cell, c.before, c.after]);
+    expect(rows(own, linked)).toEqual([
+      ['formula', 'B3:B5', 'A3*2', 'A3*Inputs!A3'],
+      ['formula', 'C9', undefined, 'Inputs!A9'],
+      ['formula', 'D9', undefined, 'Inputs!A8'],
+    ]);
+    expect(rows(linked, own)).toEqual([
+      ['formula', 'B3:B5', 'A3*Inputs!A3', 'A3*2'],
+      ['formula', 'C9', 'Inputs!A9', undefined],
+      ['formula', 'D9', 'Inputs!A8', undefined],
+    ]);
+  });
+
   it('knows copies written in lower case, and cells that read the same one', () => {
     const lower = (factor: number, copies: boolean) => parse((b) => {
       const inputs = b.sheet('Inputs'), model = b.sheet('Model');

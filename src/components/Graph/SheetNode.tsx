@@ -60,6 +60,25 @@ function HubChip({ side, count, access }: { side: 'feeds' | 'reads'; count: numb
   );
 }
 
+/** On the corner of a sheet that the Changes pane lists. */
+function ChangedMark({ count }: { count: number }) {
+  const what = `${plural(count, 'change')} in the new version`;
+  return (
+    <span
+      data-testid="changed-mark"
+      title={what}
+      aria-label={what}
+      style={{
+        position: 'absolute', top: -8, right: 10, height: 18, minWidth: 18, padding: '0 5px', boxSizing: 'border-box', borderRadius: 9, zIndex: 3,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 0 0 2px ${C.surface}`,
+        background: C.amber, color: C.surface, fontSize: 11, fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
+      }}
+    >
+      {compactCount(count)}
+    </span>
+  );
+}
+
 /** A name too long for one line wraps onto a second inside the capsule, and is cut only after that. A line is tall enough for g and y, which overflow would cut. */
 const nameStyle: CSSProperties = {
   minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: 1.25, whiteSpace: 'normal', overflowWrap: 'anywhere',
@@ -124,6 +143,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const covered = (peek || open) && !card.exporting; // the card has its own background and ring; the capsule's corners would show around it
   const focused = card.focusNodeId === id;
   const hub = card.hubs.get(id);
+  const changes = card.changed.get(id);
 
   const row = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: CAPSULE_H, padding: '0 14px', boxSizing: 'border-box' }}>
@@ -162,6 +182,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
       {hub?.reads !== undefined && <HubChip side="reads" count={hub.reads} access={!!data.access} />}
       {hub?.feeds !== undefined && <HubChip side="feeds" count={hub.feeds} access={!!data.access} />}
 
+      {changes !== undefined && !covered && <ChangedMark count={changes} />}
       {covered && (
         <CardFrame nodeId={id} open={open}>
           {row}
@@ -171,6 +192,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
               <span data-testid="access-chip" style={{ fontWeight: 600, color: accessColor(data.access) }}>{accessLabel(data.access)}</span>
             )}
             <span>{meta}</span>
+            {changes !== undefined && <span style={{ color: C.amber, fontWeight: 600 }}>{plural(changes, 'change')} in the new version</span>}
             {peek && <span style={{ color: C.accent }}>Click for details</span>}
           </div>
           {open && (

@@ -33,6 +33,19 @@ export interface VersionChanges {
   changes: Change[];
 }
 
+/** How many changes the list shows for each sheet that is still there, by its id on the graph (`Model.xlsx::Inputs`). */
+export function changedSheets(versions: readonly VersionChanges[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const { workbook, changes } of versions) {
+    for (const { sheet, present } of changes) {
+      if (!sheet || !present) continue;
+      const id = `${workbook}::${sheet}`;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 /** Each kind's heading and one-line explanation, in the order the list shows them. */
 export const CHANGE_KINDS: Record<ChangeKind, { label: string; about: string }> = {
   sheet: { label: 'Sheets', about: 'Added, removed, hidden or shown again. A renamed sheet counts as one removed and one added.' },

@@ -4,7 +4,7 @@
 import type { WorkbookFile } from '../types';
 import { parseWorkbookFromBuffer } from './parser';
 import { parseAccessFromBuffer } from './accessParser';
-import { isAccessFile, lockedFile, UnreadableFileError } from './fileKinds';
+import { isAccessFile, lockedFile, OLD_EXCEL_EXT_RE, UnreadableFileError } from './fileKinds';
 
 export { isLockFile, isSupportedFile, SUPPORTED_EXTENSIONS, UnreadableFileError } from './fileKinds';
 
@@ -16,12 +16,12 @@ const CFB = [0xd0, 0xcf, 0x11, 0xe0];
 /**
  * SheetJS reads any bytes as a one-sheet text file, so a corrupt or renamed
  * file would otherwise load as an empty workbook. All are zip
- * packages but .xls, which is a compound file, an old BIFF stream, or the HTML
- * and XML that Excel also saves under that extension.
+ * packages but .xls (and its template .xlt and add-in .xla), which is a compound
+ * file, an old BIFF stream, or the HTML and XML that Excel also saves under that
+ * extension.
  */
 function checkExcelBytes(bytes: Uint8Array, fileName: string): void {
-  const lower = fileName.toLowerCase();
-  if (lower.endsWith('.xls')) {
+  if (OLD_EXCEL_EXT_RE.test(fileName)) {
     const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
     const text = new TextDecoder(encoding).decode(bytes.subarray(0, 128)).replace(/^\uFEFF/, '').trimStart();
     if (startsWith(bytes, CFB) || bytes[0] === 0x09 || text.startsWith('<')) return;

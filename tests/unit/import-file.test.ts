@@ -63,6 +63,18 @@ describe('importing files', () => {
     }
   })
 
+  it.each(['Budget.xlt', 'Budget.xla'])('opens %s, from before Excel 2007, and links a workbook to it', (name) => {
+    expect(isSupportedFile(name)).toBe(true)
+    // An Excel 97-2003 workbook, template and add-in hold the same records
+    const file = parseFileFromBuffer(fixture('xls/Constants.xls'), name, name)
+    expect(file.sheets.map((s) => [s.sheetName, s.workload.totalFormulas])).toEqual([['Inputs', 0], ['Calc', 2]])
+    const reader = new Book('Model.xlsx')
+    reader.sheet('Calc').set('A1', `=[${name}]Inputs!A1`)
+    const model = parseFileFromBuffer(bytes(toXlsx(reader).bytes), 'Model.xlsx', 'm')
+    expect(buildGraph([model, file]).edges.filter((e) => e.data!.edgeKind === 'cross-file').map((e) => e.id)).toEqual([`${name}::Inputs->Model.xlsx::Calc`])
+    expect(() => parseFileFromBuffer(bytes(new Uint8Array(200).fill(65)), name, 'id')).toThrow(UnreadableFileError)
+  })
+
   it('fingerprints the bytes, so the same file matches and a changed one does not', () => {
     const data = fixture('cross-sheet.xlsx')
     const wb = parseFileFromBuffer(data, 'cross-sheet.xlsx', 'id')

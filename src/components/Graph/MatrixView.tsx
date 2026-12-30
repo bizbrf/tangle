@@ -49,7 +49,7 @@ const BAND_CHAR = 6.6;
 
 /** What a workbook's strip says: its name, or when that is too long the part that tells it from the others, or nothing when only a letter or two would show. */
 function bandLabel(workbookName: string, short: string | undefined, length: number): string {
-  const name = workbookName.replace(/\.(xls[xmb]?|xlt[xm]|xlam|accdb|mdb)$/i, '');
+  const name = workbookName.replace(/\.(xls[xmb]?|xlt[xm]?|xlam?|accdb|mdb)$/i, '');
   if (length < BAND_CHAR * 5) return '';
   return name.length * BAND_CHAR > length ? short ?? name : name;
 }

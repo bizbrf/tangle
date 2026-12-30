@@ -204,22 +204,35 @@ describe('labelOutside', () => {
 })
 
 describe('lanePath', () => {
-  const at = (x: number, y: number) => ({ x, y, width: 176, height: 38 });
-  const lane = (left: number, right: number) => ({ left, right, half: 28 });
+  const at = (x: number, y: number) => ({ x, y, width: 176, height: 34 });
+  const lane = (x: number) => ({ index: 0, leftX: x - 40, rightX: x + 216, channelY: 117 });
 
-  it('goes through the gaps in the lanes beside a sheet, with its count beside the sheet', () => {
-    const link = lanePath(at(0, 0), at(700, 100), 0, { source: lane(0, 2) })!;
-    expect(link.path).toBe('M176 19 C198 19 198 19 220 19 C308 19 308 19 396 19 C418 19 418 47 440 47 C528 47 528 47 616 47 C658 47 658 119 700 119');
-    expect(link.label).toEqual({ x: 198, y: 19 });
+  it('has its own stretch at the sheet, with its count, and joins the shared line', () => {
+    const link = lanePath(at(0, 0), at(700, 100), 0, { source: lane(0) }, 28)!;
+    expect(link.ends).toBe('M176 17 C176 17 206 17 206 17');
+    expect(link.shared).toMatch(/^M206 17 .* 700 117$/);
+    expect(link.label).toEqual({ x: 196, y: 17 });
     // The other way round it ends at the sheet
-    const back = lanePath(at(700, 100), at(0, 0), 0, { target: lane(0, 2) })!;
-    expect(back.path).toMatch(/^M700 119 .* 176 19$/);
-    expect(back.label).toEqual({ x: 198, y: 19 });
+    const back = lanePath(at(700, 100), at(0, 0), 0, { target: lane(0) }, 28)!;
+    expect(back.path).toMatch(/^M700 117 .* 176 17$/);
+    expect(back.label).toEqual({ x: 198, y: 17 });
   });
 
-  it('is null with no lane in the way, or no way through', () => {
-    expect(lanePath(at(0, 0), at(700, 0), 0, { source: lane(2, 0) })).toBeNull();
-    expect(lanePath(at(0, 0), at(300, 0), 0, { source: lane(0, 2) })).toBeNull();
+  it('runs above everything on its way past a column', () => {
+    const { path } = lanePath(at(0, 0), at(700, 100), 0, { source: lane(0), overY: -50 }, 28)!;
+    expect(path).toContain(' -50 ');
+    expect(path).not.toContain('NaN');
+  });
+
+  it('goes straight between two lanes beside each other', () => {
+    const link = lanePath(at(0, 0), at(236, 44), 0, { source: lane(0), target: lane(236), beside: true }, 28)!;
+    expect(link.shared).toBeUndefined();
+    expect(link.path).toMatch(/^M176 17 .* 236 61$/);
+  });
+
+  it('is null for a sheet dragged past the line beside it, or over the other', () => {
+    expect(lanePath(at(100, 0), at(700, 0), 0, { source: lane(0) }, 28)).toBeNull();
+    expect(lanePath(at(0, 0), at(100, 60), 0, { source: lane(0) }, 28)).toBeNull();
   });
 });
 

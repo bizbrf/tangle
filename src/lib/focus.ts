@@ -28,6 +28,9 @@ export interface Lane {
   half: number;
 }
 
+/** Of a link's two sheets, those that stand in lanes. */
+export interface LinkLanes { source?: Lane; target?: Lane }
+
 export interface FocusLayout {
   nodes: Node<NodeData>[];
   /** Of the sheets in a column that is split into lanes. */
@@ -149,21 +152,21 @@ export function focusLayout(
 
   orderColumns(columns, edges, focusId);
 
-  const levels = [...columns.keys()];
-  const up = Math.min(0, ...levels);
-  const down = Math.max(0, ...levels);
+  // A step can have no sheets: with F and A reading each other, B that feeds A is two steps up and none is one step up
+  const levels = [...columns.keys()].sort((a, b) => a - b);
+  const feeding = levels.filter((l) => l < 0), reading = levels.filter((l) => l > 0);
   const lanesIn = new Map(levels.map((l) => [l, laneCount(columns.get(l)!.length)]));
   const widthOf = (l: number) => (lanesIn.get(l)! - 1) * LANE_STEP + CAPSULE_W;
   // Each column's left side: those that feed the sheet from 0 on, then the sheet, then those that read it
   const columnX = new Map<number, number>();
   let x = 0;
-  for (let l = up; l < 0; l++) {
+  for (const l of feeding) {
     columnX.set(l, x);
     x += widthOf(l) + COLUMN_GAP;
   }
   const focusX = x;
   x += FOCUS_CARD_W;
-  for (let l = 1; l <= down; l++) {
+  for (const l of reading) {
     columnX.set(l, x + COLUMN_GAP);
     x += COLUMN_GAP + widthOf(l);
   }
@@ -214,12 +217,22 @@ export function focusLayout(
     parked,
     parkedRowEnd: parked.size > 0 ? parkedY + CAPSULE_H : null,
     labels: {
-      feedsX: columnX.get(-1) ?? null,
-      readsX: columnX.get(1) ?? null,
+      feedsX: columnX.get(feeding[feeding.length - 1]) ?? null,
+      readsX: columnX.get(reading[0]) ?? null,
       top: minY - 30,
       parkedY: parked.size > 0 ? parkedY - 26 : null,
     },
   };
+}
+
+/** The lanes a link passes on its way, or undefined when neither sheet stands in a lane. */
+export function lanesOnTheWay({ lanes, level }: Pick<FocusLayout, 'lanes' | 'level'>, sourceId: string, targetId: string): LinkLanes | undefined {
+  const source = lanes.get(sourceId), target = lanes.get(targetId);
+  if (!source && !target) return undefined;
+  if (!source || !target || level.get(sourceId) !== level.get(targetId)) return { source, target };
+  // Within one column only the lanes between the two are in the way
+  const between = Math.max(0, Math.abs(target.left - source.left) - 1);
+  return { source: { ...source, left: between, right: between } };
 }
 
 /**

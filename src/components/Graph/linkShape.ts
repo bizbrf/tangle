@@ -2,7 +2,7 @@ import { getBezierPath, useStore, type InternalNode, type ReactFlowState } from 
 import { CARD_H, CARD_W, cardScaleAt, type SheetCardContextValue } from './sheetCard';
 import { bundlePath, type Trunk } from '../../lib/bundles';
 import type { EdgeData } from '../../lib/graph';
-import { FOCUS_CARD_H, FOCUS_CARD_W, type Lane } from '../../lib/focus';
+import { FOCUS_CARD_H, FOCUS_CARD_W, type LinkLanes } from '../../lib/focus';
 import { columnPath, lanePath, getNodeIntersection, getEdgePosition, labelOutside, placeCounts, type Rect } from './edge-helpers';
 
 /** Half the width of a link's count, with a little air. */
@@ -28,9 +28,9 @@ function boxOf(node: InternalNode): Box {
  * A link between two sheets in the same row, or the same column, that are not
  * neighbours would run straight through the sheets between them. It arcs over
  * the row (or beside the column) instead, `shift` further in or out so that two sheets that read
- * each other show both arcs. Returns [path, labelX, labelY].
+ * each other show both arcs. In a lane it keeps to the gap beside it. Returns [path, labelX, labelY].
  */
-function skipArc(sourceNode: InternalNode, targetNode: InternalNode, shift = 0): [string, number, number] | null {
+function skipArc(sourceNode: InternalNode, targetNode: InternalNode, shift = 0, inLane = false): [string, number, number] | null {
   const a = boxOf(sourceNode);
   const b = boxOf(targetNode);
   if (!a.w || !b.w) return null;
@@ -46,14 +46,12 @@ function skipArc(sourceNode: InternalNode, targetNode: InternalNode, shift = 0):
   }
   if (Math.abs(ax - bx) < 4 && Math.abs(by - ay) > a.h * 1.5) {
     const right = Math.max(a.x + a.w, b.x + b.w);
-    const bend = 34 + Math.abs(by - ay) / 6 + shift;
+    const bend = 34 + (inLane ? 0 : Math.abs(by - ay) / 6) + shift;
     const path = `M${right} ${ay} C${right + bend} ${ay} ${right + bend} ${by} ${right + 3} ${by}`;
     return [path, right + bend * 0.75, (ay + by) / 2 + shift];
   }
   return null;
 }
-
-type Lanes = { source?: Lane; target?: Lane };
 
 type OpenCard = Pick<SheetCardContextValue, 'cardNodeId' | 'focusNodeId' | 'exporting'>;
 
@@ -76,9 +74,9 @@ export function linkShape(source: InternalNode, target: InternalNode, data: Edge
   });
   // Its links meet at its side, so their counts stand nearer the other end, clear of each other
   const labelAt = source.id === focusNodeId ? 0.65 : target.id === focusNodeId ? 0.35 : 0.5;
-  const through = shift !== undefined && data?.lanes ? lanePath(inColumn(source), inColumn(target), shift, data.lanes as Lanes) : null;
+  const through = shift !== undefined && data?.lanes ? lanePath(inColumn(source), inColumn(target), shift, data.lanes as LinkLanes) : null;
   const column = through ?? (shift !== undefined ? columnPath(inColumn(source), inColumn(target), shift, labelAt) : null);
-  const arc = !bundled && !through ? skipArc(source, target, shift) : null;
+  const arc = !bundled && !through ? skipArc(source, target, shift, !!data?.lanes) : null;
   const [path, midX, midY] = (bundled && [bundled.path, bundled.label.x, bundled.label.y] as const) || arc || (column && [column.path, column.label.x, column.label.y] as const) || floatingPath(source, target);
 
   // The open card of a sheet at either end covers part of the link; its count moves onto the rest.

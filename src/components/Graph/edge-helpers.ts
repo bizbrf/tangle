@@ -1,6 +1,6 @@
 import { Position, type InternalNode } from '@xyflow/react';
 import type { EdgeKind } from '../../lib/graph';
-import { LANE_GAP, type Lane } from '../../lib/focus';
+import { LANE_GAP, type LinkLanes, type Lane } from '../../lib/focus';
 
 // Stroke width scales with ref count using a log curve: thin for 1, moderate for 20+
 export function edgeStrokeWidth(refCount: number): number {
@@ -139,7 +139,7 @@ function leadOut(sheet: Rect, dir: 1 | -1, shift: number, passed: number, half: 
  * sheets there. Its count stands beside the sheet that is behind. Null when no lane is in the way, or
  * a sheet was dragged so far that there is no way through.
  */
-export function lanePath(source: Rect, target: Rect, shift: number, lanes: { source?: Lane; target?: Lane }): ReturnType<typeof columnPath> {
+export function lanePath(source: Rect, target: Rect, shift: number, lanes: LinkLanes): ReturnType<typeof columnPath> {
   const dir = target.x > source.x ? 1 : -1;
   const passed = (lane: Lane | undefined, way: 1 | -1) => (lane ? (way > 0 ? lane.right : lane.left) : 0);
   const [out, into] = [passed(lanes.source, dir), passed(lanes.target, dir > 0 ? -1 : 1)];
@@ -158,13 +158,18 @@ export function lanePath(source: Rect, target: Rect, shift: number, lanes: { sou
 
 const PATH_STEPS = 40;
 
-/** The points along a link drawn as one cubic curve, `M x y C x y x y x y`; null for any other shape. */
+/** The points along a link drawn as cubic curves end to end, `M x y C x y x y x y C ...`; null for any other shape. */
 function pointsAlong(path: string): ((t: number) => Point) | null {
   const n = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)?.map(Number) ?? [];
-  if (n.length !== 8) return null;
-  return (t) => {
-    const u = 1 - t;
-    const mix = (i: number) => u * u * u * n[i] + 3 * u * u * t * n[i + 2] + 3 * u * t * t * n[i + 4] + t * t * t * n[i + 6];
+  if (n.length < 8 || n.length % 6 !== 2 || path.includes('L')) return null;
+  const curves = (n.length - 2) / 6;
+  return (along) => {
+    const curve = Math.min(curves - 1, Math.floor(along * curves));
+    const t = along * curves - curve, u = 1 - t;
+    const mix = (axis: number) => {
+      const i = curve * 6 + axis;
+      return u * u * u * n[i] + 3 * u * u * t * n[i + 2] + 3 * u * t * t * n[i + 4] + t * t * t * n[i + 6];
+    };
     return { x: mix(0), y: mix(1) };
   };
 }

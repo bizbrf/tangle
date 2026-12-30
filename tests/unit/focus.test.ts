@@ -3,8 +3,8 @@
 import { describe, it, expect } from 'vitest'
 import type { SheetReference, WorkbookFile } from '../../src/types'
 import { buildGraph } from '../../src/lib/graph'
-import { lanePath } from '../../src/components/Graph/edge-helpers'
-import { FOCUS_CARD_H, FOCUS_CARD_W, focusLayout, longestChainThrough } from '../../src/lib/focus'
+import { columnPath, lanePath } from '../../src/components/Graph/edge-helpers'
+import { FOCUS_CARD_H, FOCUS_CARD_W, focusLayout, lanesOnTheWay, longestChainThrough } from '../../src/lib/focus'
 import { CAPSULE_H, CAPSULE_W } from '../../src/lib/islands'
 
 function ref(targetWorkbook: string | null, targetSheet: string): SheetReference {
@@ -160,6 +160,32 @@ describe('long focus columns', () => {
       }
       expect(through).toBeGreaterThan(count / 3)
     }
+  })
+
+  it('FOC-LANE-03: a link between two sheets of one split column passes only the lanes between them', () => {
+    const { nodes, edges } = star([], entities)
+    const f = focusLayout(nodes, edges, total, 1)
+    const mates = f.nodes.filter((n) => f.lanes.has(n.id))
+    for (const a of mates) for (const b of mates) {
+      if (a.position.x === b.position.x) continue // beside its lane, in the gap
+      const link = lanePath(box(a), box(b), 0, lanesOnTheWay(f, a.id, b.id)!) ?? columnPath(box(a), box(b), 0)!
+      const n = [...link.path.matchAll(/-?[\d.]+/g)].map((m) => Number(m[0]))
+      for (let c = 0; c + 8 <= n.length; c += 6) for (let t = 0; t <= 1; t += 0.05) {
+        const at = (i: number) => (1 - t) ** 3 * n[c + i] + 3 * (1 - t) ** 2 * t * n[c + i + 2] + 3 * (1 - t) * t * t * n[c + i + 4] + t ** 3 * n[c + i + 6]
+        const hit = mates.find((m) => m !== a && m !== b && at(0) > m.position.x && at(0) < m.position.x + CAPSULE_W && at(1) > m.position.y && at(1) < m.position.y + CAPSULE_H)
+        expect(hit?.id, `${a.id} to ${b.id}`).toBeUndefined()
+      }
+    }
+  })
+
+  it('FOC-LANE-04: a step without sheets takes no room and breaks nothing', () => {
+    // F and A read each other, so A stands one step down, and B, which feeds A, two steps up
+    const { nodes, edges } = buildGraph([workbook('Loop.xlsx', { F: [ref(null, 'A')], A: [ref(null, 'F'), ref(null, 'B')], B: [] })])
+    const f = focusLayout(nodes, edges, 'Loop.xlsx::F', 2)
+    expect(f.level.get('Loop.xlsx::B')).toBe(-2)
+    const x = (sheet: string) => f.nodes.find((n) => n.data.sheetName === sheet)!.position.x
+    expect([x('B'), x('F') - CAPSULE_W, x('A') - FOCUS_CARD_W]).toEqual([0, 60, CAPSULE_W + 120])
+    expect(f.labels.feedsX).toBe(0)
   })
 })
 

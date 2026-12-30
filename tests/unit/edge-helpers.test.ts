@@ -271,6 +271,11 @@ describe('placeCounts', () => {
     const { x } = placeCounts([link('a')], [box(-50, 350)], [box(300, 200)]).get('a')!;
     expect(x).toBeGreaterThan(300);
   });
+  it('slides along a link that passes other lanes', () => {
+    const path = 'M0 0 C20 0 20 0 40 0 C130 0 130 0 220 0 C240 0 240 60 260 60';
+    const places = placeCounts([{ id: 'a', path, at: { x: 20, y: 0 }, text: '7' }, { id: 'b', path, at: { x: 20, y: 0 }, text: '12' }], [], []);
+    expect(places.get('b')!.x - places.get('a')!.x).toBeGreaterThan(24);
+  });
   it('stays put when there is no room anywhere', () => {
     expect(placeCounts([link('a')], [box(-50, 500)], []).get('a')).toEqual({ x: 200, y: 0 });
   });

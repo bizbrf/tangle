@@ -8,7 +8,7 @@ import { analyzeCells, boxRange, rangeBox, structuredRanges, type FormulaDeps } 
 
 export { structuredRanges };
 import {
-  CELL_LIKE_SHEET_RE, WorkbookParts, readExternalLinks, readTables, repairSharedFormulas, splitSheetRef,
+  CELL_LIKE_SHEET_RE, WorkbookParts, readExternalLinks, readTables, isBinaryPart, repairSharedFormulas, splitSheetRef,
   type ExternalLink,
 } from './workbookParts';
 import { readObjects, type ObjectRead } from './objectReads';
@@ -946,6 +946,6 @@ function repairCellLikeSheetNames(wb: XLSX.WorkBook, parts: WorkbookParts, exter
   const paths = parts.sheetPaths();
   for (const sheetName of wb.SheetNames) {
     const path = paths.get(sheetName);
-    if (path && wb.Sheets[sheetName]) repairSharedFormulas(parts, path, wb.Sheets[sheetName], [...new Set(cellLike)]);
+    if (path && !isBinaryPart(path) && wb.Sheets[sheetName]) repairSharedFormulas(parts, path, wb.Sheets[sheetName], [...new Set(cellLike)]);
   }
 }

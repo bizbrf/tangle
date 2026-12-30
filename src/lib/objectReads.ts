@@ -3,7 +3,7 @@
 // formats. SheetJS passes them over, so they come from the zip.
 
 import { colToIndex, indexToCol, parseAddress, rewriteReferences } from './shiftFormula';
-import { attr, decodeUriSafe, decodeXml, type WorkbookParts } from './workbookParts';
+import { attr, decodeUriSafe, decodeXml, isBinaryPart, type WorkbookParts } from './workbookParts';
 
 export interface ObjectRead {
   /** What reads, and where it is: `Chart “Revenue” at F2`, `Dropdown list at B2:B9`. */
@@ -25,9 +25,10 @@ export function readObjects(parts: WorkbookParts, sheetPath: string): ObjectRead
   const out: ObjectRead[] = [];
   for (const { type, target } of parts.rels(sheetPath).values()) {
     if (type.endsWith('/drawing')) out.push(...drawingReads(parts, target));
-    else if (type.endsWith('/pivotTable')) out.push(...pivotReads(parts, target));
+    else if (type.endsWith('/pivotTable') && !isBinaryPart(target)) out.push(...pivotReads(parts, target));
   }
-  out.push(...rules(parts.readAfterCells(sheetPath)));
+  // An .xlsb keeps these in binary records, which aren't read
+  if (!isBinaryPart(sheetPath)) out.push(...rules(parts.readAfterCells(sheetPath)));
   return out.filter((object) => object.reads.length > 0);
 }
 

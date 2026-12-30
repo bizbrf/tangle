@@ -1,12 +1,14 @@
 import type * as XLSX from 'xlsx';
 import type { ExcelTable } from '../types';
 import { parseAddress, shiftFormula } from './shiftFormula';
+import { BUNDLE_SHEET, END_BUNDLE_SHEETS, records, wideString } from './xlsbRecords';
 
 // Reads the OOXML parts of an .xlsx that SheetJS Community Edition reads
 // incompletely: worksheet paths, table parts, external-link parts and the raw
 // shared formulas. The parts come from `wb.files`, which SheetJS fills when
-// `read` is called with `bookFiles: true`. A workbook without them (.xls,
-// .xlsb) gives empty results.
+// `read` is called with `bookFiles: true`. An .xls has none and gives empty
+// results; in an .xlsb the sheets and tables are binary, but its drawings and
+// charts are the same XML.
 
 // File entry from SheetJS bookFiles: a string, raw bytes, or a CFB-style
 // object with `.content`.
@@ -81,11 +83,11 @@ export class WorkbookParts {
     return map;
   }
 
-  /** Sheet name → worksheet part path, from xl/workbook.xml. */
+  /** Sheet name → worksheet part path, from xl/workbook.xml, or xl/workbook.bin in an .xlsb. */
   sheetPaths(): Map<string, string> {
     const map = new Map<string, string>();
     const xml = this.read('xl/workbook.xml');
-    if (!xml) return map;
+    if (!xml) return this.binarySheetPaths();
     const rels = this.rels('xl/workbook.xml');
     for (const tag of xml.match(/<(?:\w+:)?sheet\b[^>]*>/g) ?? []) {
       const name = attr(tag, 'name');
@@ -95,7 +97,30 @@ export class WorkbookParts {
     }
     return map;
   }
+
+  private binarySheetPaths(): Map<string, string> {
+    const map = new Map<string, string>();
+    const content = (this.entry('xl/workbook.bin') as CfbEntry | undefined)?.content;
+    if (!content) return map;
+    const rels = this.rels('xl/workbook.bin');
+    try {
+      for (const { type, body } of records(Uint8Array.from(content as ArrayLike<number>))) {
+        if (type === END_BUNDLE_SHEETS) break;
+        if (type !== BUNDLE_SHEET) continue;
+        const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
+        const id = wideString(view, 8); // after its visibility and number
+        const target = rels.get(id.text)?.target;
+        if (target) map.set(wideString(view, id.end).text, target);
+      }
+    } catch {
+      // A damaged list: SheetJS says so if it can't read the workbook, and only what charts read is missed
+    }
+    return map;
+  }
 }
+
+/** Whether a part is one of an .xlsb's binary ones, which hold no XML to look through. */
+export const isBinaryPart = (path: string) => /\.bin$/i.test(path);
 
 /** Resolve a relationship target against the directory of its source part. */
 function resolvePath(dir: string, target: string): string {

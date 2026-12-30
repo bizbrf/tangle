@@ -118,11 +118,16 @@ export function columnPath(source: Rect, target: Rect, shift: number, labelAt = 
   return { path: `M${sx} ${sy} C${mid} ${sy} ${mid} ${ty} ${tx} ${ty}`, label: { x: sx + (tx - sx) * (1.5 * labelAt * (1 - labelAt) + labelAt ** 3), y: sy + (ty - sy) * labelAt * labelAt * (3 - 2 * labelAt) } };
 }
 
+/** How far off the middle of a gap between two sheets of a lane, 18 high, a link runs at most. */
+const IN_GAP_SHIFT = 5;
+
 /** The points a link goes through from the side of a sheet out of its column, along the gaps in the `passed` lanes beside it. */
 function leadOut(sheet: Rect, dir: 1 | -1, shift: number, passed: number, half: number): Point[] {
   let x = dir > 0 ? sheet.x + sheet.width : sheet.x;
-  let y = sheet.y + sheet.height / 2 + shift;
-  const points = [{ x, y }];
+  const middle = sheet.y + sheet.height / 2;
+  const points = [{ x, y: middle + shift }];
+  // Two links side by side stand closer together where they share a gap
+  let y = middle + Math.max(-IN_GAP_SHIFT, Math.min(IN_GAP_SHIFT, shift));
   for (let i = 0; i < passed; i++) {
     x += dir * LANE_GAP;
     // The next lane is half a row off, so its gap is level with the sheet; the one after that isn't

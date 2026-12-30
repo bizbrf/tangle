@@ -141,9 +141,10 @@ describe('long focus columns', () => {
       const at = new Map(f.nodes.map((n) => [n.id, n]))
       const card = { ...at.get(total)!.position, width: FOCUS_CARD_W, height: FOCUS_CARD_H }
       let through = 0
-      for (const e of edges) {
+      const crossed: string[] = []
+      for (const e of edges) for (const shift of [-10, 0, 10]) { // two that read each other are 10 either side
         const rect = (id: string) => (id === total ? card : box(at.get(id)!))
-        const link = lanePath(rect(e.source), rect(e.target), 0, { source: f.lanes.get(e.source), target: f.lanes.get(e.target) })
+        const link = lanePath(rect(e.source), rect(e.target), shift, { source: f.lanes.get(e.source), target: f.lanes.get(e.target) })
         if (!link) continue
         through++
         // The curves' ends, and so the level stretches between them, are outside every other sheet
@@ -154,11 +155,12 @@ describe('long focus columns', () => {
           for (let i = 1; i < points.length; i++) {
             if (points[i].y !== points[i - 1].y) continue
             const [x0, x1] = [points[i - 1].x, points[i].x].sort((p, q) => p - q)
-            expect(x1 > b.x && x0 < b.x + b.width && points[i].y > b.y && points[i].y < b.y + b.height, `${e.id} through ${n.id}`).toBe(false)
+            if (x1 > b.x && x0 < b.x + b.width && points[i].y > b.y - 2 && points[i].y < b.y + b.height + 2) crossed.push(`${e.id} through ${n.id}`)
           }
         }
       }
-      expect(through).toBeGreaterThan(count / 3)
+      expect(crossed).toEqual([])
+      expect(through).toBeGreaterThan(count)
     }
   })
 
@@ -166,16 +168,18 @@ describe('long focus columns', () => {
     const { nodes, edges } = star([], entities)
     const f = focusLayout(nodes, edges, total, 1)
     const mates = f.nodes.filter((n) => f.lanes.has(n.id))
-    for (const a of mates) for (const b of mates) {
+    const crossed: string[] = []
+    for (const a of mates) for (const b of mates) for (const shift of [-10, 0, 10]) {
       if (a.position.x === b.position.x) continue // beside its lane, in the gap
-      const link = lanePath(box(a), box(b), 0, lanesOnTheWay(f, a.id, b.id)!) ?? columnPath(box(a), box(b), 0)!
+      const link = lanePath(box(a), box(b), shift, lanesOnTheWay(f, a.id, b.id)!) ?? columnPath(box(a), box(b), shift)!
       const n = [...link.path.matchAll(/-?[\d.]+/g)].map((m) => Number(m[0]))
       for (let c = 0; c + 8 <= n.length; c += 6) for (let t = 0; t <= 1; t += 0.05) {
         const at = (i: number) => (1 - t) ** 3 * n[c + i] + 3 * (1 - t) ** 2 * t * n[c + i + 2] + 3 * (1 - t) * t * t * n[c + i + 4] + t ** 3 * n[c + i + 6]
         const hit = mates.find((m) => m !== a && m !== b && at(0) > m.position.x && at(0) < m.position.x + CAPSULE_W && at(1) > m.position.y && at(1) < m.position.y + CAPSULE_H)
-        expect(hit?.id, `${a.id} to ${b.id}`).toBeUndefined()
+        if (hit) crossed.push(`${a.id} to ${b.id} through ${hit.id}`)
       }
     }
+    expect(crossed).toEqual([])
   })
 
   it('FOC-LANE-04: a step without sheets takes no room and breaks nothing', () => {

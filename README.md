@@ -86,7 +86,7 @@ Tangle never sends your files anywhere. It does keep a copy in your browser's st
 ## Known limits
 
 - A named range defined through another named range links to the sheets its own formula names.
-- Charts, PivotTables, linked text boxes, dropdown lists and conditional formats are read from `.xlsx` and `.xlsm` files, not from `.xls` or `.xlsb`.
+- Charts and linked text boxes are read from `.xlsx`, `.xlsm` and `.xlsb` files; PivotTables, dropdown lists and conditional formats only from `.xlsx` and `.xlsm`. None are read from `.xls`.
 - Access forms, reports and macros are not read; tables, linked tables and saved queries are.
 
 Found something else? [Open an issue](https://github.com/bizbrf/tangle/issues/new/choose).

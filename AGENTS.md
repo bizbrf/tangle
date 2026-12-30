@@ -48,7 +48,7 @@ src/lib/              the core: plain TypeScript, no React
   graph.ts            WorkbookFile[] → React Flow nodes and edges (`connectSheets`), and the Classic, Layered, force and Radial layouts
   islands.ts          the default layout: one island per workbook, sheets in flow order
   bundles.ts          the shared trunk of links between the same two workbooks' islands, beside the islands in its way, and the curve through it
-  focus.ts            focus columns around one sheet, and the longest chain through it
+  focus.ts            focus columns around one sheet, long ones in lanes, and the longest chain through it
   hubs.ts             sheets with so many links that a count chip stands for them
   matrix.ts           the who-reads-whom grid
   pathfinder.ts       paths between two nodes; sheet loops, and the groups of sheets they run through, in the built edges

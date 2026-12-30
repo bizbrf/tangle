@@ -961,6 +961,12 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       const ahead = (focus.level.get(edge.target) ?? 0) - (focus.level.get(edge.source) ?? 0);
       return ahead > 0 || (ahead === 0 && edge.source < edge.target) ? -TWO_WAY_SHIFT : TWO_WAY_SHIFT;
     };
+    const lanes = (edge: Edge<EdgeData>) => {
+      // Two sheets of one column have nothing between them to pass
+      if (!focus || focus.level.get(edge.source) === focus.level.get(edge.target)) return undefined;
+      const source = focus.lanes.get(edge.source), target = focus.lanes.get(edge.target);
+      return source || target ? { source, target } : undefined;
+    };
     return edges.filter((edge) => {
       // The picked link is drawn even when it is filtered out: a sheet's details list those too
       if (edge.id === selectedEdge?.id) return true;
@@ -1008,7 +1014,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         // A selected sheet's links stay solid; only a path or a cycle being traced moves.
         animated: inCycle || inPath,
         // A lit link leaves its bundle, so it can be followed from sheet to sheet
-        data: { ...edgeData, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized ? undefined : trunks?.get(edge.id), faded: dimmed || dimmedBySelection, ...(focus ? { column: column(edge) } : {}) } as EdgeData,
+        data: { ...edgeData, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized ? undefined : trunks?.get(edge.id), faded: dimmed || dimmedBySelection, ...(focus ? { column: column(edge), lanes: lanes(edge) } : {}) } as EdgeData,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: inCycle ? C.amber : strokeColor,

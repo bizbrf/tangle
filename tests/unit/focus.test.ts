@@ -3,7 +3,9 @@
 import { describe, it, expect } from 'vitest'
 import type { SheetReference, WorkbookFile } from '../../src/types'
 import { buildGraph } from '../../src/lib/graph'
-import { FOCUS_CARD_W, focusLayout, longestChainThrough } from '../../src/lib/focus'
+import { lanePath } from '../../src/components/Graph/edge-helpers'
+import { FOCUS_CARD_H, FOCUS_CARD_W, focusLayout, longestChainThrough } from '../../src/lib/focus'
+import { CAPSULE_H, CAPSULE_W } from '../../src/lib/islands'
 
 function ref(targetWorkbook: string | null, targetSheet: string): SheetReference {
   return { targetWorkbook, targetSheet, cells: ['A1'], formula: `${targetSheet}!A1`, sourceCell: 'B1' }
@@ -99,6 +101,65 @@ describe('focusLayout', () => {
     expect(a.nodes).toHaveLength(nodes.length)
     const pos = (l: typeof a) => Object.fromEntries(l.nodes.map((n) => [n.id, n.position]))
     expect(pos(b)).toEqual(pos(a))
+  })
+})
+
+describe('long focus columns', () => {
+  const entities = Array.from({ length: 25 }, (_, i) => `Entity ${String(i + 1).padStart(2, '0')}`)
+  const star = (feeds: string[], reads: string[]) => buildGraph([workbook('Group.xlsx', {
+    ...Object.fromEntries(feeds.map((s) => [s, []])),
+    Total: feeds.map((s) => ref(null, s)),
+    ...Object.fromEntries(reads.map((s) => [s, [ref(null, 'Total')]])),
+  })])
+  const total = 'Group.xlsx::Total'
+  const box = (n: { position: { x: number; y: number } }) => ({ ...n.position, width: CAPSULE_W, height: CAPSULE_H })
+
+  it('FOC-LANE-01: many sheets stand in lanes in tab order, clear of each other, and a few keep one column', () => {
+    const { nodes, edges } = star(entities, ['Report'])
+    const f = focusLayout(nodes, edges, total, 1)
+    const feeds = f.nodes.filter((n) => f.level.get(n.id) === -1)
+    expect(new Set(feeds.map((n) => n.position.x)).size).toBe(3)
+    expect(Math.max(...feeds.map((n) => n.position.y)) - Math.min(...feeds.map((n) => n.position.y))).toBeLessThan(500)
+    const lanes = new Map(feeds.map((n) => [n.data.sheetName, f.lanes.get(n.id)!]))
+    expect(['Entity 01', 'Entity 02', 'Entity 03'].map((s) => [lanes.get(s)!.left, lanes.get(s)!.right])).toEqual([[0, 2], [1, 1], [2, 0]])
+    for (const a of f.nodes) for (const b of f.nodes) {
+      if (a.id >= b.id) continue
+      const clear = Math.abs(a.position.x - b.position.x) >= CAPSULE_W || Math.abs(a.position.y - b.position.y) >= CAPSULE_H
+      expect(clear, `${a.id} and ${b.id}`).toBe(true)
+    }
+    expect(f.labels.feedsX).toBe(Math.min(...feeds.map((n) => n.position.x)))
+    expect(f.lanes.has('Group.xlsx::Report')).toBe(false)
+    const few = star(entities.slice(0, 9), [])
+    expect(focusLayout(few.nodes, few.edges, total, 1).lanes.size).toBe(0)
+  })
+
+  it.each([12, 25, 60, 200])('FOC-LANE-02: links of %i sheets on either side pass between the sheets', (count) => {
+    const many = Array.from({ length: count }, (_, i) => `S${i} x`)
+    for (const [feeds, reads] of [[many, []], [[], many]]) {
+      const { nodes, edges } = star(feeds, reads)
+      const f = focusLayout(nodes, edges, total, 1)
+      const at = new Map(f.nodes.map((n) => [n.id, n]))
+      const card = { ...at.get(total)!.position, width: FOCUS_CARD_W, height: FOCUS_CARD_H }
+      let through = 0
+      for (const e of edges) {
+        const rect = (id: string) => (id === total ? card : box(at.get(id)!))
+        const link = lanePath(rect(e.source), rect(e.target), 0, { source: f.lanes.get(e.source), target: f.lanes.get(e.target) })
+        if (!link) continue
+        through++
+        // The curves' ends, and so the level stretches between them, are outside every other sheet
+        const points = [...link.path.matchAll(/(-?[\d.]+) (-?[\d.]+)(?= C|$)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
+        for (const n of f.nodes) {
+          if (n.id === e.source || n.id === e.target || n.id === total) continue
+          const b = box(n)
+          for (let i = 1; i < points.length; i++) {
+            if (points[i].y !== points[i - 1].y) continue
+            const [x0, x1] = [points[i - 1].x, points[i].x].sort((p, q) => p - q)
+            expect(x1 > b.x && x0 < b.x + b.width && points[i].y > b.y && points[i].y < b.y + b.height, `${e.id} through ${n.id}`).toBe(false)
+          }
+        }
+      }
+      expect(through).toBeGreaterThan(count / 3)
+    }
   })
 })
 

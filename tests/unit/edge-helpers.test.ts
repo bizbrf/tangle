@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import type { InternalNode } from '@xyflow/react'
 import { Position } from '@xyflow/react'
-import { columnPath, edgeStrokeWidth, edgeAccentColor, getNodeIntersection, getEdgePosition, labelOutside, placeCounts } from '../../src/components/Graph/edge-helpers'
+import { columnPath, lanePath, edgeStrokeWidth, edgeAccentColor, getNodeIntersection, getEdgePosition, labelOutside, placeCounts } from '../../src/components/Graph/edge-helpers'
 
 // ── Helper: build a minimal InternalNode mock ──────────────────────────────
 
@@ -202,6 +202,26 @@ describe('labelOutside', () => {
     expect(labelOutside('M0 0 C133.333 0 266.667 0 400 0', card(-100, 300))!.x).toBeGreaterThan(280)
   })
 })
+
+describe('lanePath', () => {
+  const at = (x: number, y: number) => ({ x, y, width: 176, height: 38 });
+  const lane = (left: number, right: number) => ({ left, right, half: 28 });
+
+  it('goes through the gaps in the lanes beside a sheet, with its count beside the sheet', () => {
+    const link = lanePath(at(0, 0), at(700, 100), 0, { source: lane(0, 2) })!;
+    expect(link.path).toBe('M176 19 C198 19 198 19 220 19 C308 19 308 19 396 19 C418 19 418 47 440 47 C528 47 528 47 616 47 C658 47 658 119 700 119');
+    expect(link.label).toEqual({ x: 198, y: 19 });
+    // The other way round it ends at the sheet
+    const back = lanePath(at(700, 100), at(0, 0), 0, { target: lane(0, 2) })!;
+    expect(back.path).toMatch(/^M700 119 .* 176 19$/);
+    expect(back.label).toEqual({ x: 198, y: 19 });
+  });
+
+  it('is null with no lane in the way, or no way through', () => {
+    expect(lanePath(at(0, 0), at(700, 0), 0, { source: lane(2, 0) })).toBeNull();
+    expect(lanePath(at(0, 0), at(300, 0), 0, { source: lane(0, 2) })).toBeNull();
+  });
+});
 
 describe('columnPath', () => {
   const box = (x: number, y: number) => ({ x, y, width: 180, height: 40 });

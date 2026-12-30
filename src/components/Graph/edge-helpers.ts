@@ -1,5 +1,6 @@
 import { Position, type InternalNode } from '@xyflow/react';
 import type { EdgeKind } from '../../lib/graph';
+import { LANE_GAP, type Lane } from '../../lib/focus';
 
 // Stroke width scales with ref count using a log curve: thin for 1, moderate for 20+
 export function edgeStrokeWidth(refCount: number): number {
@@ -115,6 +116,44 @@ export function columnPath(source: Rect, target: Rect, shift: number, labelAt = 
   const sy = source.y + source.height / 2 + shift, ty = target.y + target.height / 2 + shift;
   const mid = (sx + tx) / 2;
   return { path: `M${sx} ${sy} C${mid} ${sy} ${mid} ${ty} ${tx} ${ty}`, label: { x: sx + (tx - sx) * (1.5 * labelAt * (1 - labelAt) + labelAt ** 3), y: sy + (ty - sy) * labelAt * labelAt * (3 - 2 * labelAt) } };
+}
+
+/** The points a link goes through from the side of a sheet out of its column, along the gaps in the `passed` lanes beside it. */
+function leadOut(sheet: Rect, dir: 1 | -1, shift: number, passed: number, half: number): Point[] {
+  let x = dir > 0 ? sheet.x + sheet.width : sheet.x;
+  let y = sheet.y + sheet.height / 2 + shift;
+  const points = [{ x, y }];
+  for (let i = 0; i < passed; i++) {
+    x += dir * LANE_GAP;
+    // The next lane is half a row off, so its gap is level with the sheet; the one after that isn't
+    if (i > 0) y += half;
+    points.push({ x, y });
+    x += dir * sheet.width;
+    points.push({ x, y });
+  }
+  return points;
+}
+
+/**
+ * columnPath for sheets that may stand behind other lanes of their column: the link passes between the
+ * sheets there. Its count stands beside the sheet that is behind. Null when no lane is in the way, or
+ * a sheet was dragged so far that there is no way through.
+ */
+export function lanePath(source: Rect, target: Rect, shift: number, lanes: { source?: Lane; target?: Lane }): ReturnType<typeof columnPath> {
+  const dir = target.x > source.x ? 1 : -1;
+  const passed = (lane: Lane | undefined, way: 1 | -1) => (lane ? (way > 0 ? lane.right : lane.left) : 0);
+  const [out, into] = [passed(lanes.source, dir), passed(lanes.target, dir > 0 ? -1 : 1)];
+  if (!out && !into) return null;
+  const from = leadOut(source, dir, shift, out, lanes.source?.half ?? 0);
+  const to = leadOut(target, dir > 0 ? -1 : 1, shift, into, lanes.target?.half ?? 0).reverse();
+  if ((to[0].x - from[from.length - 1].x) * dir <= 0) return null;
+  const points = [...from, ...to];
+  const path = points.slice(1).reduce((d, { x, y }, i) => {
+    const before = points[i], mid = (before.x + x) / 2;
+    return `${d} C${mid} ${before.y} ${mid} ${y} ${x} ${y}`;
+  }, `M${points[0].x} ${points[0].y}`);
+  const [end, way] = out ? [points[0], dir] : [points[points.length - 1], -dir];
+  return { path, label: { x: end.x + (way * LANE_GAP) / 2, y: end.y } };
 }
 
 const PATH_STEPS = 40;

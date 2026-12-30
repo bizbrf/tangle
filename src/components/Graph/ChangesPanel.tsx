@@ -11,7 +11,7 @@ function place(change: Change): string {
 /** The old and new formula (or name target, or query SQL), or what happened in words. */
 function Details({ change }: { change: Change }) {
   if (change.before === undefined && change.after === undefined) return <div style={noteStyle}>{change.detail}</div>;
-  const missing = change.kind === 'name' ? 'none' : change.kind === 'own-formula' ? 'no formula that reads cells' : 'a value, or a formula that stays on its sheet';
+  const missing = change.kind === 'name' ? 'none' : change.kind === 'own-formula' ? 'no formula that reads cells' : 'a value, or a formula that isn’t compared';
   const line = (label: string, text: string | undefined) => (
     <div style={{ ...noteStyle, display: 'flex', gap: 6 }}>
       <span style={{ width: 28, flexShrink: 0, color: C.textMuted }}>{label}</span>

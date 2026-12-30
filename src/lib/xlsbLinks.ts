@@ -7,9 +7,9 @@
 
 import * as XLSX from 'xlsx';
 import { decodeUriSafe, WorkbookParts, type ExternalLink } from './workbookParts';
+import { BUNDLE_SHEET, END_BUNDLE_SHEETS, records, wideString } from './xlsbRecords';
 
 // Record types, [MS-XLSB] 2.3
-const BUNDLE_SHEET = 0x9c, END_BUNDLE_SHEETS = 0x90;
 const SUP_BOOK_SRC = 0x163, SUP_SELF = 0x165, SUP_SAME = 0x166, SUP_TABS = 0x167, BEGIN_SUP_BOOK = 0x168, EXTERN_SHEET = 0x16a, SUP_ADDIN = 0x29b;
 
 export interface NumberedXlsb {
@@ -147,27 +147,6 @@ function readLink(zip: ReturnType<typeof XLSX.CFB.read>, parts: WorkbookParts, r
   return { file: stored.split(/[\\/]/).pop() || stored, path: stored, sheetNames, names: new Map() };
 }
 
-interface BinRecord { type: number; start: number; end: number; body: Uint8Array }
-
-/** The records of a binary part: a type and a size, each in 7-bit groups, then the data. */
-function* records(data: Uint8Array): Generator<BinRecord> {
-  for (let at = 0; at < data.length;) {
-    const start = at;
-    let type = data[at++];
-    if (type & 0x80) type = (type & 0x7f) | ((data[at++] & 0x7f) << 7);
-    let size = 0;
-    for (let i = 0; i < 4; i++) {
-      const byte = data[at++];
-      size |= (byte & 0x7f) << (7 * i);
-      if (!(byte & 0x80)) break;
-    }
-    const end = at + size;
-    if (end > data.length) throw new Error('A record runs past the end of its part');
-    yield { type, start, end, body: data.subarray(at, end) };
-    at = end;
-  }
-}
-
 function record(type: number, body: Uint8Array): Uint8Array {
   const head = type < 0x80 ? [type] : [(type & 0x7f) | 0x80, type >> 7];
   let left = body.length;
@@ -189,15 +168,6 @@ function bundleSheet(relId: string, name: string): Uint8Array {
     for (let i = 0; i < text.length; i++, at += 2) view.setUint16(at, text.charCodeAt(i), true);
   }
   return record(BUNDLE_SHEET, body);
-}
-
-function wideString(view: DataView, at: number): { text: string; end: number } {
-  const stored = view.getUint32(at, true);
-  const length = stored === 0xffffffff ? 0 : stored; // no string at all
-  const end = at + 4 + length * 2;
-  let text = '';
-  for (let i = at + 4; i < end; i += 2) text += String.fromCharCode(view.getUint16(i, true));
-  return { text, end };
 }
 
 function join(pieces: Uint8Array[]): Uint8Array {

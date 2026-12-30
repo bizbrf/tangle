@@ -1,7 +1,7 @@
 // Short names that tell apart things sharing a name: the 15 "TB" sheets of 15
 // trial-balance files, or the Oct and Nov versions of one reconciliation.
 
-const EXTENSION_RE = /\.(xlsx|xlsm|xlsb|xls|xltx|xltm|xlam|accdb|mdb)$/i;
+const EXTENSION_RE = /\.(xlsx|xlsm|xlsb|xls|xltx|xltm|xlam|xlt|xla|accdb|mdb)$/i;
 const WORD_RE = /[^\s_\-.,]+/g;
 
 /**

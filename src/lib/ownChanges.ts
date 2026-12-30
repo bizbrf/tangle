@@ -4,7 +4,7 @@
 import type { OwnFormula, OwnFormulas } from '../types';
 import { boxRange, rangeBox, type Box } from './cellGraph';
 import { compactBoxes, copyPattern } from './formulaGroups';
-import { parseAddress, shiftFormula } from './shiftFormula';
+import { indexToCol, parseAddress, shiftFormula } from './shiftFormula';
 
 export interface OwnChange {
   /** A cell, or a range the change runs through. */
@@ -46,6 +46,42 @@ function byPattern(own: OwnFormulas | undefined, linking: ReadonlyMap<string, st
     const known = out.get(key);
     if (known) for (const range of formula.cells) known.ranges.add(range);
     else out.set(key, { formula, ranges: new Set(formula.cells) });
+  }
+  return out;
+}
+
+/** A formula as the copy in one of its cells has it; columns count from 1. */
+function formulaAt({ formula, cell, array }: OwnFormula, col: number, row: number): string {
+  if (array) return formula;
+  const at = parseAddress(cell)!;
+  return shiftFormula(formula, col - 1 - at.col, row - at.row);
+}
+
+/** The formula that reads its own sheet in each of `cells`, where there is one. */
+export function ownFormulasAt(own: OwnFormulas | undefined, cells: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const wanted = new Map(cells.flatMap((cell) => {
+    const at = parseAddress(cell);
+    return at ? [[cell, { c: at.col + 1, r: at.row }] as const] : [];
+  }));
+  if (wanted.size === 0) return out;
+  for (const formula of own?.formulas ?? []) {
+    for (const range of formula.cells) {
+      const box = rangeBox(range)!;
+      // Looks through the range or the cells, whichever are fewer
+      if ((box.c2 - box.c1 + 1) * (box.r2 - box.r1 + 1) < wanted.size) {
+        for (let r = box.r1; r <= box.r2; r++) {
+          for (let c = box.c1; c <= box.c2; c++) {
+            const cell = `${indexToCol(c - 1)}${r}`;
+            if (wanted.has(cell)) out.set(cell, formulaAt(formula, c, r));
+          }
+        }
+      } else {
+        for (const [cell, { c, r }] of wanted) {
+          if (c >= box.c1 && c <= box.c2 && r >= box.r1 && r <= box.r2) out.set(cell, formulaAt(formula, c, r));
+        }
+      }
+    }
   }
   return out;
 }
@@ -109,13 +145,8 @@ export function compareOwn(before: OwnFormulas | undefined, after: OwnFormulas |
     }
   }
 
-  const as = (formula: OwnFormula | undefined, first: Box) => {
-    if (!formula || formula.array) return formula?.formula;
-    const at = parseAddress(formula.cell)!;
-    return shiftFormula(formula.formula, first.c1 - 1 - at.col, first.r1 - at.row);
-  };
   return [...changes.values()]
     .flatMap(({ boxes, ...change }) => compactBoxes(boxes).map((box) => ({ ...change, box })))
     .sort((a, b) => a.box.r1 - b.box.r1 || a.box.c1 - b.box.c1)
-    .map(({ before: was, after: is, box }) => ({ cells: boxRange(box), before: as(was, box), after: as(is, box) }));
+    .map(({ before: was, after: is, box }) => ({ cells: boxRange(box), before: was && formulaAt(was, box.c1, box.r1), after: is && formulaAt(is, box.c1, box.r1) }));
 }

@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import type { InternalNode } from '@xyflow/react'
 import { Position } from '@xyflow/react'
-import { columnPath, edgeStrokeWidth, edgeAccentColor, getNodeIntersection, getEdgePosition, labelOutside, placeCounts } from '../../src/components/Graph/edge-helpers'
+import { columnPath, lanePath, edgeStrokeWidth, edgeAccentColor, getNodeIntersection, getEdgePosition, labelOutside, placeCounts } from '../../src/components/Graph/edge-helpers'
 
 // ── Helper: build a minimal InternalNode mock ──────────────────────────────
 
@@ -203,6 +203,26 @@ describe('labelOutside', () => {
   })
 })
 
+describe('lanePath', () => {
+  const at = (x: number, y: number) => ({ x, y, width: 176, height: 38 });
+  const lane = (left: number, right: number) => ({ left, right, half: 28 });
+
+  it('goes through the gaps in the lanes beside a sheet, with its count beside the sheet', () => {
+    const link = lanePath(at(0, 0), at(700, 100), 0, { source: lane(0, 2) })!;
+    expect(link.path).toBe('M176 19 C198 19 198 19 220 19 C308 19 308 19 396 19 C418 19 418 47 440 47 C528 47 528 47 616 47 C658 47 658 119 700 119');
+    expect(link.label).toEqual({ x: 198, y: 19 });
+    // The other way round it ends at the sheet
+    const back = lanePath(at(700, 100), at(0, 0), 0, { target: lane(0, 2) })!;
+    expect(back.path).toMatch(/^M700 119 .* 176 19$/);
+    expect(back.label).toEqual({ x: 198, y: 19 });
+  });
+
+  it('is null with no lane in the way, or no way through', () => {
+    expect(lanePath(at(0, 0), at(700, 0), 0, { source: lane(2, 0) })).toBeNull();
+    expect(lanePath(at(0, 0), at(300, 0), 0, { source: lane(0, 2) })).toBeNull();
+  });
+});
+
 describe('columnPath', () => {
   const box = (x: number, y: number) => ({ x, y, width: 180, height: 40 });
 
@@ -250,6 +270,11 @@ describe('placeCounts', () => {
   it('would sooner stand on a sheet than on a title', () => {
     const { x } = placeCounts([link('a')], [box(-50, 350)], [box(300, 200)]).get('a')!;
     expect(x).toBeGreaterThan(300);
+  });
+  it('slides along a link that passes other lanes', () => {
+    const path = 'M0 0 C20 0 20 0 40 0 C130 0 130 0 220 0 C240 0 240 60 260 60';
+    const places = placeCounts([{ id: 'a', path, at: { x: 20, y: 0 }, text: '7' }, { id: 'b', path, at: { x: 20, y: 0 }, text: '12' }], [], []);
+    expect(places.get('b')!.x - places.get('a')!.x).toBeGreaterThan(24);
   });
   it('stays put when there is no room anywhere', () => {
     expect(placeCounts([link('a')], [box(-50, 500)], []).get('a')).toEqual({ x: 200, y: 0 });

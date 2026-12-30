@@ -26,7 +26,7 @@ import type { SheetReference, WorkbookFile } from '../../types';
 import { ARC_ROOM, CANVAS_ASPECT, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, PHONE_ASPECT, islandBounds, titleBox, type Island } from '../../lib/islands';
 import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { pointerMoved } from './pointer';
-import { focusLayout, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
+import { focusLayout, lanesOnTheWay, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
 import { parseCells } from '../../lib/cellLinks';
 import { applyLayoutAlgorithm, connectSheets, type NodeData, type EdgeData, type LayoutDirection, type LayoutAlgorithm } from '../../lib/graph';
 import { cycleLinkKeys, detectCycles, findAllPaths, loopGroups, type PathResult } from '../../lib/pathfinder';
@@ -1008,7 +1008,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         // A selected sheet's links stay solid; only a path or a cycle being traced moves.
         animated: inCycle || inPath,
         // A lit link leaves its bundle, so it can be followed from sheet to sheet
-        data: { ...edgeData, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized ? undefined : trunks?.get(edge.id), faded: dimmed || dimmedBySelection, ...(focus ? { column: column(edge) } : {}) } as EdgeData,
+        data: { ...edgeData, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized ? undefined : trunks?.get(edge.id), faded: dimmed || dimmedBySelection, ...(focus ? { column: column(edge), lanes: lanesOnTheWay(focus, edge.source, edge.target) } : {}) } as EdgeData,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: inCycle ? C.amber : strokeColor,

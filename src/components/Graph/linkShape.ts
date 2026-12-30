@@ -3,7 +3,7 @@ import { CARD_H, CARD_W, cardScaleAt, type SheetCardContextValue } from './sheet
 import { bundlePath, type Trunk } from '../../lib/bundles';
 import type { EdgeData } from '../../lib/graph';
 import { FOCUS_CARD_H, FOCUS_CARD_W, type LinkLanes } from '../../lib/focus';
-import { columnPath, lanePath, getNodeIntersection, getEdgePosition, labelOutside, placeCounts, type Rect } from './edge-helpers';
+import { columnPath, countWidth, lanePath, getNodeIntersection, getEdgePosition, labelOutside, placeCounts, type Rect } from './edge-helpers';
 
 /** Half the width of a link's count, with a little air. */
 const LABEL_ROOM = 14;
@@ -58,23 +58,26 @@ type OpenCard = Pick<SheetCardContextValue, 'cardNodeId' | 'focusNodeId' | 'expo
 /** How a link is drawn, and where along it its count and tooltip stand when nothing else is in the way. */
 export function linkShape(source: InternalNode, target: InternalNode, data: EdgeData | undefined, { cardNodeId, focusNodeId, exporting }: OpenCard, cardScale: number): {
   path: string;
-  /** Of a bundled link: its own two ends, off the shared trunk. */
+  /** Of a bundled link: its own two ends, off the shared trunk. In Focus, off the line that a lane's links share. */
   ends?: string;
+  /** In Focus: the stretch along that line, drawn by itself. */
+  shared?: string;
   at: { x: number; y: number };
 } {
   // An exported picture has capsules only
   const cardNode = exporting ? undefined : cardNodeId === source.id ? source : cardNodeId === target.id ? target : undefined;
   const trunk = data?.trunk as Trunk | undefined;
   const bundled = trunk ? bundlePath(rectOf(source), rectOf(target), trunk) : null;
-  // Focus draws its links between columns; the focused sheet stands there as its open card
+  // Focus draws its links between columns; the focused sheet stands there as its open card,
+  // which grows downwards, so a link stays level with the middle it was laid out around
   const shift = data?.column as number | undefined;
   const inColumn = (node: InternalNode) => ({
     ...rectOf(node),
-    ...(node === cardNode && node.id === focusNodeId ? { width: FOCUS_CARD_W * cardScale, height: FOCUS_CARD_H * cardScale } : {}),
+    ...(node === cardNode && node.id === focusNodeId ? { width: FOCUS_CARD_W * cardScale, height: FOCUS_CARD_H } : {}),
   });
   // Its links meet at its side, so their counts stand nearer the other end, clear of each other
   const labelAt = source.id === focusNodeId ? 0.65 : target.id === focusNodeId ? 0.35 : 0.5;
-  const through = shift !== undefined && data?.lanes ? lanePath(inColumn(source), inColumn(target), shift, data.lanes as LinkLanes) : null;
+  const through = shift !== undefined && data?.lanes ? lanePath(inColumn(source), inColumn(target), shift, data.lanes as LinkLanes, countWidth(data.refCount.toLocaleString())) : null;
   const column = through ?? (shift !== undefined ? columnPath(inColumn(source), inColumn(target), shift, labelAt) : null);
   const arc = !bundled && !through ? skipArc(source, target, shift, !!data?.lanes) : null;
   const [path, midX, midY] = (bundled && [bundled.path, bundled.label.x, bundled.label.y] as const) || arc || (column && [column.path, column.label.x, column.label.y] as const) || floatingPath(source, target);
@@ -83,7 +86,7 @@ export function linkShape(source: InternalNode, target: InternalNode, data: Edge
   const card = cardNode && { ...cardNode.internals.positionAbsolute, width: CARD_W * cardScale, height: CARD_H * cardScale };
   const inTheClear = column && !arc && card && (midX > card.x + card.width + LABEL_ROOM || midX < card.x - LABEL_ROOM);
   const clear = card && !inTheClear ? labelOutside(path, card) : null;
-  return { path, ends: bundled?.ends, at: clear ?? { x: midX, y: midY } };
+  return { path, ends: bundled?.ends ?? through?.ends, shared: through?.shared, at: clear ?? { x: midX, y: midY } };
 }
 
 /** A curve between the points where the line from one sheet's middle to the other's leaves each. */

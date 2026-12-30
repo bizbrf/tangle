@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import type { SheetReference, WorkbookFile } from '../../src/types'
 import { buildGraph } from '../../src/lib/graph'
-import { columnPath, lanePath } from '../../src/components/Graph/edge-helpers'
+import { lanePath } from '../../src/components/Graph/edge-helpers'
 import { FOCUS_CARD_H, FOCUS_CARD_W, focusLayout, lanesOnTheWay, longestChainThrough } from '../../src/lib/focus'
 import { CAPSULE_H, CAPSULE_W } from '../../src/lib/islands'
 
@@ -118,10 +118,10 @@ describe('long focus columns', () => {
     const { nodes, edges } = star(entities, ['Report'])
     const f = focusLayout(nodes, edges, total, 1)
     const feeds = f.nodes.filter((n) => f.level.get(n.id) === -1)
-    expect(new Set(feeds.map((n) => n.position.x)).size).toBe(3)
-    expect(Math.max(...feeds.map((n) => n.position.y)) - Math.min(...feeds.map((n) => n.position.y))).toBeLessThan(500)
+    expect(new Set(feeds.map((n) => n.position.x)).size).toBe(2)
+    expect(Math.max(...feeds.map((n) => n.position.y)) - Math.min(...feeds.map((n) => n.position.y))).toBeLessThan(600)
     const lanes = new Map(feeds.map((n) => [n.data.sheetName, f.lanes.get(n.id)!]))
-    expect(['Entity 01', 'Entity 02', 'Entity 03'].map((s) => [lanes.get(s)!.left, lanes.get(s)!.right])).toEqual([[0, 2], [1, 1], [2, 0]])
+    expect(['Entity 01', 'Entity 02', 'Entity 03'].map((s) => lanes.get(s)!.index)).toEqual([0, 1, 0])
     for (const a of f.nodes) for (const b of f.nodes) {
       if (a.id >= b.id) continue
       const clear = Math.abs(a.position.x - b.position.x) >= CAPSULE_W || Math.abs(a.position.y - b.position.y) >= CAPSULE_H
@@ -133,53 +133,73 @@ describe('long focus columns', () => {
     expect(focusLayout(few.nodes, few.edges, total, 1).lanes.size).toBe(0)
   })
 
-  it.each([12, 25, 60, 200])('FOC-LANE-02: links of %i sheets on either side pass between the sheets', (count) => {
+  /** Every sheet, other than the link's own two, that some point of the link lies on. */
+  const crossed = (path: string, own: string[], f: ReturnType<typeof focusLayout>) => {
+    const n = [...path.matchAll(/-?[\d.]+(?:e-?\d+)?/g)].map((m) => Number(m[0]))
+    const hits = new Set<string>()
+    for (let c = 0; c + 8 <= n.length; c += 6) for (let t = 0; t <= 1; t += 0.02) {
+      const at = (i: number) => (1 - t) ** 3 * n[c + i] + 3 * (1 - t) ** 2 * t * n[c + i + 2] + 3 * (1 - t) * t * t * n[c + i + 4] + t ** 3 * n[c + i + 6]
+      const [x, y] = [at(0), at(1)]
+      for (const m of f.nodes) {
+        if (own.includes(m.id)) continue
+        const b = boxIn(m, f)
+        if (x > b.x - 2 && x < b.x + b.width + 2 && y > b.y - 2 && y < b.y + b.height + 2) hits.add(m.id)
+      }
+    }
+    return [...hits]
+  }
+  const boxIn = (n: ReturnType<typeof focusLayout>['nodes'][number], f: ReturnType<typeof focusLayout>) =>
+    (f.level.get(n.id) === 0 ? { ...n.position, width: FOCUS_CARD_W, height: FOCUS_CARD_H } : box(n))
+  const linkIn = (f: ReturnType<typeof focusLayout>, source: string, target: string, shift: number) => {
+    const rect = (id: string) => boxIn(f.nodes.find((n) => n.id === id)!, f)
+    const lanes = lanesOnTheWay(f, source, target)
+    return lanes ? lanePath(rect(source), rect(target), shift, lanes, 28) : null
+  }
+
+  it.each([12, 25, 60, 200])('FOC-LANE-02: links of %i sheets on either side pass behind no sheet', (count) => {
     const many = Array.from({ length: count }, (_, i) => `S${i} x`)
     for (const [feeds, reads] of [[many, []], [[], many]]) {
       const { nodes, edges } = star(feeds, reads)
       const f = focusLayout(nodes, edges, total, 1)
-      const at = new Map(f.nodes.map((n) => [n.id, n]))
-      const card = { ...at.get(total)!.position, width: FOCUS_CARD_W, height: FOCUS_CARD_H }
-      let through = 0
-      const crossed: string[] = []
-      for (const e of edges) for (const shift of [-10, 0, 10]) { // two that read each other are 10 either side
-        const rect = (id: string) => (id === total ? card : box(at.get(id)!))
-        const link = lanePath(rect(e.source), rect(e.target), shift, { source: f.lanes.get(e.source), target: f.lanes.get(e.target) })
-        if (!link) continue
-        through++
-        // The curves' ends, and so the level stretches between them, are outside every other sheet
-        const points = [...link.path.matchAll(/(-?[\d.]+) (-?[\d.]+)(?= C|$)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
-        for (const n of f.nodes) {
-          if (n.id === e.source || n.id === e.target || n.id === total) continue
-          const b = box(n)
-          for (let i = 1; i < points.length; i++) {
-            if (points[i].y !== points[i - 1].y) continue
-            const [x0, x1] = [points[i - 1].x, points[i].x].sort((p, q) => p - q)
-            if (x1 > b.x && x0 < b.x + b.width && points[i].y > b.y - 2 && points[i].y < b.y + b.height + 2) crossed.push(`${e.id} through ${n.id}`)
-          }
-        }
+      const every = Math.ceil(edges.length / 60) * 2 - 1 // of 200 a share will do, from every lane
+      for (const e of edges.filter((_, i) => i % every === 0)) for (const shift of [-10, 0, 10]) { // two that read each other are 10 either side
+        const link = linkIn(f, e.source, e.target, shift)!
+        expect(link.shared).toBeDefined()
+        expect(crossed(link.path, [e.source, e.target], f)).toEqual([])
       }
-      expect(crossed).toEqual([])
-      expect(through).toBeGreaterThan(count)
     }
   })
 
-  it('FOC-LANE-03: a link between two sheets of one split column passes only the lanes between them', () => {
+  it('FOC-LANE-03: a link between two sheets of one split column passes behind no other', () => {
     const { nodes, edges } = star([], entities)
     const f = focusLayout(nodes, edges, total, 1)
     const mates = f.nodes.filter((n) => f.lanes.has(n.id))
-    const crossed: string[] = []
     for (const a of mates) for (const b of mates) for (const shift of [-10, 0, 10]) {
       if (a.position.x === b.position.x) continue // beside its lane, in the gap
-      const link = lanePath(box(a), box(b), shift, lanesOnTheWay(f, a.id, b.id)!) ?? columnPath(box(a), box(b), shift)!
-      const n = [...link.path.matchAll(/-?[\d.]+/g)].map((m) => Number(m[0]))
-      for (let c = 0; c + 8 <= n.length; c += 6) for (let t = 0; t <= 1; t += 0.05) {
-        const at = (i: number) => (1 - t) ** 3 * n[c + i] + 3 * (1 - t) ** 2 * t * n[c + i + 2] + 3 * (1 - t) * t * t * n[c + i + 4] + t ** 3 * n[c + i + 6]
-        const hit = mates.find((m) => m !== a && m !== b && at(0) > m.position.x && at(0) < m.position.x + CAPSULE_W && at(1) > m.position.y && at(1) < m.position.y + CAPSULE_H)
-        if (hit) crossed.push(`${a.id} to ${b.id} through ${hit.id}`)
-      }
+      expect(crossed(linkIn(f, a.id, b.id, shift)!.path, [a.id, b.id], f)).toEqual([])
     }
-    expect(crossed).toEqual([])
+  })
+
+  it('FOC-LANE-05: a link past the focused sheet, or between two split columns, passes behind no sheet', () => {
+    // Every S feeds Total and its own T; every T feeds S's neighbour, and Report reads Total and all the S
+    const n = 14, at = (l: string, i: number) => `${l}${i}`
+    const S = Array.from({ length: n }, (_, i) => at('S', i)), T = Array.from({ length: n }, (_, i) => at('T', i))
+    const { nodes, edges } = buildGraph([workbook('Group.xlsx', {
+      Total: S.map((s) => ref(null, s)),
+      Report: [ref(null, 'Total'), ...S.map((s) => ref(null, s))],
+      ...Object.fromEntries(T.map((t) => [t, []])),
+      ...Object.fromEntries(S.map((s, i) => [s, [ref(null, at('T', i)), ref(null, at('T', (i + 3) % n))]])),
+    })])
+    const f = focusLayout(nodes, edges, 'Group.xlsx::Total', 'all')
+    expect(f.lanes.size).toBe(2 * n)
+    let through = 0
+    for (const e of edges) {
+      const link = linkIn(f, e.source, e.target, 0)
+      if (!link) continue
+      through++
+      expect(crossed(link.path, [e.source, e.target], f), e.id).toEqual([])
+    }
+    expect(through).toBe(4 * n) // all but Total to Report, neither of which is in a lane
   })
 
   it('FOC-LANE-04: a step without sheets takes no room and breaks nothing', () => {

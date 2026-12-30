@@ -1,11 +1,15 @@
-import { memo, useContext, useEffect, useState, useCallback } from 'react';
+import { memo, useContext, useEffect, useState, useCallback, type CSSProperties } from 'react';
 import { EdgeLabelRenderer, useInternalNode, type EdgeProps } from '@xyflow/react';
 import { SheetCardContext, useCardScale } from './sheetCard';
 import { linkShape, useCountPlace } from './linkShape';
 import { pointerMoved } from './pointer';
 import type { EdgeData, NodeData } from '../../lib/graph';
+import type { LinkLanes } from '../../lib/focus';
 import { C, alpha } from './constants';
 import { EDGE_KINDS, edgeAccentColor } from './edge-helpers';
+
+/** The most a line that several of Focus's links share is wide. */
+const SHARED_WIDTH = 3;
 
 const FLOW_STYLE_ID = 'tangle-edge-flow';
 
@@ -48,12 +52,18 @@ function WeightedEdgeImpl({
   const cardScale = useCardScale(cardOpen, card.cardNodeId === card.focusNodeId);
   const place = useCountPlace(id, edgeData?.highlighted === true, card);
   if (!sourceNode || !targetNode) return null;
-  const { path: edgePath, ends, at } = linkShape(sourceNode, targetNode, edgeData, card, cardScale);
+  const { path: edgePath, ends, shared, at } = linkShape(sourceNode, targetNode, edgeData, card, cardScale);
   const bundled = ends !== undefined;
   const { x: labelX, y: labelY } = place ?? at;
 
   const strokeColor = (style?.stroke as string) ?? C.border;
   const strokeWidth = (style?.strokeWidth as number) ?? 1.5;
+  // Pointing at one end of a bundled link shows where it goes along the trunk,
+  // unless a selection, path, cycle or search has faded it
+  const traced = bundled && hovered && !edgeData!.faded;
+  const drawnStyle: CSSProperties = { ...style, ...(traced ? { stroke: edgeAccentColor(edgeData!.edgeKind), strokeWidth: strokeWidth + 1, opacity: 1 } : {}), pointerEvents: 'none' };
+  // The arrow belongs to the stretch that ends at the sheet read into
+  const endsShared = shared !== undefined && !(edgeData!.lanes as LinkLanes).target;
 
   return (
     <>
@@ -72,15 +82,23 @@ function WeightedEdgeImpl({
       />
 
       {/* Base visible edge */}
+      {shared && (
+        <path
+          data-testid="shared-line"
+          d={shared}
+          // One width for all the links on it, and one colour, so the last one drawn doesn't pass for the whole
+          style={{ ...drawnStyle, strokeWidth: Math.min(drawnStyle.strokeWidth as number, SHARED_WIDTH), ...(edgeData!.sharedStroke && !traced && !animated ? { stroke: edgeData!.sharedStroke as string } : {}) }}
+          markerEnd={endsShared ? markerEnd as string : undefined}
+          fill="none"
+        />
+      )}
       <path
         id={id}
         className="react-flow__edge-path"
         data-bundled={bundled ? '' : undefined}
-        d={edgePath}
-        // Pointing at one end of a bundled link shows where it goes along the trunk,
-        // unless a selection, path, cycle or search has faded it
-        style={{ ...style, ...(bundled && hovered && !edgeData!.faded ? { stroke: edgeAccentColor(edgeData!.edgeKind), strokeWidth: strokeWidth + 1, opacity: 1 } : {}), pointerEvents: 'none' }}
-        markerEnd={markerEnd as string}
+        d={shared ? ends : edgePath}
+        style={drawnStyle}
+        markerEnd={endsShared ? undefined : markerEnd as string}
         fill="none"
       />
 

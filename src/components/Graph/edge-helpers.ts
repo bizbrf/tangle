@@ -1,6 +1,6 @@
 import { Position, type InternalNode } from '@xyflow/react';
 import type { EdgeKind } from '../../lib/graph';
-import { LANE_GAP, type LinkLanes, type Lane } from '../../lib/focus';
+import type { LinkLanes } from '../../lib/focus';
 
 // Stroke width scales with ref count using a log curve: thin for 1, moderate for 20+
 export function edgeStrokeWidth(refCount: number): number {
@@ -118,47 +118,90 @@ export function columnPath(source: Rect, target: Rect, shift: number, labelAt = 
   return { path: `M${sx} ${sy} C${mid} ${sy} ${mid} ${ty} ${tx} ${ty}`, label: { x: sx + (tx - sx) * (1.5 * labelAt * (1 - labelAt) + labelAt ** 3), y: sy + (ty - sy) * labelAt * labelAt * (3 - 2 * labelAt) } };
 }
 
-/** How far off the middle of a gap between two sheets of a lane, 18 high, a link runs at most. */
-const IN_GAP_SHIFT = 5;
+/** How round the corners are where a link joins the line it shares. */
+const TURN = 10;
+/** How far a link runs level out of a sheet that is in no lane. */
+const STUB = 20;
+/** How far from the end of a link its count stands, to leave the arrowhead free. */
+const ARROW_LABEL = 22;
+/** The same at its start: halfway to the line it joins. */
+const START_LABEL = 20;
+/** Of the way apart that two sheets' links to each other stand at the sheets: along the shared lines. */
+const SHARED_SHIFT = 0.4;
 
-/** The points a link goes through from the side of a sheet out of its column, along the gaps in the `passed` lanes beside it. */
-function leadOut(sheet: Rect, dir: 1 | -1, shift: number, passed: number, half: number): Point[] {
-  let x = dir > 0 ? sheet.x + sheet.width : sheet.x;
-  const middle = sheet.y + sheet.height / 2;
-  const points = [{ x, y: middle + shift }];
-  // Two links side by side stand closer together where they share a gap
-  let y = middle + Math.max(-IN_GAP_SHIFT, Math.min(IN_GAP_SHIFT, shift));
-  for (let i = 0; i < passed; i++) {
-    x += dir * LANE_GAP;
-    // The next lane is half a row off, so its gap is level with the sheet; the one after that isn't
-    if (i > 0) y += half;
-    points.push({ x, y });
-    x += dir * sheet.width;
-    points.push({ x, y });
+type Curve = [Point, Point, Point, Point];
+
+const drawn = (curves: Curve[]) => curves.reduce((d, [, a, b, end]) => `${d} C${a.x} ${a.y} ${b.x} ${b.y} ${end.x} ${end.y}`, `M${curves[0][0].x} ${curves[0][0].y}`);
+
+/** Straight stretches from point to point with rounded corners, all as curves: every other one is a corner. */
+function rounded(points: Point[]): Curve[] {
+  const p = points.filter((q, i) => i === 0 || Math.hypot(q.x - points[i - 1].x, q.y - points[i - 1].y) > 0.5);
+  const curves: Curve[] = [];
+  let from = p[0];
+  for (let i = 1; i < p.length; i++) {
+    const [before, corner, after] = [p[i - 1], p[i], p[i + 1]];
+    const inLength = Math.hypot(corner.x - before.x, corner.y - before.y);
+    const outLength = after ? Math.hypot(after.x - corner.x, after.y - corner.y) : 0;
+    const r = Math.min(TURN, inLength / 2, outLength / 2);
+    const towards = (q: Point, length: number): Point => ({ x: corner.x + ((q.x - corner.x) * r) / length, y: corner.y + ((q.y - corner.y) * r) / length });
+    const stop = after ? towards(before, inLength) : corner;
+    curves.push([from, from, stop, stop]);
+    if (after) {
+      from = towards(after, outLength);
+      curves.push([stop, corner, corner, from]);
+    }
   }
-  return points;
+  return curves;
+}
+
+/** A link from or to a sheet in a lane. */
+export interface LanePath {
+  path: string;
+  /** Its own stretch at each sheet that stands in a lane, and the stretch it shares with the other links there. */
+  ends?: string;
+  shared?: string;
+  label: Point;
 }
 
 /**
- * columnPath for sheets that may stand behind other lanes of their column: the link passes between the
- * sheets there. Its count stands beside the sheet that is behind. Null when no lane is in the way, or
- * a sheet was dragged so far that there is no way through.
+ * columnPath for sheets in the lanes of a split column: level out of the sheet to the line that the lane's
+ * links share, along it to the gap through the middle of the column, and through that. Its count, `labelWidth`
+ * wide, stands beside the sheet. Null when a sheet was dragged past the line beside it.
  */
-export function lanePath(source: Rect, target: Rect, shift: number, lanes: LinkLanes): ReturnType<typeof columnPath> {
+export function lanePath(source: Rect, target: Rect, shift: number, lanes: LinkLanes, labelWidth: number): LanePath | null {
+  if (source.x < target.x + target.width && target.x < source.x + source.width) return null;
   const dir = target.x > source.x ? 1 : -1;
-  const passed = (lane: Lane | undefined, way: 1 | -1) => (lane ? (way > 0 ? lane.right : lane.left) : 0);
-  const [out, into] = [passed(lanes.source, dir), passed(lanes.target, dir > 0 ? -1 : 1)];
-  if (!out && !into) return null;
-  const from = leadOut(source, dir, shift, out, lanes.source?.half ?? 0);
-  const to = leadOut(target, dir > 0 ? -1 : 1, shift, into, lanes.target?.half ?? 0).reverse();
-  if ((to[0].x - from[from.length - 1].x) * dir <= 0) return null;
-  const points = [...from, ...to];
-  const path = points.slice(1).reduce((d, { x, y }, i) => {
-    const before = points[i], mid = (before.x + x) / 2;
-    return `${d} C${mid} ${before.y} ${mid} ${y} ${x} ${y}`;
-  }, `M${points[0].x} ${points[0].y}`);
-  const [end, way] = out ? [points[0], dir] : [points[points.length - 1], -dir];
-  return { path, label: { x: end.x + (way * LANE_GAP) / 2, y: end.y } };
+  const acrossY = lanes.overY ?? (lanes.source ?? lanes.target)!.channelY;
+  const start = { x: dir > 0 ? source.x + source.width : source.x, y: source.y + source.height / 2 + shift };
+  const end = { x: dir > 0 ? target.x : target.x + target.width, y: target.y + target.height / 2 + shift };
+  const aside = shift * SHARED_SHIFT;
+  // A sheet in no lane, such as the focused one, is entered level with the gap where it reaches that far
+  const level = (sheet: Rect) => acrossY > sheet.y + TURN && acrossY < sheet.y + sheet.height - TURN;
+  if (!lanes.source && level(source)) start.y = acrossY + aside;
+  if (!lanes.target && level(target)) end.y = acrossY + aside;
+  // Two links side by side keep their order around a corner, whichever way each goes
+  const upright = (x: number, fromY: number, toY: number) => x - Math.sign(toY - fromY) * dir * aside;
+  let points: Point[];
+  if (lanes.beside) {
+    const x = upright((start.x + end.x) / 2, start.y, end.y);
+    points = [start, { x, y: start.y }, { x, y: end.y }, end];
+  } else {
+    const across = acrossY + aside;
+    const x0 = upright(lanes.source ? (dir > 0 ? lanes.source.rightX : lanes.source.leftX) : start.x + dir * STUB, start.y, across);
+    const x1 = upright(lanes.target ? (dir > 0 ? lanes.target.leftX : lanes.target.rightX) : end.x - dir * STUB, across, end.y);
+    const inOrder = [start.x, x0, x1, end.x].every((x, i, all) => i === 0 || (x - all[i - 1]) * dir >= (i === 2 ? -Math.abs(2 * aside) - 1 : 1));
+    if (!inOrder) return null;
+    points = [start, { x: x0, y: start.y }, { x: x0, y: across }, { x: x1, y: across }, { x: x1, y: end.y }, end];
+  }
+  const curves = rounded(points);
+  // Beside the sheet in a lane; clear of the arrowhead where the link ends there
+  const label = lanes.source
+    ? { x: start.x + dir * Math.max(labelWidth / 2 + 1, START_LABEL), y: start.y }
+    : { x: end.x - dir * Math.max(labelWidth / 2 + 1, ARROW_LABEL), y: end.y };
+  const own = [lanes.source ? curves[0] : null, lanes.target ? curves[curves.length - 1] : null].flatMap((c) => (c ? [c] : []));
+  const shared = curves.slice(lanes.source ? 1 : 0, lanes.target ? -1 : undefined);
+  if (lanes.beside || shared.length === 0 || curves.length < 3) return { path: drawn(curves), label };
+  return { path: drawn(curves), ends: own.map((c) => drawn([c])).join(' '), shared: drawn(shared), label };
 }
 
 const PATH_STEPS = 40;
@@ -207,9 +250,12 @@ const MAX_PLACED = 150;
 /** A count never slides onto a link's arrowhead, or its very start. */
 const END_STEPS = 4;
 
-/** The room a link's count takes up, for the widest font systems fall back to, with a little air. */
+/** The width of a link's count, for the widest font systems fall back to, with a little air. */
+export const countWidth = (text: string) => 20 + text.length * 7.5;
+
+/** The room a link's count takes up. */
 function countBox({ x, y }: Point, text: string): Rect {
-  const width = 20 + text.length * 7.5, height = 22;
+  const width = countWidth(text), height = 22;
   return { x: x - width / 2, y: y - height / 2, width, height };
 }
 

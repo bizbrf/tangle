@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, type CSSProperties, type Ref } from 'react';
 import { FilePanel, FILE_INPUT_ID, type ReadingProgress, type ReadingTracker } from './components/FilePanel/FilePanel';
 import { GraphView } from './components/Graph/GraphView';
 import { TangleLogo } from './components/ui/TangleLogo';
@@ -13,8 +13,12 @@ import type { WorkbookFile } from './types';
 const SIDEBAR_KEY = 'tangle.sidebar';
 const SIDEBAR_WIDTH = 252;
 
+/** Where a message stands: in the middle, or over a graph in the corner the legend leaves to it, where it covers no sheet. */
+const IN_THE_MIDDLE: CSSProperties = { left: '50%', bottom: 72, transform: 'translateX(-50%)' };
+const inTheCorner = (sidebarOpen: boolean): CSSProperties => ({ left: sidebarOpen ? SIDEBAR_WIDTH + 20 : 24, bottom: 16, maxWidth: 'min(420px, calc(100vw - 396px))' }); // short of the zoom buttons beside an open pane
+
 /** Shows how far the files being read have got, wherever the user dropped them. */
-function ReadingPill({ reading }: { reading: ReadingProgress }) {
+function ReadingPill({ reading, place }: { reading: ReadingProgress; place: CSSProperties }) {
   const { done, total } = reading;
   const label = total === 1 ? 'Reading the file…' : `Reading files: ${done} of ${total}`;
   return (
@@ -23,7 +27,7 @@ function ReadingPill({ reading }: { reading: ReadingProgress }) {
       role="status"
       className="tg-glass flex items-center"
       style={{
-        position: 'absolute', left: '50%', bottom: 72, transform: 'translateX(-50%)', zIndex: 40,
+        position: 'absolute', ...place, zIndex: 40,
         gap: 12, height: 36, padding: '0 16px', borderRadius: 18, fontSize: 12, color: C.textSecondary, whiteSpace: 'nowrap',
       }}
     >
@@ -42,7 +46,7 @@ function ReadingPill({ reading }: { reading: ReadingProgress }) {
 const NOTICE_MS = 8000;
 
 /** Says what the last import couldn't do while the sidebar, which also says it, is closed. */
-function ImportToast({ message, onClose }: { message: ImportMessage; onClose: () => void }) {
+function ImportToast({ message, place, onClose, ref }: { message: ImportMessage; place: CSSProperties; onClose: () => void; ref: Ref<HTMLDivElement> }) {
   const { error, notice } = message;
   // A failed file waits to be read; a notice alone goes by itself
   useEffect(() => {
@@ -52,12 +56,13 @@ function ImportToast({ message, onClose }: { message: ImportMessage; onClose: ()
   }, [error, notice, onClose]);
   return (
     <div
+      ref={ref}
       data-testid="import-toast"
       role={error ? 'alert' : 'status'}
       className="tg-glass flex items-start"
       style={{
-        position: 'absolute', left: '50%', bottom: 72, transform: 'translateX(-50%)', zIndex: 40,
-        width: 'max-content', maxWidth: 'min(420px, calc(100vw - 32px))', boxSizing: 'border-box', gap: 10,
+        position: 'absolute', maxWidth: 'min(420px, calc(100vw - 32px))', ...place, zIndex: 40,
+        width: 'max-content', boxSizing: 'border-box', gap: 10,
         padding: '12px 10px 12px 16px', borderRadius: 18, fontSize: 12, lineHeight: 1.5, color: C.textPrimary, overflowWrap: 'anywhere',
       }}
     >
@@ -272,6 +277,11 @@ export default function App() {
     });
   }, []);
 
+  const toastShown = !reading && !sidebarOpen && (importMessage !== null || storageError !== null);
+  const toastRef = useRef<HTMLDivElement>(null);
+  const inCorner = workbooks.length > 0 && !compact;
+  const place = inCorner ? inTheCorner(sidebarOpen) : IN_THE_MIDDLE;
+
   const sidebarLabel = sidebarOpen ? 'Hide workbooks' : 'Show workbooks';
 
   return (
@@ -296,11 +306,15 @@ export default function App() {
           hiddenFiles={hiddenFiles}
           onToggleHidden={handleToggleHidden}
           sidebarOpen={sidebarOpen}
+          noticeRef={toastRef}
+          noticeShown={inCorner && (reading !== null || toastShown)}
         />
       </div>
 
-      {reading ? <ReadingPill reading={reading} /> : !sidebarOpen && (importMessage || storageError) && (
+      {reading ? <ReadingPill reading={reading} place={place} /> : toastShown && (
         <ImportToast
+          ref={toastRef}
+          place={place}
           message={{ error: [importMessage?.error, storageError].filter(Boolean).join('\n') || null, notice: importMessage?.notice ?? null }}
           onClose={closeToast}
         />

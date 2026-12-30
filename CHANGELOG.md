@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **See what a broken cell affects.** Click a cell in **Problems** or **Changes**, and its sheet opens with that cell looked up: the formulas that read it, and what it reads.
 - **From a sheet to the formulas behind its links.** In a sheet's details, click the count beside a sheet it reads or feeds to open that link and its formulas.
 - **See what changed in a new version.** Drop a newer version of a workbook that is already loaded, and a **Changes** pane lists what is different: sheets added, removed or hidden, links that are new or gone, changed formulas with the old and new one side by side, and changed names. A formula changed all the way down a column is one line, also when it reads another sheet or file. Click a row to go to its sheet, or save the list as CSV. A row or column that was added or removed is one line too: formulas that only moved with it, or read cells that did, aren't listed. **Changes in new versions** under Statistics opens it again. Values aren't compared.
-- **Templates and add-ins open.** Tangle now takes `.xltx`, `.xltm` and `.xlam` files, which it used to turn away, and links a workbook to one it reads.
+- **Templates and add-ins open.** Tangle now takes `.xltx`, `.xltm` and `.xlam` files, and the older `.xlt` and `.xla`, which it used to turn away, and links a workbook to one it reads.
 
 ### Changed
 

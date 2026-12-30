@@ -85,12 +85,19 @@ test('E2E-105: replacing a workbook shows what changed in it', async ({ page }) 
   await panel.getByTestId('changes-export').click()
   expect((await download).suggestedFilename()).toMatch(/^tangle-changes.*\.csv$/)
 
+  // The changed sheets wear their number of changes while the list is open
+  const mark = (sheet: string) => page.getByTestId('sheet-node').filter({ hasText: sheet }).getByTestId('changed-mark')
+  await expect(mark('Model')).toHaveText('2')
+  await expect(mark('Report')).toBeVisible()
+  await expect(mark('Inputs')).toHaveCount(0)
+
   // A row goes to its sheet, and Statistics leads back to the list
   await panel.getByRole('button', { name: /Model!B2/ }).click()
   await expect(page.locator('.react-flow__node.selected').filter({ hasText: 'Model' })).toHaveCount(1)
   await expect(page.getByTestId('cell-read-by')).toContainText('Model!B2')
   await page.getByTestId('detail-panel-close').click()
   await panel.getByRole('button', { name: 'Hide changes' }).click()
+  await expect(page.getByTestId('changed-mark')).toHaveCount(0)
   await page.getByTestId('stats-toggle').click()
   await page.getByRole('button', { name: /Changes in new versions/ }).click()
   await expect(panel).toBeVisible()

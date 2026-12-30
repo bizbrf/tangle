@@ -55,7 +55,7 @@ import { bundleLinks } from '../../lib/bundles';
 import { findHubs, type HubCount } from '../../lib/hubs';
 import { linksToCsv } from '../../lib/linksCsv';
 import { searchModel, type SearchResult } from '../../lib/search';
-import { changesToCsv, type VersionChanges } from '../../lib/changes';
+import { changedSheets, changesToCsv, type VersionChanges } from '../../lib/changes';
 import { findProblems, problemsToCsv } from '../../lib/problems';
 import { EDGE_KINDS } from './edge-helpers';
 import { viewportForBounds } from './fitViewport';
@@ -118,6 +118,7 @@ const HUB_REST_OPACITY = 0.24;
 /** How far from a sheet's middle each of the two links of sheets that read each other stands in Focus. */
 const TWO_WAY_SHIFT = 10;
 const NO_CHANGES: VersionChanges[] = [];
+const NOT_CHANGED = new Map<string, number>();
 const NO_HUBS: Map<string, HubCount> = new Map();
 
 type Px = `${number}px`;
@@ -1119,6 +1120,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   }, [edges]);
 
   const titles = useMemo(() => (islandsShown ? islands.map(titleBox) : []), [islandsShown, islands]);
+  const changed = useMemo(() => (pane === 'changes' ? changedSheets(changes) : NOT_CHANGED), [pane, changes]);
   const sheetCard = useMemo<SheetCardContextValue>(() => ({
     cardNodeId: selectedNodes.length === 1 ? selectedNodes[0].id : null,
     focusNodeId,
@@ -1128,8 +1130,9 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     exporting,
     rightInset: paneRight ? paneRight + 16 : 8,
     hubs: hubs?.counts ?? NO_HUBS,
+    changed,
     titles,
-  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, exporting, paneRight, hubs, titles]);
+  }), [selectedNodes, focusNodeId, islandsShown, clearSelection, focusOn, exporting, paneRight, hubs, changed, titles]);
 
   // Islands whose sheets are all dimmed fade with them.
   const dimmedIslands = useMemo(() => {

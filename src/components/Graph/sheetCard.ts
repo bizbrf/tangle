@@ -61,6 +61,8 @@ export interface SheetCardContextValue {
   exporting: boolean;
   /** Hubs whose resting links are faded to a count chip. */
   hubs: Map<string, HubCount>;
+  /** While the Changes pane is open, how many of its changes are on each sheet. */
+  changed: Map<string, number>;
   /** Where the islands' titles stand; link counts keep off them. */
   titles: Rect[];
 }
@@ -74,5 +76,6 @@ export const SheetCardContext = createContext<SheetCardContextValue>({
   rightInset: 0,
   exporting: false,
   hubs: new Map(),
+  changed: new Map(),
   titles: [],
 });

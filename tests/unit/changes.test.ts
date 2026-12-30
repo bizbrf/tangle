@@ -1,7 +1,7 @@
 // What differs between two versions of a workbook.
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
-import { changesToCsv, compareVersions, type Change } from '../../src/lib/changes';
+import { changedSheets, changesToCsv, compareVersions, type Change } from '../../src/lib/changes';
 import { rangeBox } from '../../src/lib/cellGraph';
 import { OwnFormulaList } from '../../src/lib/ownFormulas';
 import { parseWorkbookFromBuffer } from '../../src/lib/parser';
@@ -252,6 +252,19 @@ describe('formulas within a sheet', () => {
         expect([c.before, c.after]).toEqual([a.get(first)?.slice(1), b.get(first)?.slice(1)]);
       }
     }
+  });
+});
+
+describe('changedSheets', () => {
+  it('counts the changes on each sheet of the new version, and leaves out sheets that are gone and names', () => {
+    const before = parse((b) => { base(b); b.sheet('Old').set('A1', '=Inputs!A1'); });
+    const next = parse((b) => {
+      b.sheet('Inputs').set('A1', 1).set('A2', 2);
+      b.sheet('Model').set('B2', '=Inputs!A2*2').set('B3', '=B2+1');
+    });
+    const changes = compareVersions(before, next);
+    expect(changes.some((c) => c.sheet === 'Old')).toBe(true);
+    expect([...changedSheets([{ workbook: 'Plan.xlsx', changes }])]).toEqual([['Plan.xlsx::Model', 1]]);
   });
 });
 

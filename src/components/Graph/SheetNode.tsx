@@ -66,6 +66,9 @@ const nameStyle: CSSProperties = {
   overflow: 'hidden', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2,
 };
 
+/** With the file's name under it, a sheet's name keeps to one line. */
+const oneLine: CSSProperties = { display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
+
 /** The name with places it may wrap: after _ - and ., and where camelCase starts a word (qryUnmapped|Accounts). */
 function breakable(name: string) {
   return name.split(/(?<=[_.-])(?=.)|(?<=\p{Ll})(?=\p{Lu})/u).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
@@ -125,14 +128,15 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const focused = card.focusNodeId === id;
   const hub = card.hubs.get(id);
 
+  // Off the islands, a sheet whose name others share says which file it is in
+  const hint = card.onIslands ? undefined : data.nameHint;
+
   const row = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: CAPSULE_H, padding: '0 14px', boxSizing: 'border-box' }}>
       <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: kind === 'table' || kind === 'named-range' ? 2 : '50%', flexShrink: 0, background: accent }} />
-      <span title={data.nameHint ? `${title} · ${data.workbookName}` : title} style={{ flex: 1, minWidth: 0, display: 'flex', gap: 5, alignItems: 'baseline', whiteSpace: 'nowrap', overflow: 'hidden' }}>
-        <span data-testid="sheet-name" style={{ ...nameStyle, color: C.textPrimary }}>{breakable(title)}</span>
-        {data.nameHint && !card.onIslands && (
-          <span data-testid="name-hint" style={{ minWidth: 24, flexShrink: 3, overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 11, fontWeight: 500, color: C.textMuted }}>{data.nameHint}</span>
-        )}
+      <span title={data.nameHint ? `${title} · ${data.workbookName}` : title} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <span data-testid="sheet-name" style={{ ...nameStyle, ...(hint ? oneLine : {}), color: C.textPrimary }}>{hint ? title : breakable(title)}</span>
+        {hint && <span data-testid="name-hint" style={{ ...oneLine, fontSize: 10.5, lineHeight: 1.2, fontWeight: 500, color: C.textMuted }}>{hint}</span>}
       </span>
       {badge && <span style={{ fontSize: 12, color: C.textMuted, fontVariantNumeric: 'tabular-nums' }}>{badge}</span>}
     </div>

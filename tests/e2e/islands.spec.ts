@@ -186,7 +186,12 @@ test('E2E-83: repeated sheet names say their file in Focus, not on islands', asy
   await expect(page.getByTestId('name-hint')).toHaveCount(0)
   await page.getByTestId('sheet-node').filter({ hasText: 'GL Export' }).click()
   await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
-  await expect(page.getByTestId('name-hint').filter({ hasText: 'Actuals' }).first()).toBeVisible()
+  const hint = page.getByTestId('name-hint').filter({ hasText: 'Actuals' }).first()
+  await expect(hint).toBeVisible()
+  // The file goes under the sheet's name, so neither squeezes the other
+  const name = hint.locator('xpath=preceding-sibling::*[@data-testid="sheet-name"]')
+  const bottom = await name.evaluate((el) => el.getBoundingClientRect().bottom)
+  expect(await hint.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(bottom - 1)
 })
 
 // E2E-82: On a busy graph a hub's fan of links fades behind a count, and lights up on hover.

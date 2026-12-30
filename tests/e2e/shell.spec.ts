@@ -55,3 +55,36 @@ test('E2E-96: a failed import is reported while the sidebar is closed', async ({
   await toast.getByRole('button', { name: 'Dismiss' }).click()
   await expect(toast).toHaveCount(0)
 })
+
+// E2E-125: A message about an import stands in the legend's place, clear of every sheet, and gives it back.
+test('E2E-125: an import message covers no sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  const files = ['Assumptions', 'Claims-Data', 'Reserving-Model', 'Board-Exhibits'].map((name) => fixturePath(`models/actuarial-reserving/${name}.xlsx`))
+  const input = page.locator('input[type="file"]')
+  await input.setInputFiles(files)
+  await waitForNodes(page)
+  await expect(page.getByTestId('legend')).toBeVisible()
+  await input.setInputFiles([files[1]])
+  const toast = page.getByTestId('import-toast')
+  await expect(toast).toContainText('Claims-Data.xlsx')
+  await expect(page.getByTestId('legend')).toHaveCount(0)
+  const measure = () => page.evaluate(() => {
+    const rect = (el: Element) => el.getBoundingClientRect()
+    const t = rect(document.querySelector('[data-testid="import-toast"]')!)
+    const sheets = [...document.querySelectorAll('[data-testid="sheet-node"]')].map(rect)
+    return { box: t.height, covered: sheets.filter((s) => s.right > t.left && s.left < t.right && s.bottom > t.top && s.top < t.bottom).length }
+  })
+  const line = await measure()
+  expect(line.box).toBeGreaterThan(20)
+  expect(line.covered).toBe(0)
+
+  // One of many lines gets more room, though no file was added
+  const junk = Array.from({ length: 14 }, (_, i) => ({ name: `Quarterly forecast by department ${i + 1}.xlsx`, mimeType: 'application/octet-stream', buffer: Buffer.from('not a zip at all') }))
+  await input.setInputFiles(junk)
+  await expect(toast).toContainText('Quarterly forecast')
+  await expect.poll(async () => (await measure()).box).toBeGreaterThan(90)
+  await expect.poll(async () => (await measure()).covered).toBe(0)
+  await toast.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(page.getByTestId('legend')).toBeVisible()
+})

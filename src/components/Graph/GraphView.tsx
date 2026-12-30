@@ -95,6 +95,9 @@ interface GraphViewProps {
   onToggleHidden?: (workbookName: string) => void;
   /** The workbook sidebar floats over the left of the canvas while it is open. */
   sidebarOpen?: boolean;
+  /** A message stands in the legend's place, this high. */
+  noticeShown?: boolean;
+  noticeHeight?: number;
 }
 
 /** The right-hand pane: the selection's details, or Statistics when nothing is selected. */
@@ -117,6 +120,11 @@ const BUSY_REST_OPACITY = 0.7;
 const HUB_REST_OPACITY = 0.24;
 /** How far from a sheet's middle each of the two links of sheets that read each other stands in Focus. */
 const TWO_WAY_SHIFT = 10;
+/** Focus's strip at the bottom, the margin under it and a little above. */
+const STRIP_FADE = 96;
+/** What a fit leaves free at the bottom for the legend, and what a message there needs around it. */
+const LEGEND_ROOM = 72;
+const NOTICE_MARGIN = 28;
 const NO_CHANGES: VersionChanges[] = [];
 const NOT_CHANGED = new Map<string, number>();
 const NO_HUBS: Map<string, HubCount> = new Map();
@@ -188,7 +196,7 @@ function IslandLayer({ islands, dimmed }: { islands: Island[]; dimmed: Set<strin
   );
 }
 /** Column headings for Focus: what feeds the sheet, what reads from it, and the rest. */
-function FocusLabels({ labels }: { labels: FocusLayout['labels'] }) {
+function FocusLabels({ labels, parked }: { labels: FocusLayout['labels']; parked: number }) {
   const style = (x: number, y: number): CSSProperties => ({
     position: 'absolute', transform: `translate(${x}px, ${y}px)`, zIndex: -1, pointerEvents: 'none',
     fontSize: 11, fontWeight: 600, letterSpacing: 0.4, textTransform: 'uppercase', color: C.textMuted, whiteSpace: 'nowrap',
@@ -197,7 +205,7 @@ function FocusLabels({ labels }: { labels: FocusLayout['labels'] }) {
     <ViewportPortal>
       {labels.feedsX !== null && <div data-testid="focus-label" style={style(labels.feedsX, labels.top)}>Feeds it</div>}
       {labels.readsX !== null && <div data-testid="focus-label" style={style(labels.readsX, labels.top)}>Reads from it</div>}
-      {labels.parkedY !== null && <div data-testid="focus-label" style={style(0, labels.parkedY)}>Not connected</div>}
+      {labels.parkedY !== null && <div data-testid="focus-label" style={style(0, labels.parkedY)}>Not connected · {parked}</div>}
     </ViewportPortal>
   );
 }
@@ -205,7 +213,7 @@ function FocusLabels({ labels }: { labels: FocusLayout['labels'] }) {
 type ViewPadding = { top: Px; right: Px; bottom: Px; left: Px };
 type FitRequest = { nodes?: { id: string }[]; padding: ViewPadding; maxZoom?: number; duration?: number; /** Canvas y of a heading above the nodes, to keep in view too. */ headingY?: number; /** Canvas y to show down to when that takes a little less zoom at most. */ showToY?: number };
 
-function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, openedSheet = null, onHighlightClear, hiddenFiles, onToggleHidden, sidebarOpen = false }: GraphViewProps) {
+function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, openedSheet = null, onHighlightClear, hiddenFiles, onToggleHidden, sidebarOpen = false, noticeShown = false, noticeHeight = 0 }: GraphViewProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<NodeData>>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge<EdgeData>>([]);
   const [selectedNodes, setSelectedNodes] = useState<Node<NodeData>[]>([]);
@@ -302,7 +310,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   const viewPadding = useMemo<ViewPadding>(() => ({
     top: `${headerBottom + (compact || short ? 12 : 24) + islandTop}px`,
     right: `${paneRight + (compact ? 12 : 40 + islandSide)}px`,
-    bottom: `${paneBottom + (compact || short ? 24 : 72) + islandSide}px`,
+    bottom: `${paneBottom + (compact || short ? 24 : LEGEND_ROOM) + islandSide}px`,
     left: `${canvasLeft + (compact ? 4 : 16 + islandSide)}px`,
   }), [compact, short, headerBottom, paneRight, paneBottom, canvasLeft, islandTop, islandSide]);
   const paddingRef = useRef(viewPadding);
@@ -329,7 +337,9 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     const right = px(request.padding.right), left = px(request.padding.left);
     // Measured as the fit runs: the filter row may have wrapped, and Focus just added its row and the chain strip
     let top = px(request.padding.top) + chromeBottom() - headerBottom;
-    let bottom = Math.max(px(request.padding.bottom), (focusChainRef.current?.offsetHeight ?? 0) + 32);
+    // The islands' room at the sides is taken off again below
+    const noticeRoom = noticeHeight ? noticeHeight + NOTICE_MARGIN + (islandRoomRef.current.shown ? islandRoomRef.current.side : 0) : 0;
+    let bottom = Math.max(px(request.padding.bottom), (focusChainRef.current?.offsetHeight ?? 0) + 32, noticeRoom);
     let bounds = getNodesBounds(shown);
     if (request.headingY !== undefined && request.headingY < bounds.y) {
       bounds = { ...bounds, y: request.headingY, height: bounds.y + bounds.height - request.headingY };
@@ -357,7 +367,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       request.showToY,
     );
     setViewport(viewport, { duration: request.duration });
-  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom, headerBottom]);
+  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom, headerBottom, noticeHeight]);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const reorganizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The algorithm drives the toolbar; the ref also holds the seed so a rebuilt
@@ -630,6 +640,12 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     fitEnabledRef.current = fitEnabled;
     if (fitEnabled) fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 300 });
   }, [fitEnabled, fitView]);
+
+  // A message of several lines needs more room than a fit leaves
+  useEffect(() => {
+    const shown = shownFitRef.current;
+    if (noticeHeight + NOTICE_MARGIN > LEGEND_ROOM && shown && fitEnabledRef.current) fitView({ ...shown, padding: paddingRef.current, duration: 200 });
+  }, [noticeHeight, fitView]);
 
   // Opening or closing the sidebar changes the free canvas; refit to it when auto-fit is on.
   useEffect(() => {
@@ -962,6 +978,9 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       const ahead = (focus.level.get(edge.target) ?? 0) - (focus.level.get(edge.source) ?? 0);
       return ahead > 0 || (ahead === 0 && edge.source < edge.target) ? -TWO_WAY_SHIFT : TWO_WAY_SHIFT;
     };
+    // The lit links that run together in Focus: of several kinds, their shared line takes the colour of none
+    const litKinds = new Set(focus ? edges.filter((e) => (selectedNodeIds.has(e.source) || selectedNodeIds.has(e.target)) && lanesOnTheWay(focus, e.source, e.target)).map((e) => e.data?.edgeKind) : []);
+    const sharedStroke = litKinds.size > 1 ? C.textMuted : undefined;
     return edges.filter((edge) => {
       // The picked link is drawn even when it is filtered out: a sheet's details list those too
       if (edge.id === selectedEdge?.id) return true;
@@ -995,6 +1014,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       const glowColor = edgeAccentColor(kind);
       const arrowSize = Math.max(6, Math.min(6 + (baseWidth - 1.2) * 0.3, 8));
 
+      const lanes = focus ? lanesOnTheWay(focus, edge.source, edge.target) : undefined;
       const dimmedBySelection = (hasSelection || peekId !== null) && !highlight;
       return {
         ...edge,
@@ -1009,10 +1029,10 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         // A selected sheet's links stay solid; only a path or a cycle being traced moves.
         animated: inCycle || inPath,
         // A lit link leaves its bundle, so it can be followed from sheet to sheet
-        data: { ...edgeData, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized ? undefined : trunks?.get(edge.id), faded: dimmed || dimmedBySelection, ...(focus ? { column: column(edge), lanes: lanesOnTheWay(focus, edge.source, edge.target) } : {}) } as EdgeData,
+        data: { ...edgeData, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized ? undefined : trunks?.get(edge.id), faded: dimmed || dimmedBySelection, ...(focus ? { column: column(edge), lanes, sharedStroke } : {}) } as EdgeData,
         markerEnd: {
           type: MarkerType.ArrowClosed,
-          color: inCycle ? C.amber : strokeColor,
+          color: inCycle ? C.amber : lanes && !lanes.target && !inPath ? sharedStroke ?? strokeColor : strokeColor,
           width: arrowSize,
           height: arrowSize,
         },
@@ -1191,7 +1211,11 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       >
         <Background variant={BackgroundVariant.Dots} color={'var(--tg-canvas-pattern)'} gap={22} size={1} />
         {islandsShown && <IslandLayer islands={islands} dimmed={dimmedIslands} />}
-        {focus && <FocusLabels labels={focus.labels} />}
+        {focus && <FocusLabels labels={focus.labels} parked={focus.parked.size} />}
+        {/* Sheets further down than the strip at the bottom fade out, instead of showing cut off around it. Under the zoom buttons. */}
+        {focus && !(compact && paneOpen) && (
+          <div aria-hidden="true" data-testid="strip-fade" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: STRIP_FADE, zIndex: 4, pointerEvents: 'none', background: C.bg, maskImage: 'linear-gradient(to top, black 80%, transparent)', WebkitMaskImage: 'linear-gradient(to top, black 80%, transparent)' }} />
+        )}
         {/* Over a phone's open sheet they would sit on the selected card; fingers pan and zoom there */}
         {!(compact && paneOpen) && <Controls
           position="bottom-right"
@@ -1225,7 +1249,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
             compact={compact}
             pinHeading={!compact && !short}
             style={{
-              position: 'absolute', top: Math.max(headerBottom, filterRowBottom + 8), bottom: compact ? paneBottom + 8 : 16, left: canvasLeft,
+              position: 'absolute', top: Math.max(headerBottom, filterRowBottom + 8), bottom: compact ? paneBottom + 8 : noticeShown ? Math.max(LEGEND_ROOM, noticeHeight + NOTICE_MARGIN) : 16, left: canvasLeft,
               right: paneRight ? paneRight + 32 : compact ? 8 : 16, transition: slide,
             }}
           />
@@ -1367,7 +1391,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       </div>
 
       {/* A phone has no room for these over an open pane, and its filters already show the colours */}
-      {viewMode === 'graph' && !(compact && paneOpen) && (focus && focusNodeId ? (
+      {viewMode === 'graph' && !(compact && paneOpen) && !noticeShown && (focus && focusNodeId ? (
         <FocusChain
           ref={focusChainRef}
           steps={focusChain}

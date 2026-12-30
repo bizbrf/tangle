@@ -444,7 +444,7 @@ test('E2E-118: links in Focus run from side to side', async ({ page }) => {
   })
 })
 
-// E2E-124: Twenty-five sheets that feed one stand in lanes that keep them half as large again as one column would, and the links' counts cover none of them.
+// E2E-124: Twenty-five sheets that feed one stand in lanes that keep them half as large again as one column would, and neither the links' counts nor the strip at the bottom cover any.
 test('E2E-124: a long column in Focus splits into lanes', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
   const dir = 'models/group-consolidation'
@@ -457,9 +457,10 @@ test('E2E-124: a long column in Focus splits into lanes', async ({ page }) => {
   await waitForStill(page, '[data-testid="focus-label"]')
 
   const rects = (id: string) => page.getByTestId(id).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
-  const card = (await rects('sheet-node')).reduce((a, b) => (a.height > b.height ? a : b))
-  const feeders = (await rects('sheet-node')).filter((r) => r.right < card.left)
-  expect(feeders.length).toBeGreaterThan(20)
+  const [card] = await rects('sheet-card')
+  const parkedTop = (await rects('focus-label')).at(-1)!.top
+  const feeders = (await rects('sheet-node')).filter((r) => r.right < card.left && r.bottom < parkedTop)
+  expect(feeders).toHaveLength(25)
   expect(Math.min(...feeders.map((r) => r.height))).toBeGreaterThan(20)
   const apart = (a: DOMRect, b: DOMRect) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
   const counts = await rects('link-count')
@@ -467,6 +468,17 @@ test('E2E-124: a long column in Focus splits into lanes', async ({ page }) => {
   counts.forEach((c, i) => {
     for (const other of [...counts.slice(i + 1), ...feeders]) expect(apart(c, other)).toBe(true)
   })
+  const [strip] = await rects('focus-chain')
+  for (const sheet of feeders) expect(sheet.bottom).toBeLessThan(strip.top)
+
+  // Its links share one line per lane; pointing at a sheet's own stretch traces it to the end
+  const lines = page.getByTestId('shared-line')
+  expect(await lines.count()).toBe(feeders.length)
+  const strokes = () => lines.evaluateAll((els) => [...new Set(els.map((el) => (el as SVGPathElement).style.stroke))])
+  expect(await strokes()).toHaveLength(1)
+  await page.mouse.move(counts[0].x + counts[0].width / 2, counts[0].y + counts[0].height / 2, { steps: 3 })
+  await expect(page.getByTestId('link-tooltip')).toBeVisible()
+  await expect(page.getByTestId('traced-line')).toHaveCount(1)
 })
 
 // E2E-101: The Matrix's first column name isn't cut by the corner it stands beside.

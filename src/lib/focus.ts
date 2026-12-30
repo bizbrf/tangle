@@ -13,28 +13,48 @@ const COLUMN_GAP = 60;
 const ROW_STEP = 56;
 /** More sheets than this in one column stand in lanes side by side. */
 const MAX_IN_LANE = 9;
-/** Between two lanes: room for a link to bend, and for its count. */
-export const LANE_GAP = 44;
+/** Between two lanes: room for a link's count and the line that the lane's links share. */
+export const LANE_GAP = 60;
 const LANE_STEP = CAPSULE_W + LANE_GAP;
+const LANE_ROW_STEP = 44;
+/** How far from a lane's sheets the line that its links share runs. */
+const SPINE = 40;
+/** Extra room through the middle of a split column, where the links of its lanes run together. */
+const CHANNEL = 20;
+/** To the left of a split column: room for the line its links share beside the line of the column before. */
+const LANED_COLUMN_GAP = 96;
+/** How far above the highest sheet the links run that pass over a column or the focused sheet. */
+const OVER = 9;
 const PARK_GAP_X = 14;
 const PARK_STEP_Y = 46;
 
-/** Where a sheet stands among the lanes of its column, for the links that pass the lanes beside it. */
+/** Where a sheet stands among the lanes of its column, and where the links of its lane run. In canvas coordinates. */
 export interface Lane {
-  /** How many lanes stand to its left and right. */
-  left: number;
-  right: number;
-  /** Half a row, towards the middle of the column: from the gap in one lane to the gap in the next. */
-  half: number;
+  /** Which lane it is in, from the left. */
+  index: number;
+  /** The upright lines that links share on the lane's left and right. */
+  leftX: number;
+  rightX: number;
+  /** The level line through the middle of the column, where all its lanes leave a gap. */
+  channelY: number;
 }
 
-/** Of a link's two sheets, those that stand in lanes. */
-export interface LinkLanes { source?: Lane; target?: Lane }
+/** Of a link's two sheets, those that stand in lanes, and the way between them. */
+export interface LinkLanes {
+  source?: Lane;
+  target?: Lane;
+  /** Two lanes beside each other share the gap between them. */
+  beside?: boolean;
+  /** The level line above all the sheets, for a link that would otherwise run behind a column or the focused sheet. */
+  overY?: number;
+}
 
 export interface FocusLayout {
   nodes: Node<NodeData>[];
   /** Of the sheets in a column that is split into lanes. */
   lanes: Map<string, Lane>;
+  /** The level line above all the columns, for links past one of them. */
+  overY: number;
   /** Steps from the focused sheet: negative for sheets that feed it, positive for sheets that read from it. */
   level: Map<string, number>;
   /** Sheets with no path to or from the focused one, parked in rows below. */
@@ -120,7 +140,8 @@ function orderColumns(columns: Map<number, string[]>, edges: Edge<EdgeData>[], f
  */
 function laneCount(count: number): number {
   if (count <= MAX_IN_LANE) return 1;
-  const size = (lanes: number) => Math.max((lanes * LANE_STEP + FOCUS_CARD_W + 2 * COLUMN_GAP + CAPSULE_W) / 2, Math.ceil(count / lanes) * ROW_STEP);
+  const height = (lanes: number) => (lanes > 1 ? Math.ceil(count / lanes) * LANE_ROW_STEP + CHANNEL : count * ROW_STEP);
+  const size = (lanes: number) => Math.max((lanes * LANE_STEP + FOCUS_CARD_W + 2 * COLUMN_GAP + CAPSULE_W) / 2, height(lanes));
   let lanes = 1;
   while (size(lanes + 1) < size(lanes)) lanes++;
   return lanes;
@@ -130,7 +151,8 @@ function laneCount(count: number): number {
  * Lays the graph out around one sheet: the sheets that feed it in columns to
  * its left, the sheets that read from it in columns to its right, one column
  * per step, and every other sheet parked in rows underneath. A long column is
- * split into lanes, each half a row off the next, so links pass between the sheets.
+ * split into lanes. Their links run together along each lane and through a gap
+ * in the middle of the column, so none passes behind a sheet.
  */
 export function focusLayout(
   nodes: Node<NodeData>[],
@@ -159,16 +181,20 @@ export function focusLayout(
   const widthOf = (l: number) => (lanesIn.get(l)! - 1) * LANE_STEP + CAPSULE_W;
   // Each column's left side: those that feed the sheet from 0 on, then the sheet, then those that read it
   const columnX = new Map<number, number>();
+  const gapBefore = (l: number) => (lanesIn.get(l)! > 1 ? LANED_COLUMN_GAP : COLUMN_GAP);
   let x = 0;
-  for (const l of feeding) {
+  feeding.forEach((l, i) => {
+    if (i > 0) x += gapBefore(l);
     columnX.set(l, x);
-    x += widthOf(l) + COLUMN_GAP;
-  }
+    x += widthOf(l);
+  });
+  if (feeding.length > 0) x += COLUMN_GAP;
   const focusX = x;
   x += FOCUS_CARD_W;
   for (const l of reading) {
-    columnX.set(l, x + COLUMN_GAP);
-    x += COLUMN_GAP + widthOf(l);
+    x += gapBefore(l);
+    columnX.set(l, x);
+    x += widthOf(l);
   }
   const fullWidth = x;
   const focusY = 0;
@@ -181,14 +207,16 @@ export function focusLayout(
   for (const [l, ids] of columns) {
     const across = lanesIn.get(l)!;
     const rows = Math.ceil(ids.length / across);
-    const height = (rows - 1 + (across > 1 ? 0.5 : 0)) * ROW_STEP;
+    const above = Math.ceil(rows / 2);
     ids.forEach((id, i) => {
       // Along each row, so sheets that belong side by side stay together
-      const lane = i % across;
-      const fromTop = (Math.floor(i / across) + (lane % 2) / 2) * ROW_STEP;
-      const y = midY - CAPSULE_H / 2 - height / 2 + fromTop;
-      position.set(id, { x: columnX.get(l)! + lane * LANE_STEP, y });
-      if (across > 1) lanes.set(id, { left: lane, right: across - 1 - lane, half: fromTop < height / 2 ? ROW_STEP / 2 : -ROW_STEP / 2 });
+      const index = i % across, row = Math.floor(i / across);
+      const x = columnX.get(l)! + index * LANE_STEP;
+      const y = across > 1
+        ? midY + (row - above) * LANE_ROW_STEP + (LANE_ROW_STEP - CAPSULE_H + (row < above ? -CHANNEL : CHANNEL)) / 2
+        : midY - CAPSULE_H / 2 + (row - (rows - 1) / 2) * ROW_STEP;
+      position.set(id, { x, y });
+      if (across > 1) lanes.set(id, { index, leftX: x - SPINE, rightX: x + CAPSULE_W + SPINE, channelY: midY });
       minY = Math.min(minY, y);
       maxY = Math.max(maxY, y + CAPSULE_H);
     });
@@ -213,6 +241,7 @@ export function focusLayout(
   return {
     nodes: nodes.map((n) => ({ ...n, position: position.get(n.id)! })),
     lanes,
+    overY: minY - OVER,
     level,
     parked,
     parkedRowEnd: parked.size > 0 ? parkedY + CAPSULE_H : null,
@@ -225,14 +254,16 @@ export function focusLayout(
   };
 }
 
-/** The lanes a link passes on its way, or undefined when neither sheet stands in a lane. */
-export function lanesOnTheWay({ lanes, level }: Pick<FocusLayout, 'lanes' | 'level'>, sourceId: string, targetId: string): LinkLanes | undefined {
+/** How a link gets past the lanes on its way, or undefined when neither sheet stands in a lane. */
+export function lanesOnTheWay({ lanes, level, overY }: Pick<FocusLayout, 'lanes' | 'level' | 'overY'>, sourceId: string, targetId: string): LinkLanes | undefined {
   const source = lanes.get(sourceId), target = lanes.get(targetId);
-  if (!source && !target) return undefined;
-  if (!source || !target || level.get(sourceId) !== level.get(targetId)) return { source, target };
-  // Within one column only the lanes between the two are in the way
-  const between = Math.max(0, Math.abs(target.left - source.left) - 1);
-  return { source: { ...source, left: between, right: between } };
+  const from = level.get(sourceId), to = level.get(targetId);
+  if ((!source && !target) || from === undefined || to === undefined) return undefined;
+  return {
+    source, target,
+    beside: from === to && Math.abs(source!.index - target!.index) === 1,
+    overY: Math.abs(from - to) > 1 ? overY : undefined,
+  };
 }
 
 /**

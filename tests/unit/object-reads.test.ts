@@ -4,8 +4,8 @@ import { parseCells, traceCells } from '../../src/lib/cellLinks'
 import { groupFormulas } from '../../src/lib/formulaGroups'
 import { buildGraph } from '../../src/lib/graph'
 import { linksToCsv } from '../../src/lib/linksCsv'
-import { parseWorkbookFromBuffer } from '../../src/lib/parser'
-import { findProblems } from '../../src/lib/problems'
+import { MAX_ISSUE_CELLS, parseWorkbookFromBuffer } from '../../src/lib/parser'
+import { findProblems, problemPlace, problemRows } from '../../src/lib/problems'
 import { Book, toXlsx } from '../fixtures/models/xlsx-writer'
 import { dashboardBook } from '../fixtures/dashboard'
 
@@ -99,6 +99,51 @@ describe('charts, PivotTables and linked text boxes', () => {
     expect(trace.readBy.flatMap((l) => l.formulas.flatMap((f) => f.cells))).toEqual(expect.arrayContaining(['Chart “Revenue & cost” at F2', 'Text box at A1']))
     expect(linksToCsv(nodes, edges, (k) => k)).toContain('PivotTable “Ledger” at A30')
     expect(findProblems([book], { circular: [], unchecked: [] }).find((p) => p.kind === 'missing-file')?.detail).toContain('Ledger 2026.xlsx')
+  })
+
+  it('lists a broken chart and a dropdown list that INDIRECT fills under Problems', () => {
+    const odd = dashboardBook()
+    odd.parts['xl/charts/chart1.xml'] = odd.parts['xl/charts/chart1.xml'].replace("'Sales Data'!$B$2:$B$4", '#REF!')
+    const entry = odd.sheets.find((s) => s.name === 'Entry')!
+    entry.rules = '<dataValidations><dataValidation type="list" sqref="C2:C9"><formula1>INDIRECT($A2)</formula1></dataValidation></dataValidations>'
+    const file = parse(odd)
+    const problems = findProblems([file], { circular: [], unchecked: [] }).filter((p) => p.kind === 'broken' || p.kind === 'indirect')
+    expect(problems.map((p) => [p.sheet, p.cell, p.formula])).toEqual([
+      ['Dashboard', 'Chart “Revenue & cost” at F2', '#REF!'],
+      ['Entry', 'Dropdown list at C2:C9', 'INDIRECT($A2)'],
+    ])
+    expect(problemRows(problems).map((row) => row.count)).toEqual([1, 1])
+    expect(problemPlace(problems[0])).toBe('Sales.xlsx › Dashboard (Chart “Revenue & cost” at F2)')
+    expect(file.sheets.map((s) => [s.workload.brokenRefs, s.workload.indirectRefs])).toEqual([[0, 0], [0, 0], [1, 0], [0, 1]])
+  })
+
+  it('counts each thing that is wrong once, and nothing that only looks so', () => {
+    const odd = dashboardBook()
+    const entry = odd.sheets.find((s) => s.name === 'Entry')!
+    entry.extension = ''
+    entry.rules = '<conditionalFormatting sqref="B2:B9"><cfRule type="expression"><formula>B2&gt;#REF!</formula></cfRule><cfRule type="expression"><formula>#REF!+#REF!&gt;0</formula></cfRule></conditionalFormatting>' +
+      '<dataValidations><dataValidation type="list" sqref="C2"><formula1>"INDIRECT(A1),#REF!,Other"</formula1></dataValidation>' +
+      '<dataValidation type="whole" sqref="D2"><formula1>INDIRECT(A2)</formula1><formula2>INDIRECT("Lists!B2")</formula2></dataValidation>' +
+      '<dataValidation type="list" sqref="E2"><formula1>INDIRECT("#REF!A1")</formula1></dataValidation></dataValidations>'
+    const sheet = parse(odd).sheets.find((s) => s.sheetName === 'Entry')!
+    expect(sheet.issues).toEqual([
+      { kind: 'broken', cell: 'Conditional format at B2:B9', formula: 'B2>#REF!' },
+      { kind: 'broken', cell: 'Conditional format at B2:B9', formula: '#REF!+#REF!>0' },
+      { kind: 'indirect', cell: 'Data validation at D2', formula: 'INDIRECT(A2)' },
+      { kind: 'broken', cell: 'Dropdown list at E2', formula: 'INDIRECT("#REF!A1")' },
+    ])
+    expect([sheet.workload.brokenRefs, sheet.workload.indirectRefs]).toEqual([4, 1])
+  })
+
+  it('counts what is past the listing limit, and finds a newer chart whose hidden name is broken', () => {
+    const odd = dashboardBook()
+    const entry = odd.sheets.find((s) => s.name === 'Entry')!
+    entry.rules = `<conditionalFormatting sqref="B2">${Array.from({ length: MAX_ISSUE_CELLS + 2 }, (_, i) => `<cfRule type="expression"><formula>#REF!&gt;${i}</formula></cfRule>`).join('')}</conditionalFormatting>`
+    for (const name of odd.names) if (name.name.startsWith('_xlchart')) name.ref = '#REF!'
+    const file = parse(odd)
+    const sheet = file.sheets.find((s) => s.sheetName === 'Entry')!
+    expect([sheet.issues?.length, sheet.unlistedIssues?.broken, sheet.workload.brokenRefs]).toEqual([MAX_ISSUE_CELLS, 2, MAX_ISSUE_CELLS + 2])
+    expect(file.sheets.find((s) => s.sheetName === 'Dashboard')!.issues?.[0]).toEqual({ kind: 'broken', cell: 'Chart “Bridge” at N2', formula: '#REF!' })
   })
 
   it('names the chart that brought a new link when a version changes', () => {

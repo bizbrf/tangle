@@ -140,6 +140,31 @@ describe('problemRows', () => {
   });
 });
 
+describe('problemRows for circular references', () => {
+  it('shows a loop copied across the months once, and one that runs differently apart', () => {
+    const b = new Book('Model.xlsx');
+    const debt = b.sheet('Debt'), cash = b.sheet('Cash');
+    for (const c of 'CDEFGH') {
+      debt.set(`${c}5`, `=Cash!${c}9*0.05`);
+      cash.set(`${c}8`, `=Debt!${c}5`).set(`${c}9`, c === 'F' ? `=Debt!${c}5+1` : `=${c}8+1`);
+    }
+    // The same shape on another sheet stands apart
+    b.sheet('Tax').set('C5', '=C6').set('C6', '=C5');
+    b.sheet('Fees').set('C5', '=C6').set('C6', '=C5').set('C9', '=C10').set('C10', '=C9');
+    const list = problems(parse(b));
+    expect(list).toHaveLength(9);
+    expect(problemRows(list).map(({ problem: p, count }) => `${p.sheet}!${p.cell} ${count} ${p.detail}`)).toEqual([
+      'Debt!C5:E5 3 Debt!C5 → Cash!C9 → C8 → Debt!C5',
+      'Debt!G5:H5 2 Debt!G5 → Cash!G9 → G8 → Debt!G5',
+      'Debt!F5 1 Debt!F5 → Cash!F9 → Debt!F5',
+      'Tax!C5 1 Tax!C5 → C6 → C5',
+      'Fees!C5 1 Fees!C5 → C6 → C5',
+      'Fees!C9 1 Fees!C9 → C10 → C9',
+    ]);
+    expect(problemsToCsv(list).split('\r\n').filter((l) => l.startsWith('Circular'))).toHaveLength(9);
+  });
+});
+
 describe('where a problem is', () => {
   it('names an Excel cell as Sheet!B3', () => {
     expect(problemPlace({ workbook: 'Book.xlsx', sheet: 'Data', cell: 'B3' })).toBe('Book.xlsx › Data!B3')

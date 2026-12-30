@@ -3,13 +3,14 @@
 // can't be followed, sheets hidden in Excel and files linked to nothing.
 
 import type { WorkbookFile } from '../types';
-import { rangeBox } from './cellGraph';
-import { circularLabel, type CircularResult } from './circular';
-import { groupFormulas } from './formulaGroups';
+import { boxRange, rangeBox, type Box } from './cellGraph';
+import { circularLabel, type CircularCell, type CircularResult } from './circular';
+import { compactBoxes, groupFormulas } from './formulaGroups';
 import { workbooksNamed } from './graph';
 import { pushTo } from './islands';
 import { csvField } from './linksCsv';
 import { maskStringLiterals } from './formulaText';
+import { parseAddress } from './shiftFormula';
 
 export type ProblemKind = 'circular' | 'broken' | 'missing-file' | 'indirect' | 'hidden-sheet' | 'unlinked-file' | 'unchecked';
 
@@ -26,12 +27,14 @@ export interface Problem {
   /** What the pane's row says in place of `detail`, where the heading above it already says the rest. */
   note?: string;
   formula?: string;
+  /** The cells of a circular reference, each reading the next. */
+  loop?: CircularCell[];
 }
 
 /** Each kind's heading and one-line explanation, in the order the list shows them. */
 export const PROBLEM_KINDS: Record<ProblemKind, { label: string; about: string }> = {
   circular: { label: 'Circular references', about: 'A cell depends on itself, so Excel warns and may not calculate it.' },
-  broken: { label: 'Broken references (#REF!)', about: 'A formula or name points at cells that were deleted.' },
+  broken: { label: 'Broken references (#REF!)', about: 'A formula, name, chart or dropdown list points at cells that were deleted.' },
   'missing-file': { label: 'Links to files not loaded', about: 'Formulas or queries read a file you haven’t added, so what it feeds can’t be checked.' },
   indirect: { label: 'INDIRECT not followed', about: 'The address is built when Excel calculates, so Tangle can’t tell what it reads.' },
   'hidden-sheet': { label: 'Sheets hidden in Excel', about: 'Easy to miss when reviewing the workbook. Home › Format › Unhide Sheet shows a hidden sheet; only VBA can show a very hidden one.' },
@@ -48,7 +51,7 @@ export const PROBLEM_KIND_ORDER = Object.keys(PROBLEM_KINDS) as ProblemKind[];
  */
 export function problemPlace(p: Pick<Problem, 'workbook' | 'sheet' | 'cell'>): string {
   if (!p.sheet) return p.workbook;
-  const at = !p.cell ? '' : /^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$/.test(p.cell) ? `!${p.cell}` : ` (${p.cell.replace(/ /g, '\u00a0')})`; // kept whole when the row wraps
+  const at = !p.cell ? '' : /^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$/.test(p.cell) ? `!${p.cell}` : ` (${p.cell.length > 24 ? p.cell : p.cell.replace(/ /g, '\u00a0')})`; // a short one is kept whole when the row wraps
   return `${p.workbook} › ${p.sheet}${at}`;
 }
 
@@ -70,7 +73,7 @@ export function findProblems(workbooks: readonly WorkbookFile[], circular: Circu
 
   for (const ref of circular.circular) {
     const first = ref.cells[0];
-    out.circular.push({ kind: 'circular', workbook: first.workbook, sheet: first.sheet, cell: first.cell, detail: circularLabel(ref) });
+    out.circular.push({ kind: 'circular', workbook: first.workbook, sheet: first.sheet, cell: first.cell, detail: circularLabel(ref), loop: ref.cells });
   }
 
   // Which loaded workbooks each one reads, to find files linked to nothing
@@ -85,7 +88,7 @@ export function findProblems(workbooks: readonly WorkbookFile[], circular: Circu
       for (const issue of sheet.issues ?? []) {
         out[issue.kind].push({
           kind: issue.kind, workbook: wb.name, sheet: sheet.sheetName, cell: issue.cell, formula: issue.formula,
-          detail: issue.kind === 'broken' ? 'The formula has a #REF! error' : 'INDIRECT reads an address built from other cells',
+          detail: issue.kind === 'broken' ? (parseAddress(issue.cell) ? 'The formula has a #REF! error' : 'It reads cells that were deleted (#REF!)') : 'INDIRECT reads an address built from other cells',
           note: `=${issue.formula}`,
         });
       }
@@ -142,17 +145,43 @@ export function findProblems(workbooks: readonly WorkbookFile[], circular: Circu
   return PROBLEM_KIND_ORDER.flatMap((kind) => out[kind]);
 }
 
-/** A row of the pane: a problem, or a range of cells whose formula, one copied across them, has it. */
+/** A row of the pane: a problem, or a range of cells whose formula, one copied across them, has it. For circular references, a range where one loop repeats. */
 export interface ProblemRow {
   /** For a range, as its first cell has it, with the range as its `cell`. */
   problem: Problem;
-  /** How many cells the row stands for. */
+  /** How many cells, or loops, the row stands for. */
   count: number;
+}
+
+const cellCount = ({ c1, c2, r1, r2 }: Box) => (c2 - c1 + 1) * (r2 - r1 + 1);
+
+/** A loop by how its cells lie from the first one, the same in every column or row it was copied to. */
+function loopShape(loop: readonly CircularCell[]): string {
+  const start = parseAddress(loop[0].cell)!;
+  return loop.map(({ workbook, sheet, cell }) => {
+    const at = parseAddress(cell)!;
+    return [workbook, sheet, at.col - start.col, at.row - start.row].join('\u0000');
+  }).join('\u0001');
+}
+
+/** The rows for circular references: a loop copied across the months of a model is one row. */
+function loopRows(problems: readonly Problem[]): ProblemRow[] {
+  const shapes = new Map<string, Map<string, Problem>>();
+  for (const p of problems) {
+    const shape = loopShape(p.loop!);
+    if (!shapes.has(shape)) shapes.set(shape, new Map());
+    shapes.get(shape)!.set(p.cell, p);
+  }
+  return [...shapes.values()].flatMap((copies) => compactBoxes([...copies.keys()].map((cell) => rangeBox(cell)!)).map((box) => {
+    const range = boxRange(box);
+    return { problem: { ...copies.get(range.split(':')[0])!, cell: range }, count: cellCount(box) };
+  }));
 }
 
 /** The rows for problems of one kind. A formula filled down a column is one row; the CSV has one for each cell. */
 export function problemRows(problems: readonly Problem[]): ProblemRow[] {
-  const inCell = (p: Problem) => (p.kind === 'broken' || p.kind === 'indirect') && p.cell !== '' && p.formula !== undefined;
+  if (problems.length > 0 && problems.every((p) => p.loop)) return loopRows(problems);
+  const inCell = (p: Problem) => (p.kind === 'broken' || p.kind === 'indirect') && parseAddress(p.cell) !== null && p.formula !== undefined;
   const sheetOf = (p: Problem) => `${p.workbook}\u0000${p.sheet}`;
   const bySheet = new Map<string, Problem[]>();
   for (const p of problems) if (inCell(p)) pushTo(bySheet, sheetOf(p), p);
@@ -163,8 +192,7 @@ export function problemRows(problems: readonly Problem[]): ProblemRow[] {
     if (onSheet[0] !== problem) return [];
     const at = new Map(onSheet.map((p) => [p.cell, p]));
     return groupFormulas(onSheet.map((p) => ({ sourceCell: p.cell, formula: p.formula!, targetCells: [] }))).flatMap((group) => group.cells.map((range) => {
-      const { c1, c2, r1, r2 } = rangeBox(range)!;
-      return { problem: { ...at.get(range.split(':')[0])!, cell: range }, count: (c2 - c1 + 1) * (r2 - r1 + 1) };
+      return { problem: { ...at.get(range.split(':')[0])!, cell: range }, count: cellCount(rangeBox(range)!) };
     }));
   });
 }

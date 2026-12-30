@@ -32,6 +32,17 @@ describe('importing files', () => {
     expect(() => parseFileFromBuffer(bytes(utf16), 'Report16.xls', 'id')).not.toThrow()
   })
 
+  it.each(['', '<v></v>', '<v/>'])('reads formulas saved without a result (%j)', (result) => {
+    const book = new Book('Made by a script.xlsx')
+    book.sheet('Data').set('A1', 1).set('A2', 2)
+    const calc = book.sheet('Calc').set('A1', '=Data!A1*2').set('B1', '=SUM(Data!A1:A2)').set('C1', '=A1+B1')
+    calc.result = result
+    const file = parseFileFromBuffer(bytes(toXlsx(book).bytes), 'Made by a script.xlsx', 'id')
+    const sheet = file.sheets[1]
+    expect(sheet.references.map((r) => `${r.sourceCell} ${r.targetSheet}!${r.cells}`)).toEqual(['A1 Data!A1', 'B1 Data!A1:A2'])
+    expect(sheet.workload).toMatchObject({ totalFormulas: 3, withinSheetRefs: 2 })
+  })
+
   it('opens templates and add-ins, and links a workbook to one', () => {
     const kinds = {
       'Budget.xltx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml',
@@ -50,6 +61,18 @@ describe('importing files', () => {
       const model = parseFileFromBuffer(bytes(toXlsx(reader).bytes), 'Model.xlsx', 'm')
       expect(buildGraph([model, file]).edges.map((e) => [e.id, e.data!.edgeKind])).toEqual([[`${name}::Rates->Model.xlsx::Calc`, 'cross-file']])
     }
+  })
+
+  it.each(['Budget.xlt', 'Budget.xla'])('opens %s, from before Excel 2007, and links a workbook to it', (name) => {
+    expect(isSupportedFile(name)).toBe(true)
+    // An Excel 97-2003 workbook, template and add-in hold the same records
+    const file = parseFileFromBuffer(fixture('xls/Constants.xls'), name, name)
+    expect(file.sheets.map((s) => [s.sheetName, s.workload.totalFormulas])).toEqual([['Inputs', 0], ['Calc', 2]])
+    const reader = new Book('Model.xlsx')
+    reader.sheet('Calc').set('A1', `=[${name}]Inputs!A1`)
+    const model = parseFileFromBuffer(bytes(toXlsx(reader).bytes), 'Model.xlsx', 'm')
+    expect(buildGraph([model, file]).edges.filter((e) => e.data!.edgeKind === 'cross-file').map((e) => e.id)).toEqual([`${name}::Inputs->Model.xlsx::Calc`])
+    expect(() => parseFileFromBuffer(bytes(new Uint8Array(200).fill(65)), name, 'id')).toThrow(UnreadableFileError)
   })
 
   it('fingerprints the bytes, so the same file matches and a changed one does not', () => {

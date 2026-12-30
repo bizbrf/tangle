@@ -33,6 +33,7 @@ src/lib/              the core: plain TypeScript, no React
   objectReads.ts      what a sheet's charts, PivotTables, text boxes, data validation and conditional formats read, from the .xlsx parts
   xlsLinks.ts         names the linked file in an old .xls's formulas, which SheetJS drops
   xlsbLinks.ts        the same for .xlsb
+  xlsbRecords.ts      walks the records of an .xlsb's binary parts
   accessParser.ts     Access bytes → WorkbookFile: tables, linked tables and queries as "sheets", query reads and writes as references
   fileKinds.ts        which files Tangle opens (extensions, lock files), without loading a reader
   formulaText.ts      masks the string literals in a formula
@@ -47,7 +48,7 @@ src/lib/              the core: plain TypeScript, no React
   graph.ts            WorkbookFile[] → React Flow nodes and edges (`connectSheets`), and the Classic, Layered, force and Radial layouts
   islands.ts          the default layout: one island per workbook, sheets in flow order
   bundles.ts          the shared trunk of links between the same two workbooks' islands, beside the islands in its way, and the curve through it
-  focus.ts            focus columns around one sheet, and the longest chain through it
+  focus.ts            focus columns around one sheet, long ones in lanes, and the longest chain through it
   hubs.ts             sheets with so many links that a count chip stands for them
   matrix.ts           the who-reads-whom grid
   pathfinder.ts       paths between two nodes; sheet loops, and the groups of sheets they run through, in the built edges
@@ -140,6 +141,6 @@ A published tag never moves. Fix a bad release with a new version.
 ## Known gaps and roadmap
 
 - An INDIRECT whose address is built when Excel calculates (`INDIRECT("'"&A1&"'!B4")`) cannot be followed; it is counted on the sheet instead. A fixed text address is followed.
-- Charts, PivotTables, linked text boxes, data validation and conditional formats are read from .xlsx and .xlsm files only, not .xls or .xlsb. One that reads only its own sheet makes no link and isn't listed.
+- Charts and linked text boxes are read from .xlsx, .xlsm and .xlsb files, and PivotTables, data validation and conditional formats from .xlsx and .xlsm only; none from .xls. One that reads only its own sheet makes no link and isn't listed.
 - Access: forms, reports and macros are not read (Access stores them in binary blobs); hidden `~sq_` record-source queries are skipped.
 - The desktop app has no Content Security Policy (`csp: null`); see SECURITY.md.

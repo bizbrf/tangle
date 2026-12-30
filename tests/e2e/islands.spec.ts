@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { readdirSync } from 'node:fs'
 import { fixturePath, openViewOptions, uploadFiles, waitForNodes, waitForStill } from './helpers'
 
 test.beforeEach(async ({ page }) => {
@@ -186,7 +187,15 @@ test('E2E-83: repeated sheet names say their file in Focus, not on islands', asy
   await expect(page.getByTestId('name-hint')).toHaveCount(0)
   await page.getByTestId('sheet-node').filter({ hasText: 'GL Export' }).click()
   await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
-  await expect(page.getByTestId('name-hint').filter({ hasText: 'Actuals' }).first()).toBeVisible()
+  const hint = page.getByTestId('name-hint').filter({ hasText: 'Actuals' }).first()
+  await expect(hint).toBeVisible()
+  // The file goes under the sheet's name, so neither squeezes the other
+  // (measured in one go: the canvas is still sliding into place)
+  const gap = await hint.evaluate((el) => {
+    const name = el.parentElement!.querySelector('[data-testid="sheet-name"]')!
+    return el.getBoundingClientRect().top - name.getBoundingClientRect().bottom
+  })
+  expect(gap).toBeGreaterThanOrEqual(-1)
 })
 
 // E2E-82: On a busy graph a hub's fan of links fades behind a count, and lights up on hover.
@@ -432,6 +441,31 @@ test('E2E-118: links in Focus run from side to side', async ({ page }) => {
   const apart = (a: DOMRect, b: DOMRect) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
   counts.forEach((c, i) => {
     for (const other of [...counts.slice(i + 1), ...readers]) expect(apart(c, other)).toBe(true)
+  })
+})
+
+// E2E-124: Twenty-five sheets that feed one stand in lanes that keep them half as large again as one column would, and the links' counts cover none of them.
+test('E2E-124: a long column in Focus splits into lanes', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const dir = 'models/group-consolidation'
+  await uploadFiles(page, readdirSync(fixturePath(dir)).filter((name) => name.endsWith('.xlsx')).map((name) => `${dir}/${name}`))
+  await waitForNodes(page)
+  await page.getByTestId('sheet-node').filter({ hasText: 'Eliminations' }).click()
+  await page.getByTestId('sheet-card').getByRole('button', { name: 'Focus' }).click()
+  await expect(page.getByTestId('focus-chain')).toBeVisible()
+  await page.waitForTimeout(600) // the columns slide into place, then the canvas fits them
+  await waitForStill(page, '[data-testid="focus-label"]')
+
+  const rects = (id: string) => page.getByTestId(id).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+  const card = (await rects('sheet-node')).reduce((a, b) => (a.height > b.height ? a : b))
+  const feeders = (await rects('sheet-node')).filter((r) => r.right < card.left)
+  expect(feeders.length).toBeGreaterThan(20)
+  expect(Math.min(...feeders.map((r) => r.height))).toBeGreaterThan(20)
+  const apart = (a: DOMRect, b: DOMRect) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
+  const counts = await rects('link-count')
+  expect(counts.length).toBeGreaterThan(20)
+  counts.forEach((c, i) => {
+    for (const other of [...counts.slice(i + 1), ...feeders]) expect(apart(c, other)).toBe(true)
   })
 })
 

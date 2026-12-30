@@ -1,14 +1,14 @@
 import * as XLSX from 'xlsx';
 import type { WorkbookFile, ParsedSheet, SheetReference, SheetWorkload, NamedRange, NamedRangeTarget, ExcelTable, CellIssue, OwnFormulas } from '../types';
 import { EXCEL_EXT_RE } from './fileKinds';
-import { maskStringLiterals } from './formulaText';
+import { maskStringLiterals, withoutOwnNumber } from './formulaText';
 import { readTypedLines } from './typedLines';
 import { OwnFormulaList, pinned, tableRange } from './ownFormulas';
 import { analyzeCells, boxRange, rangeBox, structuredRanges, type FormulaDeps } from './cellGraph';
 
 export { structuredRanges };
 import {
-  CELL_LIKE_SHEET_RE, WorkbookParts, readExternalLinks, readTables, repairSharedFormulas, splitSheetRef,
+  CELL_LIKE_SHEET_RE, WorkbookParts, readExternalLinks, readTables, isBinaryPart, repairSharedFormulas, splitSheetRef,
   type ExternalLink,
 } from './workbookParts';
 import { readObjects, type ObjectRead } from './objectReads';
@@ -67,9 +67,11 @@ function indirectAddresses(formula: string): { text: string; dynamic: number } {
   if (!/INDIRECT\(/i.test(formula)) return { text: '', dynamic: 0 };
   let text = '';
   let dynamic = 0;
-  const call = /INDIRECT\(\s*(?:"((?:[^"]|"")*)"\s*(?=[,)]))?/gi;
+  // Text comes first, so an INDIRECT( inside it, as in a typed list of choices, is no call
+  const call = /"(?:[^"]|"")*"|INDIRECT\(\s*(?:"((?:[^"]|"")*)"\s*(?=[,)]))?/gi;
   let m: RegExpExecArray | null;
   while ((m = call.exec(formula)) !== null) {
+    if (m[0].startsWith('"')) continue;
     // INDIRECT("R1C1",FALSE) is in R1C1 style, which these passes do not read
     const mode = m[1] === undefined ? null : /^\s*,([^,)]*)\)/.exec(formula.slice(call.lastIndex));
     if (m[1] === undefined || (mode && !/^\s*(TRUE|1)\s*$/i.test(mode[1]))) dynamic++;
@@ -174,6 +176,7 @@ export function extractNamedRanges(
   wb: XLSX.WorkBook,
   linkMap: Map<string, string> = new Map(),
   externalLinks: ReadonlyMap<string, ExternalLink> = new Map(),
+  workbookName = '',
 ): NamedRange[] {
   const names = (wb.Workbook?.Names ?? []) as Array<{
     Name?: string;
@@ -187,7 +190,7 @@ export function extractNamedRanges(
     // Skip Excel built-in names like _xlnm.Print_Area
     if (entry.Name.startsWith('_xlnm.') || entry.Name.startsWith('_xlnm\\')) continue;
 
-    const ref = entry.Ref.replace(/^=/, '');
+    const ref = withoutOwnNumber(entry.Ref.replace(/^=/, ''), workbookName);
     const scope: 'workbook' | 'sheet' = entry.Sheet != null ? 'sheet' : 'workbook';
     const scopeSheet = entry.Sheet != null ? (wb.SheetNames[entry.Sheet] ?? undefined) : undefined;
 
@@ -440,8 +443,9 @@ export function extractReferences(
 
   for (const [cellAddr, cell] of Object.entries(sheet)) {
     if (cellAddr.startsWith('!') || !cell || typeof cell !== 'object') continue;
-    const formula: string | undefined = (cell as XLSX.CellObject).f;
-    if (!formula) continue;
+    const raw: string | undefined = (cell as XLSX.CellObject).f;
+    if (!raw) continue;
+    const formula = withoutOwnNumber(raw, workbookName);
     const formulaText = displayFormula(formula, linkMap);
     // Mask string literals so regex passes don't produce false-positive refs
     // from ref-like patterns inside "..." segments. Keep original for display.
@@ -826,14 +830,21 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
   const bytes = new Uint8Array(data);
   const xlsb = numberXlsbLinks(bytes);
   const numbered = xlsb ?? numberXlsLinks(bytes);
-  const wb = XLSX.read(numbered?.stream ?? data, { type: 'array', cellFormula: true, cellText: false, cellHTML: false, bookFiles: true });
+  // Files made by scripts often have formulas without a saved result. SheetJS
+  // leaves those cells out unless it is asked for empty cells (stubs) too. An
+  // .xls (0xD0) always has the result, and often blank formatted cells by the 100,000.
+  const wb = XLSX.read(numbered?.stream ?? data, { type: 'array', cellFormula: true, cellText: false, cellHTML: false, sheetStubs: bytes[0] !== 0xd0, bookFiles: true });
   if (xlsb) dropAddedSheets(wb, xlsb.addedSheets);
+  // A name for a value (`Tax_Rate` = 0.25) in an .xls comes as that value; everywhere else it is text
+  for (const name of wb.Workbook?.Names ?? []) {
+    if (name.Ref !== undefined && typeof name.Ref !== 'string') name.Ref = String(name.Ref).toUpperCase();
+  }
   if (numbered) tidySheetRuns(wb);
   const parts = new WorkbookParts(wb);
   const externalLinks = numbered?.links ?? readExternalLinks(parts);
   const linkMap = linkFiles(externalLinks);
   repairCellLikeSheetNames(wb, parts, externalLinks);
-  const allNames = extractNamedRanges(wb, linkMap, externalLinks);
+  const allNames = extractNamedRanges(wb, linkMap, externalLinks, fileName);
   const namedRanges = allNames.filter((nr) => !CHART_NAME_RE.test(nr.name));
   const tables = extractTables(wb, parts);
   // Build lookup map: lowercase name → ExcelTable
@@ -849,7 +860,14 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
       wb.Sheets[sheetName], sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks, deps,
     );
     const objects = readObjects(parts, sheetPaths.get(sheetName) ?? '');
-    if (objects.length) references.push(...objectReferences(objects, sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks));
+    if (objects.length) {
+      references.push(...objectReferences(objects, sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks));
+      for (const { count, ...issue } of objectIssues(objects, linkMap, names)) {
+        workload[issue.kind === 'broken' ? 'brokenRefs' : 'indirectRefs'] += count;
+        if (issues.length < MAX_ISSUE_CELLS) issues.push(issue);
+        else unlisted[issue.kind]++;
+      }
+    }
     const typed = readTypedLines(wb.Sheets[sheetName]);
     const state = wb.Workbook?.Sheets?.[i]?.Hidden;
     return {
@@ -872,7 +890,7 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
 /** Hidden names Excel makes for what a waterfall, treemap or other newer chart reads. */
 const CHART_NAME_RE = /^_xlchart\./i;
 
-/** What charts, PivotTables and linked text boxes read, found as in formulas: as the cells of a scratch sheet. */
+/** What charts, dropdown lists and the like read, found as in formulas: as the cells of a scratch sheet. */
 function objectReferences(
   objects: ObjectRead[], sheetName: string, workbookName: string, linkMap: Map<string, string>,
   names: Map<string, NamedRange>, tableMap: Map<string, ExcelTable>, sheetNames: readonly string[], externalLinks: ReadonlyMap<string, ExternalLink>,
@@ -886,6 +904,23 @@ function objectReferences(
     formula: '',
     ...(namedRangeName && !CHART_NAME_RE.test(namedRangeName) ? { namedRangeName } : {}),
   }));
+}
+
+/** What is wrong in the ranges and formulas of charts, dropdown lists and the like: one issue for each that is, with how often. */
+function objectIssues(objects: ObjectRead[], linkMap: Map<string, string>, names: Map<string, NamedRange>): Array<CellIssue & { count: number }> {
+  const out: Array<CellIssue & { count: number }> = [];
+  for (const { label, reads, written = reads } of objects) {
+    for (const text of written) {
+      // A newer chart reads through hidden names, which aren't listed themselves
+      const formula = (CHART_NAME_RE.test(text) && names.get(text.toLowerCase())?.ref) || text;
+      const { text: addresses, dynamic } = indirectAddresses(formula);
+      const counts = { broken: (maskStringLiterals(formula) + addresses).split('#REF!').length - 1, indirect: dynamic };
+      for (const kind of ['broken', 'indirect'] as const) {
+        if (counts[kind]) out.push({ kind, cell: label, formula: displayFormula(formula, linkMap), count: counts[kind] });
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -911,6 +946,6 @@ function repairCellLikeSheetNames(wb: XLSX.WorkBook, parts: WorkbookParts, exter
   const paths = parts.sheetPaths();
   for (const sheetName of wb.SheetNames) {
     const path = paths.get(sheetName);
-    if (path && wb.Sheets[sheetName]) repairSharedFormulas(parts, path, wb.Sheets[sheetName], [...new Set(cellLike)]);
+    if (path && !isBinaryPart(path) && wb.Sheets[sheetName]) repairSharedFormulas(parts, path, wb.Sheets[sheetName], [...new Set(cellLike)]);
   }
 }

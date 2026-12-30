@@ -7,7 +7,7 @@ import { boxRange, rangeBox, type Box } from './cellGraph';
 import { compactBoxes, copyPattern, upperCase } from './formulaGroups';
 import { csvField } from './linksCsv';
 import { describeMoves, findMoves, moveLines } from './movedLines';
-import { compareOwn } from './ownChanges';
+import { compareOwn, ownFormulasAt } from './ownChanges';
 import { indexToCol, parseAddress } from './shiftFormula';
 
 export type ChangeKind = 'sheet' | 'lines' | 'link-added' | 'link-removed' | 'formula' | 'own-formula' | 'name' | 'count';
@@ -168,11 +168,14 @@ function compareAsIs(before: WorkbookFile, after: WorkbookFile): Change[] {
     }
 
     const oldFormulas = formulasOf(was), newFormulas = formulasOf(sheet);
+    // A cell that began or stopped reading another place can have a formula within its sheet on the other side
+    const ownBefore = ownFormulasAt(was.ownFormulas, [...newFormulas.keys()].filter((cell) => !oldFormulas.has(cell)));
+    const ownAfter = ownFormulasAt(sheet.ownFormulas, [...oldFormulas.keys()].filter((cell) => !newFormulas.has(cell)));
     for (const cell of new Set([...newFormulas.keys(), ...oldFormulas.keys()])) {
       const a = oldFormulas.get(cell), b = newFormulas.get(cell);
       if (a === b) continue;
       out.formula.push({
-        kind: 'formula', ...at, cell, before: a, after: b,
+        kind: 'formula', ...at, cell, before: a ?? ownBefore.get(cell), after: b ?? ownAfter.get(cell),
         detail: sheet.access ? 'The query’s SQL changed' : a === undefined ? 'Now reads another place' : b === undefined ? 'No longer reads another place' : 'Changed',
       });
     }

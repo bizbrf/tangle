@@ -45,7 +45,7 @@ export function ProblemsPanel({ problems, hiddenCount = 0, onClose, onExport, on
             note: kind !== 'unchecked' && (
               <div style={{ ...noteStyle, ...(p.note?.startsWith('=') ? formulaStyle : {}) }}>{p.note ?? p.detail}</div>
             ),
-            aside: count > 1 ? `${count.toLocaleString()} cells` : undefined,
+            aside: count > 1 ? `${count.toLocaleString()} ${kind === 'circular' ? 'loops' : 'cells'}` : undefined,
           }))}
         />
       ))}

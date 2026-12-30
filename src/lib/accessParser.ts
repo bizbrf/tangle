@@ -389,7 +389,7 @@ function tokenize(sql: string): Token[] {
 
 /** A keyword-comparable form of an unbracketed name; '' for anything else. */
 const lower = (t: Token | undefined) => (t && t.kind === 'ident' && !t.bracketed ? t.text.toLowerCase() : '');
-const isPath = (s: string) => /[\\/:]|\.(accdb|mdb|xlsx?|xlsm|xlsb|xltx|xltm|xlam)$/i.test(s);
+const isPath = (s: string) => /[\\/:]|\.(accdb|mdb|xlsx?|xlsm|xlsb|xltx|xltm|xlam|xlt|xla)$/i.test(s);
 
 /**
  * The tables and queries a SQL statement reads, from its FROM and JOIN

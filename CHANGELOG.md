@@ -9,14 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Problems checks charts and dropdown lists.** A chart, PivotTable, dropdown list or conditional format that reads deleted cells (`#REF!`), or fills itself through an INDIRECT that can't be followed, is listed under **Problems** with its name and place.
 - **Dropdown lists make links.** A sheet also links to the sheets its dropdown lists, other data validation and conditional formats read, so a list of departments no longer looks unused. A link's details name each with its cells, such as `Dropdown list at B2:B9`.
-- **Charts and PivotTables make links.** A dashboard of charts and PivotTables has no formulas, so it stood on the graph unconnected. Tangle now links it to the sheets and files its charts, PivotTables and linked text boxes read, and a link's details name each one and its place, such as `Chart “Revenue” at F2`. Looking up a cell lists the charts that read it too. For `.xlsx` and `.xlsm` files.
+- **Charts and PivotTables make links.** A dashboard of charts and PivotTables has no formulas, so it stood on the graph unconnected. Tangle now links it to the sheets and files its charts, PivotTables and linked text boxes read, and a link's details name each one and its place, such as `Chart “Revenue” at F2`. Looking up a cell lists the charts that read it too. For `.xlsx` and `.xlsm` files; charts and text boxes for `.xlsb` too.
 - **Go to a sheet from the file list.** Click a sheet under its file in the sidebar, and the graph goes to it and opens its details.
 - **Look up who reads a cell.** Search for a cell the way a formula writes it, such as `Inputs!B4`, or type it under **Look up a cell** in a sheet's details. Tangle lists every formula that reads it, on its own sheet, on other sheets and in other loaded files, by itself, inside a range or through a name, and what the cell reads from them.
 - **See what a broken cell affects.** Click a cell in **Problems** or **Changes**, and its sheet opens with that cell looked up: the formulas that read it, and what it reads.
 - **From a sheet to the formulas behind its links.** In a sheet's details, click the count beside a sheet it reads or feeds to open that link and its formulas.
 - **See what changed in a new version.** Drop a newer version of a workbook that is already loaded, and a **Changes** pane lists what is different: sheets added, removed or hidden, links that are new or gone, changed formulas with the old and new one side by side, and changed names. A formula changed all the way down a column is one line, also when it reads another sheet or file. Click a row to go to its sheet, or save the list as CSV. A row or column that was added or removed is one line too: formulas that only moved with it, or read cells that did, aren't listed. **Changes in new versions** under Statistics opens it again. Values aren't compared.
-- **Templates and add-ins open.** Tangle now takes `.xltx`, `.xltm` and `.xlam` files, which it used to turn away, and links a workbook to one it reads.
+- **Templates and add-ins open.** Tangle now takes `.xltx`, `.xltm` and `.xlam` files, and the older `.xlt` and `.xla`, which it used to turn away, and links a workbook to one it reads.
 
 ### Changed
 
@@ -26,9 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Links between two workbooks run together.** On a busy graph, three or more links from one workbook to another now join into one line between their islands and fan out to their sheets inside, so you can see at a glance which file feeds which. The more links, the stronger the line. Point at a link's end to trace it, or at a sheet to draw its own links straight to where they go.
 - **Copied formulas are listed once.** A link's details repeated a formula for every cell it was filled into, 1,200 times over on a big model, in a small scrolling box. Each distinct formula now shows once, with the cells it fills and the cells it reads, so the one that breaks the pattern stands out.
 - **Problems lists a copied formula once.** An INDIRECT or `#REF!` filled down a column took a row for every cell. It is now one row with the cells it fills; the CSV still has a line for each.
+- **Focus stays readable around a busy sheet.** Twenty-five sheets feeding one stood in a single tall column, which shrank everything until no name could be read. A long column now splits into lanes side by side, and links run between the sheets, so everything shows at least half as big again.
+- **Problems lists a copied formula once.** An INDIRECT or `#REF!` filled down a column took a row for every cell. It is now one row with the cells it fills, and so is a circular reference that repeats in every month's column; the CSV still has a line for each.
 
 ### Fixed
 
+- **Old .xls files with a name for a number open.** A name set to a whole number or TRUE, such as `Months` = 12 or the ones the Solver leaves behind, made the whole file fail to open.
 - **Links go beside a workbook, not through it.** A link to a file further away ran straight through the workbooks in between, as if it read their sheets. On a busy graph it now takes the gap beside them, and the links of one workbook share that line and branch off to each file, so a consolidation of 25 files reads like a tree.
 - **Link counts no longer cover each other.** With a sheet picked, the counts on two links along the same line sat on top of one another, and one could cover a workbook's title or another sheet's name. Each now slides along its link to a clear spot.
 - **Details of sheets at the bottom stay in view.** Pointing at a sheet near the bottom of the window opened its details under the legend. They now open higher up there. With only databases loaded the legend says “object” instead of “sheet”, and a file that a query writes to no longer says it feeds nothing.
@@ -50,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A resting pointer opens nothing.** After clicking **Focus**, or when the graph moved by itself, whichever sheet stopped under the pointer opened its details over the sheets around it. They now open only when you point at a sheet.
 - **Two picked sheets stay in view.** Picking one sheet moved it clear of the legend and the pane, but picking a second one beside it could leave that one half covered. All picked sheets now move clear where they fit together.
 - **Going to a sheet you can already see keeps the graph still.** Picking one from the search, the file list or a pane moved it to the middle, which could push the sheets around it under the side pane. It now moves only when the sheet is out of view, or too small to read.
+- **Workbooks made by scripts show their links.** Tools such as openpyxl save formulas without their results until Excel opens the file. Tangle skipped every such formula, so these workbooks looked as if nothing was linked.
+- **A workbook no longer links to itself as “Unknown file 0”.** Excel sometimes writes `[0]!Rate` for a name in the same workbook. Tangle took the 0 for another file that wasn't loaded.
+- **Sheets of the same name read well in Focus.** In Focus and the older layouts a sheet whose name other files repeat shared its line with the file's name, so “Intercompany” broke into “Intercompa-ny” and the file was cut to “01 U…”. The file now stands on a line of its own under the sheet's name.
 
 ## [3.1.0] - 2026-12-23
 

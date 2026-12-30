@@ -478,7 +478,7 @@ test('E2E-124: a long column in Focus splits into lanes', async ({ page }) => {
   expect(await strokes()).toHaveLength(1)
   await page.mouse.move(counts[0].x + counts[0].width / 2, counts[0].y + counts[0].height / 2, { steps: 3 })
   await expect(page.getByTestId('link-tooltip')).toBeVisible()
-  expect(await strokes()).toHaveLength(2)
+  await expect(page.getByTestId('traced-line')).toHaveCount(1)
 })
 
 // E2E-101: The Matrix's first column name isn't cut by the corner it stands beside.

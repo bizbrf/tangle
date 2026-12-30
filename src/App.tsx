@@ -278,7 +278,13 @@ export default function App() {
   }, []);
 
   const toastShown = !reading && !sidebarOpen && (importMessage !== null || storageError !== null);
-  const toastRef = useRef<HTMLDivElement>(null);
+  const [toastHeight, setToastHeight] = useState(0);
+  const toastRef = useCallback((toast: HTMLDivElement | null) => {
+    if (!toast) return;
+    const observer = new ResizeObserver(() => setToastHeight(toast.offsetHeight));
+    observer.observe(toast);
+    return () => { observer.disconnect(); setToastHeight(0); };
+  }, []);
   const inCorner = workbooks.length > 0 && !compact;
   const place = inCorner ? inTheCorner(sidebarOpen) : IN_THE_MIDDLE;
 
@@ -306,8 +312,8 @@ export default function App() {
           hiddenFiles={hiddenFiles}
           onToggleHidden={handleToggleHidden}
           sidebarOpen={sidebarOpen}
-          noticeRef={toastRef}
           noticeShown={inCorner && (reading !== null || toastShown)}
+          noticeHeight={inCorner ? toastHeight : 0}
         />
       </div>
 

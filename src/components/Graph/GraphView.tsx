@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import {
   ReactFlow,
@@ -95,9 +95,9 @@ interface GraphViewProps {
   onToggleHidden?: (workbookName: string) => void;
   /** The workbook sidebar floats over the left of the canvas while it is open. */
   sidebarOpen?: boolean;
-  /** A message stands in the legend's place, in this element. */
-  noticeRef?: RefObject<HTMLDivElement | null>;
+  /** A message stands in the legend's place, this high. */
   noticeShown?: boolean;
+  noticeHeight?: number;
 }
 
 /** The right-hand pane: the selection's details, or Statistics when nothing is selected. */
@@ -122,6 +122,9 @@ const HUB_REST_OPACITY = 0.24;
 const TWO_WAY_SHIFT = 10;
 /** Focus's strip at the bottom, the margin under it and a little above. */
 const STRIP_FADE = 96;
+/** What a fit leaves free at the bottom for the legend, and what a message there needs around it. */
+const LEGEND_ROOM = 72;
+const NOTICE_MARGIN = 28;
 const NO_CHANGES: VersionChanges[] = [];
 const NOT_CHANGED = new Map<string, number>();
 const NO_HUBS: Map<string, HubCount> = new Map();
@@ -210,7 +213,7 @@ function FocusLabels({ labels, parked }: { labels: FocusLayout['labels']; parked
 type ViewPadding = { top: Px; right: Px; bottom: Px; left: Px };
 type FitRequest = { nodes?: { id: string }[]; padding: ViewPadding; maxZoom?: number; duration?: number; /** Canvas y of a heading above the nodes, to keep in view too. */ headingY?: number; /** Canvas y to show down to when that takes a little less zoom at most. */ showToY?: number };
 
-function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, openedSheet = null, onHighlightClear, hiddenFiles, onToggleHidden, sidebarOpen = false, noticeRef, noticeShown = false }: GraphViewProps) {
+function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, openedSheet = null, onHighlightClear, hiddenFiles, onToggleHidden, sidebarOpen = false, noticeShown = false, noticeHeight = 0 }: GraphViewProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<NodeData>>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge<EdgeData>>([]);
   const [selectedNodes, setSelectedNodes] = useState<Node<NodeData>[]>([]);
@@ -307,7 +310,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   const viewPadding = useMemo<ViewPadding>(() => ({
     top: `${headerBottom + (compact || short ? 12 : 24) + islandTop}px`,
     right: `${paneRight + (compact ? 12 : 40 + islandSide)}px`,
-    bottom: `${paneBottom + (compact || short ? 24 : 72) + islandSide}px`,
+    bottom: `${paneBottom + (compact || short ? 24 : LEGEND_ROOM) + islandSide}px`,
     left: `${canvasLeft + (compact ? 4 : 16 + islandSide)}px`,
   }), [compact, short, headerBottom, paneRight, paneBottom, canvasLeft, islandTop, islandSide]);
   const paddingRef = useRef(viewPadding);
@@ -334,7 +337,9 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     const right = px(request.padding.right), left = px(request.padding.left);
     // Measured as the fit runs: the filter row may have wrapped, and Focus just added its row and the chain strip
     let top = px(request.padding.top) + chromeBottom() - headerBottom;
-    let bottom = Math.max(px(request.padding.bottom), (focusChainRef.current?.offsetHeight ?? 0) + 32, (noticeRef?.current?.offsetHeight ?? 0) + 28);
+    // The islands' room at the sides is taken off again below
+    const noticeRoom = noticeHeight ? noticeHeight + NOTICE_MARGIN + (islandRoomRef.current.shown ? islandRoomRef.current.side : 0) : 0;
+    let bottom = Math.max(px(request.padding.bottom), (focusChainRef.current?.offsetHeight ?? 0) + 32, noticeRoom);
     let bounds = getNodesBounds(shown);
     if (request.headingY !== undefined && request.headingY < bounds.y) {
       bounds = { ...bounds, y: request.headingY, height: bounds.y + bounds.height - request.headingY };
@@ -362,7 +367,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       request.showToY,
     );
     setViewport(viewport, { duration: request.duration });
-  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom, headerBottom, noticeRef]);
+  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom, headerBottom, noticeHeight]);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const reorganizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The algorithm drives the toolbar; the ref also holds the seed so a rebuilt
@@ -635,6 +640,12 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     fitEnabledRef.current = fitEnabled;
     if (fitEnabled) fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 300 });
   }, [fitEnabled, fitView]);
+
+  // A message of several lines needs more room than a fit leaves
+  useEffect(() => {
+    const shown = shownFitRef.current;
+    if (noticeHeight + NOTICE_MARGIN > LEGEND_ROOM && shown && fitEnabledRef.current) fitView({ ...shown, padding: paddingRef.current, duration: 200 });
+  }, [noticeHeight, fitView]);
 
   // Opening or closing the sidebar changes the free canvas; refit to it when auto-fit is on.
   useEffect(() => {
@@ -1238,7 +1249,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
             compact={compact}
             pinHeading={!compact && !short}
             style={{
-              position: 'absolute', top: Math.max(headerBottom, filterRowBottom + 8), bottom: compact ? paneBottom + 8 : noticeShown ? 72 : 16, left: canvasLeft,
+              position: 'absolute', top: Math.max(headerBottom, filterRowBottom + 8), bottom: compact ? paneBottom + 8 : noticeShown ? Math.max(LEGEND_ROOM, noticeHeight + NOTICE_MARGIN) : 16, left: canvasLeft,
               right: paneRight ? paneRight + 32 : compact ? 8 : 16, transition: slide,
             }}
           />

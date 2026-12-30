@@ -8,7 +8,7 @@ import type { LinkLanes } from '../../lib/focus';
 import { C, alpha } from './constants';
 import { EDGE_KINDS, edgeAccentColor } from './edge-helpers';
 
-/** The most a line that several of Focus's links share is wide. */
+/** Width of a line that several of Focus's links share, whatever each counts. */
 const SHARED_WIDTH = 3;
 
 const FLOW_STYLE_ID = 'tangle-edge-flow';
@@ -63,6 +63,8 @@ function WeightedEdgeImpl({
   const traced = bundled && hovered && !edgeData!.faded;
   const drawnStyle: CSSProperties = { ...style, ...(traced ? { stroke: edgeAccentColor(edgeData!.edgeKind), strokeWidth: strokeWidth + 1, opacity: 1 } : {}), pointerEvents: 'none' };
   // The arrow belongs to the stretch that ends at the sheet read into
+  const ownStretches = shared ? ends!.split(/ (?=M)/) : [edgePath];
+  const lastStretch = ownStretches.pop();
   const endsShared = shared !== undefined && !(edgeData!.lanes as LinkLanes).target;
 
   return (
@@ -86,17 +88,19 @@ function WeightedEdgeImpl({
         <path
           data-testid="shared-line"
           d={shared}
-          // One width for all the links on it, and one colour, so the last one drawn doesn't pass for the whole
-          style={{ ...drawnStyle, strokeWidth: Math.min(drawnStyle.strokeWidth as number, SHARED_WIDTH), ...(edgeData!.sharedStroke && !traced && !animated ? { stroke: edgeData!.sharedStroke as string } : {}) }}
+          // One width and one colour for all the links on it, so the last one drawn doesn't pass for the whole
+          style={{ ...drawnStyle, strokeWidth: SHARED_WIDTH, ...(edgeData!.sharedStroke && !traced && !animated ? { stroke: edgeData!.sharedStroke as string } : {}) }}
           markerEnd={endsShared ? markerEnd as string : undefined}
           fill="none"
         />
       )}
+      {/* The stretch out of the sheet that is read, by itself: a path of two parts could show an arrow at each */}
+      {ownStretches.map((d) => <path key={d} d={d} style={drawnStyle} fill="none" />)}
       <path
         id={id}
         className="react-flow__edge-path"
         data-bundled={bundled ? '' : undefined}
-        d={shared ? ends : edgePath}
+        d={lastStretch}
         style={drawnStyle}
         markerEnd={endsShared ? undefined : markerEnd as string}
         fill="none"
@@ -128,6 +132,15 @@ function WeightedEdgeImpl({
             }}
           />
         </>
+      )}
+
+      {/* A traced link runs over the others on the line they share, which are drawn after it */}
+      {shared && traced && (
+        <EdgeLabelRenderer>
+          <svg data-testid="traced-line" data-overlay width={1} height={1} style={{ position: 'absolute', overflow: 'visible', pointerEvents: 'none', zIndex: 5 }}>
+            <path d={shared} fill="none" stroke={edgeAccentColor(edgeData!.edgeKind)} strokeWidth={SHARED_WIDTH + 1} />
+          </svg>
+        </EdgeLabelRenderer>
       )}
 
       {/* Count badge: on highlighted or hovered links with more than one reference */}

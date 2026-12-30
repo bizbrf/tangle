@@ -69,14 +69,22 @@ test('E2E-125: an import message covers no sheet', async ({ page }) => {
   const toast = page.getByTestId('import-toast')
   await expect(toast).toContainText('Claims-Data.xlsx')
   await expect(page.getByTestId('legend')).toHaveCount(0)
-  const { box, covered } = await page.evaluate(() => {
+  const measure = () => page.evaluate(() => {
     const rect = (el: Element) => el.getBoundingClientRect()
     const t = rect(document.querySelector('[data-testid="import-toast"]')!)
     const sheets = [...document.querySelectorAll('[data-testid="sheet-node"]')].map(rect)
     return { box: t.height, covered: sheets.filter((s) => s.right > t.left && s.left < t.right && s.bottom > t.top && s.top < t.bottom).length }
   })
-  expect(box).toBeGreaterThan(20)
-  expect(covered).toBe(0)
+  const line = await measure()
+  expect(line.box).toBeGreaterThan(20)
+  expect(line.covered).toBe(0)
+
+  // One of many lines gets more room, though no file was added
+  const junk = Array.from({ length: 14 }, (_, i) => ({ name: `Quarterly forecast by department ${i + 1}.xlsx`, mimeType: 'application/octet-stream', buffer: Buffer.from('not a zip at all') }))
+  await input.setInputFiles(junk)
+  await expect(toast).toContainText('Quarterly forecast')
+  await expect.poll(async () => (await measure()).box).toBeGreaterThan(90)
+  await expect.poll(async () => (await measure()).covered).toBe(0)
   await toast.getByRole('button', { name: 'Dismiss' }).click()
   await expect(page.getByTestId('legend')).toBeVisible()
 })

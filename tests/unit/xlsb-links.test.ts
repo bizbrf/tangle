@@ -148,3 +148,31 @@ describe('links to other files in an .xlsb', () => {
     expect(reads(plain).map((r) => r[2])).toEqual(['Inputs', 'FX Rates', 'Q1', 'Data']);
   });
 });
+
+describe('charts and text boxes in an .xlsb', () => {
+  /** The workbook with a drawing on its Model sheet. */
+  const withDrawing = (file: Uint8Array) => {
+    const zip = XLSX.CFB.read(file, { type: 'array' });
+    const put = (path: string, xml: string) => XLSX.CFB.utils.cfb_add(zip, path, new TextEncoder().encode(xml));
+    const rel = (path: string, id: string, type: string, target: string) =>
+      put(path, `<Relationships><Relationship Id="${id}" Type="${REL}/${type}" Target="${target}"/></Relationships>`);
+    const anchor = (col: number, body: string) => `<xdr:twoCellAnchor><xdr:from><xdr:col>${col}</xdr:col><xdr:row>1</xdr:row></xdr:from>${body}</xdr:twoCellAnchor>`;
+    rel('/xl/worksheets/_rels/sheet2.bin.rels', 'rId1', 'drawing', '../drawings/drawing1.xml');
+    rel('/xl/drawings/_rels/drawing1.xml.rels', 'rId1', 'chart', '../charts/chart1.xml');
+    put('/xl/drawings/drawing1.xml', `<xdr:wsDr>${anchor(5, '<xdr:graphicFrame><c:chart r:id="rId1"/></xdr:graphicFrame>')}${anchor(1, '<xdr:sp macro="" textlink="Inputs!$A$3"></xdr:sp>')}</xdr:wsDr>`);
+    put('/xl/charts/chart1.xml', '<c:chartSpace><c:chart><c:title><a:t>Rates</a:t></c:title><c:plotArea><c:f>Inputs!$A$1:$A$2</c:f><c:f>[1]Q1!$A$1:$A$2</c:f></c:plotArea></c:chart></c:chartSpace>');
+    return Uint8Array.from(XLSX.CFB.write(zip, { type: 'array', fileType: 'zip' }) as unknown as ArrayLike<number>);
+  };
+
+  it('links the sheet to what they read, in this workbook and in others', () => {
+    expect(reads(withDrawing(linkedWorkbook())).filter(([cell]) => cell!.includes(' at '))).toEqual([
+      ['Chart “Rates” at F2', null, 'Inputs', '$A$1:$A$2'],
+      ['Chart “Rates” at F2', 'Rates.xlsb', 'Q1', '$A$1:$A$2'],
+      ['Text box at B2', null, 'Inputs', '$A$3'],
+    ]);
+  });
+
+  it('reads them in a file without links to other files', () => {
+    expect(reads(withDrawing(linkedWorkbook(false))).some(([cell]) => cell === 'Text box at B2')).toBe(true);
+  });
+});

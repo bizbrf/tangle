@@ -55,7 +55,7 @@ import { bundleLinks } from '../../lib/bundles';
 import { findHubs, type HubCount } from '../../lib/hubs';
 import { linksToCsv } from '../../lib/linksCsv';
 import { searchModel, type SearchResult } from '../../lib/search';
-import { changedSheets, changesToCsv, type VersionChanges } from '../../lib/changes';
+import { changedLinks, changedSheets, changesToCsv, type VersionChanges } from '../../lib/changes';
 import { findProblems, problemsToCsv } from '../../lib/problems';
 import { EDGE_KINDS } from './edge-helpers';
 import { viewportForBounds } from './fitViewport';
@@ -127,6 +127,8 @@ const LEGEND_ROOM = 72;
 const NOTICE_MARGIN = 28;
 const NO_CHANGES: VersionChanges[] = [];
 const NOT_CHANGED = new Map<string, number>();
+/** Dashes of a link whose formulas changed. */
+const CHANGED_DASH = '7 5';
 const NO_HUBS: Map<string, HubCount> = new Map();
 
 type Px = `${number}px`;
@@ -964,6 +966,9 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     [islands, nodes, edges, edgeKindFilter],
   );
 
+  // While the Changes list is open, the links it is about stand out
+  const linkMarks = useMemo(() => (pane === 'changes' ? changedLinks(changes, nodes, edges) : null), [pane, changes, nodes, edges]);
+
   // Apply edge filter + styles
   const styledEdges = useMemo(() => {
     const hasSelection = selectedNodeIds.size > 0 || selectedEdge !== null;
@@ -1008,9 +1013,10 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       // Links a path, cycle, search or focus picks out keep their full weight too.
       const emphasized = emphasis !== null && !dimmed;
       const fullWidth = edgeStrokeWidth(refCount);
-      const resting = busy && !highlight && !emphasized && !inCycle && !inPath;
+      const mark = linkMarks?.get(edge.id);
+      const resting = busy && !mark && !highlight && !emphasized && !inCycle && !inPath;
       const baseWidth = resting ? Math.min(fullWidth, BUSY_REST_WIDTH) : fullWidth;
-      const strokeColor = highlight ? edgeAccentColor(kind) : 'var(--tg-link)';
+      const strokeColor = highlight ? edgeAccentColor(kind) : mark ? C.amber : 'var(--tg-link)';
       const glowColor = edgeAccentColor(kind);
       const arrowSize = Math.max(6, Math.min(6 + (baseWidth - 1.2) * 0.3, 8));
 
@@ -1023,13 +1029,14 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
           stroke: inPath ? edgeAccentColor(kind) : inCycle ? C.amber : strokeColor,
           strokeWidth: inPath ? baseWidth + 1.5 : inCycle ? baseWidth + 1.5 : highlight ? baseWidth + 1 : baseWidth,
           opacity: dimmed ? (softEmphasis ? 0.2 : 0.06) : dimmedBySelection ? (busy ? 0.12 : 0.2) : resting ? (hubs?.linkIds.has(edge.id) ? HUB_REST_OPACITY : BUSY_REST_OPACITY) : 1,
+          ...(mark === 'changed' ? { strokeDasharray: CHANGED_DASH } : {}),
           filter: inPath ? `drop-shadow(0 0 ${baseWidth + 3}px ${alpha(glowColor, 53)})` : inCycle ? `drop-shadow(0 0 ${baseWidth + 3}px ${C.amberGlow})` : 'none',
           transition: 'stroke 0.2s, stroke-width 0.2s, opacity 0.2s, filter 0.2s',
         },
         // A selected sheet's links stay solid; only a path or a cycle being traced moves.
         animated: inCycle || inPath,
         // A lit link leaves its bundle, so it can be followed from sheet to sheet
-        data: { ...edgeData, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized ? undefined : trunks?.get(edge.id), faded: dimmed || dimmedBySelection, ...(focus ? { column: column(edge), lanes, sharedStroke } : {}) } as EdgeData,
+        data: { ...edgeData, mark, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized || mark ? undefined : trunks?.get(edge.id), faded: dimmed || dimmedBySelection, ...(focus ? { column: column(edge), lanes, sharedStroke } : {}) } as EdgeData,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: inCycle ? C.amber : lanes && !lanes.target && !inPath ? sharedStroke ?? strokeColor : strokeColor,
@@ -1038,7 +1045,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         },
       };
     });
-  }, [edges, selectedNodeIds, selectedEdge, edgeKindFilter, emphasis, softEmphasis, cycleLinks, pathResult, focus, searchMatchIds, hoveredNodeId, hubs, trunks]);
+  }, [edges, selectedNodeIds, selectedEdge, edgeKindFilter, emphasis, softEmphasis, cycleLinks, pathResult, focus, searchMatchIds, hoveredNodeId, hubs, trunks, linkMarks]);
 
   // Dim nodes outside the active emphasis
   const styledNodes = useMemo((): Node<NodeData>[] => {
@@ -1442,7 +1449,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
               onOpenSheet={openSheet}
             />
           ) : pane === 'changes' ? (
-            <ChangesPanel versions={changes} onClose={() => setPane(null)} onExport={handleExportChanges} onOpenSheet={openSheet} />
+            <ChangesPanel versions={changes} linksMarked={!!linkMarks?.size} onClose={() => setPane(null)} onExport={handleExportChanges} onOpenSheet={openSheet} />
           ) : (
             <StatsPanel
               workbooks={workbooks}

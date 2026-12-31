@@ -1,8 +1,9 @@
 // What differs between two versions of a workbook.
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
-import { changedSheets, changesToCsv, compareVersions, type Change } from '../../src/lib/changes';
+import { changedLinks, changedSheets, changesToCsv, compareVersions, type Change } from '../../src/lib/changes';
 import { rangeBox } from '../../src/lib/cellGraph';
+import { connectSheets } from '../../src/lib/graph';
 import { OwnFormulaList } from '../../src/lib/ownFormulas';
 import { parseWorkbookFromBuffer } from '../../src/lib/parser';
 import { Book, toXlsx } from '../fixtures/models/xlsx-writer';
@@ -265,6 +266,52 @@ describe('changedSheets', () => {
     const changes = compareVersions(before, next);
     expect(changes.some((c) => c.sheet === 'Old')).toBe(true);
     expect([...changedSheets([{ workbook: 'Plan.xlsx', changes }])]).toEqual([['Plan.xlsx::Model', 1]]);
+  });
+});
+
+describe('changedLinks', () => {
+  const marksOf = (before: WorkbookFile, next: WorkbookFile, others: WorkbookFile[] = [], names = false, tables = false) => {
+    const { nodes, edges } = connectSheets([next, ...others], new Set(), names, tables);
+    const short = (id: string) => id.replace('Plan.xlsx::', '');
+    const marks = changedLinks([{ workbook: 'Plan.xlsx', changes: compareVersions(before, next) }], nodes, edges);
+    return Object.fromEntries(edges.flatMap((e) => (marks.has(e.id) ? [[`${short(e.source)} > ${short(e.target)}`, marks.get(e.id)]] : [])));
+  };
+
+  it('tells a new link from one with a changed formula, and leaves the rest', () => {
+    const before = parse((b) => { base(b); b.sheet('Rates').set('A1', 1); b.sheet('Same').set('A1', '=Inputs!A1'); });
+    const next = parse((b) => {
+      b.sheet('Inputs').set('A1', 1).set('A2', 2);
+      b.sheet('Model').set('B2', '=Inputs!A1*Rates!A1').set('B3', '=B2+1');
+      b.sheet('Rates').set('A1', 1);
+      b.sheet('Same').set('A1', '=Inputs!A1');
+      b.sheet('Report').set('A1', '=Model!B2');
+    });
+    expect(marksOf(before, next)).toEqual({ 'Inputs > Model': 'changed', 'Rates > Model': 'new', 'Model > Report': 'new' });
+    expect(marksOf(next, next)).toEqual({});
+  });
+
+  it('marks a changed column that is listed as one range', () => {
+    const column = (factor: number) => parse((b) => {
+      b.sheet('Inputs').set('A1', 1);
+      const model = b.sheet('Model');
+      for (let r = 1; r <= 6; r++) model.set(`B${r}`, `=Inputs!A${r}*${factor}`);
+    });
+    expect(marksOf(column(2), column(3))).toEqual({ 'Inputs > Model': 'changed' });
+  });
+
+  it('marks links to other files, and through names on the graph', () => {
+    const file = (other: string) => parse((b) => {
+      b.sheet('Inputs').set('A1', 1);
+      b.sheet('Model').set('A1', other).set('A2', '=Inputs!A1');
+      b.name('Rate', 'Inputs!$A$1');
+    });
+    const rates = { ...parse((b) => { b.sheet('Tax').set('A1', 1); }), id: 'Rates.xlsx', name: 'Rates.xlsx', originalName: 'Rates.xlsx' };
+    const before = file('=1+1'), next = file("='[Rates.xlsx]Tax'!A1");
+    expect(marksOf(before, next)).toEqual({ '[file]Rates.xlsx > Model': 'new' });
+    expect(marksOf(before, next, [rates])).toEqual({ 'Rates.xlsx::Tax > Model': 'new' });
+    const named = parse((b) => { b.sheet('Inputs').set('A1', 1); b.sheet('Model').set('A1', '=Rate').set('A2', 1); b.name('Rate', 'Inputs!$A$1'); });
+    const none = parse((b) => { b.sheet('Inputs').set('A1', 1); b.sheet('Model').set('A1', 1).set('A2', 1); b.name('Rate', 'Inputs!$A$1'); });
+    expect(Object.values(marksOf(none, named, [], true))).toEqual(['new', 'new']);
   });
 });
 

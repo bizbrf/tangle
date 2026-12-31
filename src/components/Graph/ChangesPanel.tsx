@@ -21,12 +21,24 @@ function Details({ change }: { change: Change }) {
   return <>{line('Was', change.before)}{line('Now', change.after)}</>;
 }
 
+/** What a line on the graph means. */
+function LinkKey({ text, dash }: { text: string; dash?: string }) {
+  return (
+    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <svg width={26} height={4} aria-hidden="true" style={{ flexShrink: 0 }}><path d="M0 2H26" stroke={C.amber} strokeWidth={2.5} strokeDasharray={dash} /></svg>
+      {text}
+    </span>
+  );
+}
+
 /**
  * What differs in each workbook whose newer version replaced the loaded one.
  * Clicking a row selects its sheet on the graph and looks up what reads the cell.
  */
-export function ChangesPanel({ versions, onClose, onExport, onOpenSheet }: {
+export function ChangesPanel({ versions, linksMarked, onClose, onExport, onOpenSheet }: {
   versions: VersionChanges[];
+  /** Whether links on the graph are marked as new or changed. */
+  linksMarked: boolean;
   onClose: () => void;
   onExport: () => void;
   /** Select a sheet on the graph, and look up the cell when there is one. */
@@ -36,6 +48,12 @@ export function ChangesPanel({ versions, onClose, onExport, onOpenSheet }: {
   return (
     <div data-testid="changes-panel" style={paneStyle}>
       <PaneHeader title="Changes" onClose={onClose} onExport={any ? onExport : undefined} exportTestId="changes-export" />
+      {linksMarked && (
+        <div data-testid="changes-link-key" style={{ padding: '0 4px', fontSize: 11, lineHeight: 1.45, color: C.textSecondary, display: 'grid', gap: 2 }}>
+          <LinkKey text="A new link" />
+          <LinkKey text="A link with a changed formula" dash="7 5" />
+        </div>
+      )}
       {versions.map(({ workbook, changes }) => (
         <div key={workbook} role="group" aria-label={workbook} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ padding: '0 4px', lineHeight: 1.45 }}>

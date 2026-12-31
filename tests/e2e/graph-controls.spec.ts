@@ -272,26 +272,24 @@ test('E2E-37: selecting a node keeps the user\'s zoom', async ({ page }) => {
   expect(zoomed).not.toBe(fitted)
 
   const scale = (matrix: string) => matrix.split(/[(,]/)[1]
-  // Watched on every frame: a slide that dips the zoom keeps the dip when a second one interrupts it
+  // Every value the slide sets: one that dips the zoom keeps the dip when a second one interrupts it
   const scales = page.locator('.react-flow__viewport').evaluate((el) => new Promise<string[]>((resolve) => {
-    const seen = new Set<string>()
-    const start = performance.now()
-    let last = ''
-    let moved = start
-    const look = () => {
-      const now = getComputedStyle(el).transform
-      if (now !== last) { last = now; moved = performance.now(); seen.add(now) }
-      // Until the slide has come to rest; on a slow machine it starts more than a second after the click
-      const rested = seen.size > 1 && performance.now() - moved > 400
-      if (!rested && performance.now() - start < 10_000) requestAnimationFrame(look)
-      else resolve([...seen])
-    }
-    look()
+    const seen = [getComputedStyle(el).transform]
+    let rest = setTimeout(() => resolve(seen), 10_000)
+    new MutationObserver(() => {
+      seen.push(getComputedStyle(el).transform)
+      // Until the slide has come to rest; a slow machine can take most of a second between two frames
+      clearTimeout(rest)
+      rest = setTimeout(() => resolve(seen), 1500)
+    }).observe(el, { attributes: true, attributeFilter: ['style'] })
   }))
   await page.getByTestId('sheet-node').first().click()
   await expect(page.getByTestId('detail-panel')).toBeVisible()
   const seen = await scales
-  expect(seen.length).toBeGreaterThan(2) // the sheet did slide clear of the pane
+  // The sheet did slide, clear of the pane. How many frames that took depends on the machine
+  expect(new Set(seen).size).toBeGreaterThan(1)
+  const box = (await page.getByTestId('sheet-node').first().boundingBox())!
+  expect(box.x + box.width).toBeLessThan((await page.getByTestId('detail-panel').boundingBox())!.x)
   expect([...new Set(seen.map(scale))]).toEqual([scale(zoomed)])
 })
 

@@ -523,6 +523,14 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     });
   }, [setEdges, setNodes]);
 
+  // A comparison someone asked for shows at once: the details of a selection would cover it. The newest is first.
+  const comparison = changes[0]?.against !== undefined ? changes[0] : null;
+  const [shownComparison, setShownComparison] = useState(comparison);
+  if (shownComparison !== comparison) {
+    setShownComparison(comparison);
+    if (comparison) clearSelection();
+  }
+
   // Switching between Graph and Matrix starts from a clean slate: nothing selected, no focus.
   const changeView = useCallback((mode: ViewMode) => {
     clearSelection();

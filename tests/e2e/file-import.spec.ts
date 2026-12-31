@@ -138,7 +138,9 @@ test('E2E-133: compares a workbook with another loaded file', async ({ page }) =
   await expect(panel.getByTestId('changes-formula')).toContainText('Inputs!A1*2')
   await expect(page.getByTestId('file-list-item')).toHaveCount(3)
 
-  // A comparison that finds nothing says so, and takes the place of the last one
+  // A comparison that finds nothing says so, and takes the place of the last one and of a sheet's details
+  await page.locator('.react-flow__node').first().click()
+  await expect(panel).toHaveCount(0)
   await choose.selectOption('Copy.xlsx')
   await expect(panel).toContainText('Same sheets, formulas and names as Copy.xlsx')
   await expect(panel).not.toContainText('Plan v1.xlsx')

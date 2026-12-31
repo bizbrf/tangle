@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Links go around other sheets.** On a model of some size half the links ran behind a sheet on their way, and looked like a link into that sheet and another one out of it. A link now takes a way around where there is one, so in a column of sheets you can see where each of them leads.
 - **Big files respond sooner.** Every time files were added or hidden, or named ranges or tables switched on, Tangle also worked out an older layout nobody was looking at. A 300-query database or a 40-sheet workbook with 100,000 links now takes well under half the time. Arranging the sheets themselves is four times faster on such a database.
 - **Tangle works on a phone.** In a narrow window the header, search and Statistics lay on top of each other. The header now takes two rows, the link filters scroll sideways, and Statistics, Problems and a sheet's details open as a sheet along the bottom, with the graph moved clear of it. Workbooks stack below each other there, so sheets are up to twice as big. The file list opens over the graph, and a tap beside it closes it.
 - **A phone on its side shows more graph.** In a very short window the link filters keep to one row, the legend is gone and Statistics waits to be opened, so the graph gets about twice the room.
@@ -36,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The canvas moves wherever you drag it.** A drag that happened to begin on a link did nothing, and on a full graph links are nearly everywhere.
 - **Old .xls files with a name for a number open.** A name set to a whole number or TRUE, such as `Months` = 12 or the ones the Solver leaves behind, made the whole file fail to open.
 - **Links go beside a workbook, not through it.** A link to a file further away ran straight through the workbooks in between, as if it read their sheets. On a busy graph it now takes the gap beside them, and the links of one workbook share that line and branch off to each file, so a consolidation of 25 files reads like a tree.
 - **Link counts no longer cover each other.** With a sheet picked, the counts on two links along the same line sat on top of one another, and one could cover a workbook's title or another sheet's name. Each now slides along its link to a clear spot.

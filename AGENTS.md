@@ -70,6 +70,7 @@ src/components/
   FilePanel/          upload, file list, hide, locate, remove; importUtils.ts names copies
   Graph/              GraphView (the canvas and its state) and its toolbar, panels, nodes and edges
     constants.ts      theme tokens `C`, node kinds and their accents
+    detours.ts        the way a link takes around the sheets between its two
     edge-helpers.ts   EDGE_KINDS: every edge kind's label and color
     emphasis.ts       which nodes and edges stay bright
     urlState.ts       toolbar state kept in the URL

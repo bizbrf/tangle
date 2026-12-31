@@ -295,7 +295,8 @@ export function connectSheets(
             // A name or table defined in the target workbook, whose sheet the link did not record
             const remoteName = ref.targetSheet ? undefined : (ref.remoteName ?? (ref.externalName ? (ref.namedRangeName ?? ref.tableName) : undefined));
             const remote = remoteName ? remoteTargets(targetWorkbook, remoteName, ref) : null;
-            if (remote?.size === 0) {
+            // Not found there, or the file as a whole
+            if (remote?.size === 0 || (!remoteName && !ref.targetSheet)) {
               const fileId = fileNodeId(targetWorkbook.originalName);
               if (!nodesMap.has(fileId)) nodesMap.set(fileId, makeFileNode(fileId, targetWorkbook.originalName));
               dataSourceIds.push(fileId);

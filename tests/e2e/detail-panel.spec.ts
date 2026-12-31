@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { uploadFile, uploadFiles, waitForNodes, waitForDetailPanel, waitForStill } from './helpers'
+import { bytesOf, ledgerBook, reportBook } from '../fixtures/power-query/books'
 import { dashboardBytes } from '../fixtures/dashboard'
 
 test.beforeEach(async ({ page }) => {
@@ -190,4 +191,18 @@ test('E2E-122: a dashboard links to what its charts read, and the link names the
   await expect(formulas).toContainText('Read by')
   await expect(formulas).toContainText('Chart “Revenue & cost” at F2')
   await expect(formulas).toContainText('PivotTable “ByMonth” at A20')
+})
+
+// E2E-131: A table filled by Power Query has no formulas; its sheet links to what the query reads.
+test('E2E-131: a sheet links to what its Power Query reads, and the link names the query', async ({ page }) => {
+  await page.locator('input[type="file"]').setInputFiles([reportBook(), ledgerBook()].map((book) => ({ name: book.file, mimeType: 'application/octet-stream', buffer: bytesOf(book) })))
+  await waitForNodes(page)
+  await page.getByTestId('sheet-node').filter({ hasText: 'Summary' }).click()
+  const panel = page.getByTestId('detail-panel')
+  await expect(panel).toContainText('Reads from (5)')
+  await expect(panel).toContainText('Rates.accdb')
+  await panel.getByRole('button', { name: /linking Lines/ }).click()
+  await expect(page.getByTestId('edge-title')).toHaveText('Summary reads Lines')
+  await expect(page.getByTestId('link-formulas')).toContainText('Power Query “Summary” at B3')
+  await expect(page.getByTestId('link-formulas')).toContainText('the whole sheet')
 })

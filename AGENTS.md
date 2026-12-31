@@ -31,6 +31,7 @@ src/lib/              the core: plain TypeScript, no React
   parser.ts           workbook bytes → WorkbookFile (sheets, references, named ranges, tables)
   workbookParts.ts    reads the .xlsx parts SheetJS CE skips: tables, external links and their names, raw shared formulas
   objectReads.ts      what a sheet's charts, PivotTables, text boxes, data validation and conditional formats read, from the .xlsx parts
+  powerQuery.ts       what the workbook's Power Queries read, from their M code
   xlsLinks.ts         names the linked file in an old .xls's formulas, which SheetJS drops
   xlsbLinks.ts        the same for .xlsb
   xlsbRecords.ts      walks the records of an .xlsb's binary parts
@@ -110,6 +111,7 @@ How an import becomes a graph: FilePanel reads each file, `parseFileAsync` runs 
 - Unit tests are `tests/unit/*.test.ts`; end-to-end tests are `tests/e2e/*.spec.ts`. The fixture workbooks come from `npm run fixtures:generate`.
 - `tests/fixtures/models/` holds realistic multi-file models (reserving, life pricing, three-statement, budget, a 26-file consolidation, a large portfolio) from `npm run fixtures:models`; its README lists what each one exercises. `models.test.ts` checks them and records the result in `tests/golden/models.txt`. Re-record with `npx vitest run tests/unit/models.test.ts -u`. Known parser gaps there are `it.fails` tests; a fix that makes one pass turns it into a plain `it`.
 - `tests/fixtures/access/` holds Access databases (a front end and back end, an `.mdb`, an ETL loader, a 300-query file) from `npm run fixtures:access`, which needs Java; its README lists what each one exercises. `access.test.ts` checks them and records the result in `tests/golden/access.txt`. Re-record with `npx vitest run tests/unit/access.test.ts -u`.
+- `tests/fixtures/power-query/` holds a query workbook saved by Excel and a report built with queries; `power-query.test.ts` checks them.
 - `tests/fixtures/real-world/` holds published actuarial models from lifelib (MIT, see its README), including a 453,600-formula file, and versions split into linked workbooks by `npm run fixtures:real-world`. `real-world.test.ts` checks them.
 - Rule tests turn the decisions above into failures:
   - `layers.test.ts`: the dependency rule
@@ -142,5 +144,6 @@ A published tag never moves. Fix a bad release with a new version.
 
 - An INDIRECT whose address is built when Excel calculates (`INDIRECT("'"&A1&"'!B4")`) cannot be followed; it is counted on the sheet instead. A fixed text address is followed.
 - Charts and linked text boxes are read from .xlsx, .xlsm and .xlsb files, and PivotTables, data validation and conditional formats from .xlsx and .xlsm only; none from .xls. One that reads only its own sheet makes no link and isn't listed.
+- Power Query is followed from the M code of .xlsx and .xlsm files, for queries loaded to a table or PivotTable, where the code spells out the path. Paths read from a cell, `Folder.Files`, databases, and queries loaded only to the data model make no link. Neither do the older connections (`Data Source=...` in connections.xml).
 - Access: forms, reports and macros are not read (Access stores them in binary blobs); hidden `~sq_` record-source queries are skipped.
 - The desktop app has no Content Security Policy (`csp: null`); see SECURITY.md.

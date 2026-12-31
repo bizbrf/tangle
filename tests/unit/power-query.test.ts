@@ -1,0 +1,128 @@
+import { readFileSync } from 'node:fs'
+import * as XLSX from 'xlsx'
+import { describe, expect, it } from 'vitest'
+import { compareVersions } from '../../src/lib/changes'
+import { connectSheets } from '../../src/lib/graph'
+import { parseWorkbookFromBuffer } from '../../src/lib/parser'
+import { queryReads, readPowerQueries } from '../../src/lib/powerQuery'
+import { findProblems } from '../../src/lib/problems'
+import { WorkbookParts } from '../../src/lib/workbookParts'
+import { Book } from '../fixtures/models/xlsx-writer'
+import { REPORT_CODE, addQueries, budgetBook, bytesOf, ledgerBook, reportBook } from '../fixtures/power-query/books'
+
+const parse = (book: Book) => {
+  const bytes = bytesOf(book)
+  return parseWorkbookFromBuffer(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer, book.file, book.file)
+}
+const files = (code: string, name = 'Q') => queryReads(code)(name)!.files.map((f) => [f.file, f.kind, f.item].filter(Boolean).join('|'))
+const query = (expression: string) => `section Section1; shared Q = ${expression};`
+
+describe('what M code reads', () => {
+  it('follows steps, parameters and other queries', () => {
+    const reads = queryReads(REPORT_CODE)
+    expect(reads('GL Lines')).toEqual({ local: [], files: [{ file: 'Ledger.xlsx', path: 'C:\\Finance\\Ledger.xlsx', kind: 'sheet', item: 'Lines' }] })
+    expect(reads('Summary')!.local).toEqual(['Regions'])
+    expect(files(REPORT_CODE, 'Summary')).toEqual(['Budget 2026.xlsx|table|Plan', 'Rates.accdb|sheet|tblRates', 'notes.csv|file', 'Ledger.xlsx|sheet|Lines'])
+    expect(reads('Nothing')).toBeNull()
+  })
+
+  it('reads past a step with metadata', () => {
+    expect(files(query('let P = "C:\\b.xlsx" meta [Type="Text"], S = Excel.Workbook(File.Contents(P)), T = S{[Item="Jan",Kind="Sheet"]}[Data] in T'))).toEqual(['b.xlsx|sheet|Jan'])
+    expect(files('section Section1; shared Book = let P = "b.xlsx" meta [A=1], S = Excel.Workbook(File.Contents(P)) in S; shared Q = Book{[Item="Jan",Kind="Sheet"]}[Data];')).toEqual(['b.xlsx|sheet|Jan'])
+  })
+
+  it('reads a whole file where no sheet is named', () => {
+    expect(files(query('Table.Combine(Excel.Workbook(File.Contents("C:\\a\\Pack.xlsx"))[Data])'))).toEqual(['Pack.xlsx|file'])
+    expect(files(query('let S = Excel.Workbook(File.Contents("Pack.xlsx")), F = Table.SelectRows(S, each [Kind] = "Sheet") in F'))).toEqual(['Pack.xlsx|file'])
+  })
+
+  it('names a sheet of an old .xls, a sheet’s own name and an unmarked item', () => {
+    expect(files(query('Excel.Workbook(File.Contents("Old.xls")){[Item="My Data$",Kind="Sheet"]}[Data]'))).toEqual(['Old.xls|sheet|My Data'])
+    expect(files(query('Excel.Workbook(File.Contents("B.xlsx")){[Item="Jan!Rates",Kind="DefinedName"]}[Data]'))).toEqual(['B.xlsx|name|Rates'])
+    expect(files(query('Excel.Workbook(File.Contents("B.xlsx")){[Name="Jan"]}[Data]'))).toEqual(['B.xlsx|sheet|Jan'])
+  })
+
+  it('knows a file whose folder comes from a cell, never one whose name does', () => {
+    const folder = 'Excel.CurrentWorkbook(){[Name="Path"]}[Content]{0}[Column1]'
+    expect(files(query(`let P = ${folder} in Excel.Workbook(File.Contents(P & "Pack.xlsx"))`))).toEqual(['Pack.xlsx|file'])
+    expect(files(query(`let P = ${folder} in Excel.Workbook(File.Contents("C:\\" & P & "\\2026\\Pack.xlsx"))`))).toEqual(['Pack.xlsx|file'])
+    expect(files(query(`let P = ${folder} in Excel.Workbook(File.Contents("C:\\Sales " & P & ".xlsx"))`))).toEqual([])
+    expect(files(query(`let P = ${folder} in Excel.Workbook(File.Contents(P))`))).toEqual([])
+    expect(queryReads(query(`let P = ${folder} in Excel.Workbook(File.Contents(P))`))('Q')!.local).toEqual(['Path'])
+  })
+
+  it('leaves out web pages, comments, texts and columns named like a query', () => {
+    expect(files(query('Web.Page(Web.Contents("https://example.com/rates"))'))).toEqual([])
+    expect(files(query('/* File.Contents("a.xlsx") */ "File.Contents(""b.xlsx"")"'))).toEqual([])
+    const code = 'section Section1; shared Sales = File.Contents("s.csv"); shared Q = Table.AddColumn(T, "x", each [Sales] * 2, [Sales = 1]);'
+    expect(files(code)).toEqual([])
+  })
+
+  it('stops at names that lead back to themselves and at code cut short', () => {
+    expect(files(query('let A = B, B = A in Excel.Workbook(File.Contents(A)){[Item=A]}[Data]'))).toEqual([])
+    expect(files('section Section1; shared A = Q & "x"; shared Q = File.Contents(A & Q);')).toEqual([])
+    expect(queryReads('section Section1; shared Q = let S = Excel.Workbook(File.Contents("a.xlsx"){[')('Q')).not.toBeNull()
+    expect(files('section Section1; shared A = A & A; shared Q = File.Contents(A & "\\a.csv");')).toEqual(['a.csv|file'])
+  })
+})
+
+describe('a workbook filled by Power Query', () => {
+  const report = parse(reportBook())
+  const refs = (sheet: string) => report.sheets.find((s) => s.sheetName === sheet)!.references
+    .map((r) => [r.sourceCell, r.targetWorkbook, r.targetSheet, r.cells.join()])
+
+  it('links the sheet a query fills to what the query reads', () => {
+    expect(refs('Lines')).toEqual([['Power Query “GL Lines” at A1', 'Ledger.xlsx', 'Lines', 'A:XFD']])
+    expect(refs('Summary')).toEqual([
+      ['Power Query “Summary” at B3', null, 'Settings', 'A1:B3'],
+      ['Power Query “Summary” at B3', 'Budget 2026.xlsx', '', 'Plan'],
+      ['Power Query “Summary” at B3', 'Rates.accdb', 'tblRates', ''],
+      ['Power Query “Summary” at B3', 'notes.csv', '', ''],
+      ['Power Query “Summary” at B3', 'Ledger.xlsx', 'Lines', 'A:XFD'],
+    ])
+  })
+
+  it('links a PivotTable filled straight from a query', () => {
+    expect(refs('Pivot')).toEqual([['PivotTable “ByRegion” at A3', 'Ledger.xlsx', 'Lines', 'A:XFD']])
+  })
+
+  it('joins the loaded files on the graph and names the ones that aren’t', () => {
+    const books = [report, parse(ledgerBook()), parse(budgetBook())]
+    const { edges } = connectSheets(books)
+    const into = (sheet: string) => edges.filter((e) => e.target === `Report.xlsx::${sheet}`).map((e) => e.source).sort()
+    expect(into('Lines')).toEqual(['Ledger.xlsx::Lines'])
+    expect(into('Summary')).toEqual(['Budget 2026.xlsx::Plan 2026', 'Ledger.xlsx::Lines', 'Report.xlsx::Settings', '[file]Rates.accdb', '[file]notes.csv'])
+    const missing = findProblems(books, { circular: [], unchecked: [] } as never).filter((p) => p.kind === 'missing-file')
+    expect(JSON.stringify(missing)).toContain('C:\\\\Finance\\\\Rates.accdb')
+  })
+
+  it('draws a whole file that is loaded as the file, not as a sheet without a name', () => {
+    const book = new Book('Pack report.xlsx')
+    book.sheet('All').table({ topLeft: 'A1', name: 'All', columns: ['A'], rows: [[1]] })
+    addQueries(book, query('Table.Combine(Excel.Workbook(File.Contents("C:\\Ledger.xlsx"))[Data])'), ['Q'], { table1: 'Q' })
+    const { edges, nodes } = connectSheets([parse(book), parse(ledgerBook())])
+    expect(edges.map((e) => e.source)).toEqual(['[file]Ledger.xlsx'])
+    expect(nodes.map((n) => n.id)).not.toContain('Ledger.xlsx::')
+  })
+
+  it('says in Changes when a query reads another place', () => {
+    const later = reportBook()
+    addQueries(later, REPORT_CODE.replace('Item="Lines"', 'Item="Archive"'), ['GL Lines', 'Summary'], { table1: 'GL Lines', table2: 'Summary' })
+    expect(compareVersions(report, parse(later)).filter((c) => c.sheet === 'Lines').map((c) => c.detail)).toEqual([
+      'Now reads Archive in Ledger.xlsx (Power Query “GL Lines” at A1)',
+      'No longer reads Lines in Ledger.xlsx (Power Query “GL Lines” at A1)',
+    ])
+  })
+
+  it('opens a workbook whose queries are damaged', () => {
+    const book = reportBook()
+    book.parts['customXml/item1.xml'] = '<DataMashup>AAAA!</DataMashup>'
+    expect(parse(book).sheets).toHaveLength(4)
+  })
+})
+
+it('finds the query in a file saved by Excel', () => {
+  const book = XLSX.read(readFileSync(new URL('../fixtures/power-query/Query1.xlsx', import.meta.url)), { bookFiles: true })
+  // Its query is an empty text, so it reads nothing
+  expect(readPowerQueries(new WorkbookParts(book))?.byConnection('1')).toEqual({ name: 'Query1', reads: { local: [], files: [] } })
+})

@@ -38,6 +38,21 @@ describe('links around other sheets', () => {
     }
   })
 
+  it('never takes a way that begins or ends inside its own sheet', () => {
+    // The level S between two sheets in one column would run up and down through both
+    const nodes = [node('a', 0, 0), node('b', 0, 200), node('beside', 210, 75), node('between', 0, 100)]
+    expect(detourPath(rect(nodes[0]), rect(nodes[1]), 0).fits).toBe(false)
+    for (const others of [nodes, nodes.slice(0, 3)]) {
+      const way = findDetours(others, [edge('a', 'b')]).get('a-b')
+      if (way === undefined) continue
+      const n = detourPath(rect(nodes[0]), rect(nodes[1]), way).path.match(/-?\d+(?:\.\d+)?/g)!.map(Number)
+      const inside = (x: number, y: number, top: number) => x > 0 && x < 160 && y > top && y < top + 36
+      expect(inside(n[2], n[3], 0)).toBe(false)
+      expect(inside(n[4], n[5], 200)).toBe(false)
+    }
+    expect(findDetours(nodes, [edge('a', 'b')]).get('a-b')).toBeGreaterThan(0)
+  })
+
   it('skips a graph too big to follow, and links to a sheet that isn’t drawn', () => {
     const many = Array.from({ length: 201 }, (_, i) => node(`n${i}`, 0, i * 50))
     expect(findDetours(many, Array.from({ length: 200 }, (_, i) => edge('n0', `n${i + 1}`))).size).toBe(0)

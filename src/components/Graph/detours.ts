@@ -28,6 +28,13 @@ function border(sheet: Rect, towards: Point, otherwise: Point): Point {
   return { x: c.x + (Math.sign(dx) * sheet.width) / 2, y: c.y };
 }
 
+/** Whether a link that meets the sheet at `at` heads away from it there, towards its control point. */
+function outward(sheet: Rect, at: Point, control: Point): boolean {
+  if (at.y === sheet.y) return control.y < at.y;
+  if (at.y === sheet.y + sheet.height) return control.y > at.y;
+  return at.x === sheet.x ? control.x < at.x : control.x > at.x;
+}
+
 type Way = (a: Point, b: Point) => [Point, Point];
 
 /** Out of the sides level, or up and down, in an S. */
@@ -43,13 +50,14 @@ const bow = (out: number, lean: number): Way => (a, b) => {
 /** The ways around, the plainest first: the control points of a curve from one sheet's middle to the other's. */
 const WAYS: Way[] = [level, upright, ...[25, 45, 70, 100, 135].flatMap((out) => [0, -0.2, 0.2].flatMap((lean) => [bow(out, lean), bow(-out, lean)]))];
 
-/** A link that takes one of the ways around, and the middle of it. */
-export function detourPath(source: Rect, target: Rect, way: number): { path: string; label: Point } {
+/** A link that takes one of the ways around, and the middle of it. It `fits` when neither end begins inside its sheet, where the arrow would point back out. */
+export function detourPath(source: Rect, target: Rect, way: number): { path: string; label: Point; fits: boolean } {
   const [c1, c2] = WAYS[way](middle(source), middle(target));
   const start = border(source, c1, c2), end = border(target, c2, c1);
   return {
     path: `M${start.x} ${start.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}`,
     label: { x: (start.x + end.x + 3 * (c1.x + c2.x)) / 8, y: (start.y + end.y + 3 * (c1.y + c2.y)) / 8 },
+    fits: outward(source, start, c1) && outward(target, end, c2),
   };
 }
 
@@ -74,7 +82,8 @@ export function findDetours(nodes: Node<NodeData>[], edges: Edge<EdgeData>[]): M
     const others = [...sheets.values()].filter((r) => r !== a && r !== b);
     let fewest = sheetsBehind(plainPath(placed.get(source)!, placed.get(target)!)[0], others);
     for (let way = 0; way < WAYS.length && fewest > 0; way++) {
-      const behind = sheetsBehind(detourPath(a, b, way).path, others);
+      const { path, fits } = detourPath(a, b, way);
+      const behind = fits ? sheetsBehind(path, others) : Infinity;
       if (behind < fewest) {
         fewest = behind;
         detours.set(id, way);

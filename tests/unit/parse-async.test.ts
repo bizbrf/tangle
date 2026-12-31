@@ -60,13 +60,20 @@ describe('parsing off the main thread', () => {
     await expect(refusal).rejects.toThrow("Junk.xlsx isn't a valid Excel file")
   })
 
-  it('queues files beyond the worker limit', async () => {
+  it('queues files beyond the worker limit, and starts no worker for each', async () => {
     vi.stubGlobal('Worker', FakeWorker)
     vi.stubGlobal('navigator', { hardwareConcurrency: 3 })
-    FakeWorker.most = 0
+    FakeWorker.most = FakeWorker.started = 0
     const data = fixture('cross-sheet.xlsx')
     const all = await Promise.all(Array.from({ length: 6 }, (_, i) => parseFileAsync(data, `f${i}.xlsx`, `id${i}`)))
     expect(all.map((wb) => wb.id)).toEqual(['id0', 'id1', 'id2', 'id3', 'id4', 'id5'])
     expect(FakeWorker.most).toBe(2)
+    expect(FakeWorker.started).toBe(2)
+    await vi.waitFor(() => expect(FakeWorker.running).toBe(0)) // none is left holding memory
+
+    // One that can't be read doesn't take its worker with it
+    const mixed = await Promise.allSettled([bytes(Buffer.from('junk')), data, data].map((each, i) => parseFileAsync(each, `g${i}.xlsx`, `id${i}`)))
+    expect(mixed.map((each) => each.status)).toEqual(['rejected', 'fulfilled', 'fulfilled'])
+    expect(FakeWorker.started).toBe(4)
   })
 })

@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - **Links go around other sheets.** On a model of some size half the links ran behind a sheet on their way, and looked like a link into that sheet and another one out of it. A link now takes a way around where there is one, so in a column of sheets you can see where each of them leads.
+- **Many files load faster.** Tangle loaded its reader again for every file. It now does so once for a batch, so 14 small files take about a quarter of the time.
 - **Big files respond sooner.** Every time files were added or hidden, or named ranges or tables switched on, Tangle also worked out an older layout nobody was looking at. A 300-query database or a 40-sheet workbook with 100,000 links now takes well under half the time. Arranging the sheets themselves is four times faster on such a database.
 - **Tangle works on a phone.** In a narrow window the header, search and Statistics lay on top of each other. The header now takes two rows, the link filters scroll sideways, and Statistics, Problems and a sheet's details open as a sheet along the bottom, with the graph moved clear of it. Workbooks stack below each other there, so sheets are up to twice as big. The file list opens over the graph, and a tap beside it closes it.
 - **A phone on its side shows more graph.** In a very short window the link filters keep to one row, the legend is gone and Statistics waits to be opened, so the graph gets about twice the room.

@@ -2,6 +2,7 @@
 
 import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { EdgeReference } from '../../types';
+import { WHOLE_SHEET } from '../../lib/cellGraph';
 import { addressBox, groupFormulas, type FormulaGroup } from '../../lib/formulaGroups';
 import { C } from './constants';
 import { noteStyle, pillStyle } from './paneStyles';
@@ -34,9 +35,9 @@ function Ranges({ label, ranges, note, lookUp }: { label?: string; ranges: strin
         {ranges.slice(0, all ? undefined : RANGES).map((range, i) => (
           <Fragment key={range}>
             {i > 0 && ', '}
-            {lookUp && addressBox(range)
+            {lookUp && range !== WHOLE_SHEET && addressBox(range)
               ? <button type="button" onClick={() => lookUp(range)} title={`Look up ${range} on its sheet`} style={inlineButton}>{range}</button>
-              : range}
+              : range === WHOLE_SHEET ? 'the whole sheet' : range}
           </Fragment>
         ))}
       </span>

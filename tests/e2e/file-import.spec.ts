@@ -91,6 +91,11 @@ test('E2E-105: replacing a workbook shows what changed in it', async ({ page }) 
   await expect(mark('Report')).toBeVisible()
   await expect(mark('Inputs')).toHaveCount(0)
 
+  // So do the links: Report's is new, and a formula behind Model's changed
+  await expect(page.locator('.react-flow__edge-path[data-mark="new"]')).toHaveCount(1)
+  await expect(page.locator('.react-flow__edge-path[data-mark="changed"]')).toHaveCount(1)
+  await expect(panel.getByTestId('changes-link-key')).toContainText('A new link')
+
   // A row goes to its sheet, and Statistics leads back to the list
   await panel.getByRole('button', { name: /Model!B2/ }).click()
   await expect(page.locator('.react-flow__node.selected').filter({ hasText: 'Model' })).toHaveCount(1)
@@ -98,6 +103,7 @@ test('E2E-105: replacing a workbook shows what changed in it', async ({ page }) 
   await page.getByTestId('detail-panel-close').click()
   await panel.getByRole('button', { name: 'Hide changes' }).click()
   await expect(page.getByTestId('changed-mark')).toHaveCount(0)
+  await expect(page.locator('.react-flow__edge-path[data-mark]')).toHaveCount(0)
   await page.getByTestId('stats-toggle').click()
   await page.getByRole('button', { name: /Changes in new versions/ }).click()
   await expect(panel).toBeVisible()

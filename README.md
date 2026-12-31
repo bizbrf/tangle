@@ -49,7 +49,7 @@ Prefer a desktop app? Download **[Tangle-Setup.exe](https://github.com/bizbrf/ta
 | Violet | Through an Excel table |
 | Cyan / pink | An Access query reads / writes a table |
 
-A thicker line, or a number on it, means more formulas use that link. A sheet also links to what its charts, PivotTables, linked text boxes, dropdown lists and conditional formats read. The filter chips at the top hide or show each kind.
+A thicker line, or a number on it, means more formulas use that link. A sheet also links to what its charts, PivotTables, linked text boxes, dropdown lists, conditional formats, Power Query tables and tables filled from Access or another workbook read. The filter chips at the top hide or show each kind.
 
 **Focus** on a sheet to line up everything that feeds it on the left and everything that reads it on the right. Pick how far to follow the links, and use the chain at the bottom to walk from the first input to the last output.
 
@@ -68,7 +68,7 @@ A thicker line, or a number on it, means more formulas use that link. A sheet al
 - **Layouts**: Islands (the default), plus Classic, Layered, force-directed and Radial under **View options**. Export the graph as a PNG there too, or the links it shows as a CSV file with one row per formula.
 - **Problems**: the flag button in the header lists what needs a look: circular references, `#REF!` errors, links to files that aren't loaded (with the path Excel stored), INDIRECT that can't be followed, sheets hidden in Excel and files linked to nothing. Click a row to open its sheet, with the formulas that read that cell, or export the list as a CSV file.
 - **Look up a cell**: search for `Inputs!B4`, or type a cell in a sheet's details, to list every formula that reads it, on its own sheet, on other sheets and in other loaded files.
-- **Changes**: drop a newer version of a loaded workbook and see which sheets, links, formulas and names differ from the version it replaced, with the old and new formula. The changed sheets are marked on the graph. Formulas that only moved with an added or removed row or column are left out. Export the list as a CSV file.
+- **Changes**: drop a newer version of a loaded workbook and see which sheets, links, formulas and names differ from the version it replaced, with the old and new formula. The changed sheets are marked on the graph, and so are the links that are new or changed. Formulas that only moved with an added or removed row or column are left out. Export the list as a CSV file.
 - **Light and Dark** themes follow your system. Switch with the moon button or `Ctrl+\`.
 
 | Key | Does |
@@ -87,6 +87,7 @@ Tangle never sends your files anywhere. It does keep a copy in your browser's st
 
 - A named range defined through another named range links to the sheets its own formula names.
 - Charts and linked text boxes are read from `.xlsx`, `.xlsm` and `.xlsb` files; PivotTables, dropdown lists and conditional formats only from `.xlsx` and `.xlsm`. None are read from `.xls`.
+- Power Query and data connections are followed in `.xlsx` and `.xlsm` files, when they fill a table or PivotTable. A file whose name comes from a cell, a folder of files (`Folder.Files`), queries loaded only to the data model, and servers make no link.
 - Access forms, reports and macros are not read; tables, linked tables and saved queries are.
 
 Found something else? [Open an issue](https://github.com/bizbrf/tangle/issues/new/choose).

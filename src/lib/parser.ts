@@ -1,10 +1,10 @@
 import * as XLSX from 'xlsx';
-import type { WorkbookFile, ParsedSheet, SheetReference, SheetWorkload, NamedRange, NamedRangeTarget, ExcelTable, CellIssue, OwnFormulas } from '../types';
-import { EXCEL_EXT_RE } from './fileKinds';
+import type { WorkbookFile, ParsedSheet, SheetReference, SheetWorkload, NamedRange, NamedRangeTarget, ExcelTable, CellIssue, LinkTarget, OwnFormulas } from '../types';
+import { ACCESS_EXT_RE, EXCEL_EXT_RE } from './fileKinds';
 import { maskStringLiterals, withoutOwnNumber } from './formulaText';
 import { readTypedLines } from './typedLines';
 import { OwnFormulaList, pinned, tableRange } from './ownFormulas';
-import { analyzeCells, boxRange, rangeBox, structuredRanges, type FormulaDeps } from './cellGraph';
+import { WHOLE_SHEET, analyzeCells, boxRange, rangeBox, structuredRanges, type FormulaDeps } from './cellGraph';
 
 export { structuredRanges };
 import {
@@ -12,6 +12,8 @@ import {
   type ExternalLink,
 } from './workbookParts';
 import { readObjects, type ObjectRead } from './objectReads';
+import { readConnections } from './connections';
+import type { FileRead } from './powerQuery';
 import { numberXlsLinks, tidySheetRuns } from './xlsLinks';
 import { dropAddedSheets, numberXlsbLinks } from './xlsbLinks';
 
@@ -854,14 +856,21 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
   }
   const deps: FormulaDeps[] = [];
   const sheetPaths = parts.sheetPaths();
+  const connections = readConnections(parts);
+  const queried: LinkTarget[] = [];
   const sheets: ParsedSheet[] = wb.SheetNames.map((sheetName, i) => {
     const names = namesVisibleFrom(allNames, sheetName);
     const { references, workload, issues, unlisted, own } = extractReferences(
       wb.Sheets[sheetName], sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks, deps,
     );
-    const objects = readObjects(parts, sheetPaths.get(sheetName) ?? '');
+    const objects = readObjects(parts, sheetPaths.get(sheetName) ?? '', connections);
     if (objects.length) {
-      references.push(...objectReferences(objects, sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks));
+      for (const { file, path } of objects.flatMap((object) => object.files ?? [])) queried.push({ file, path });
+      // A query names the workbook's own names, also where the sheet it fills has one of the same name
+      const queryNames = namesVisibleFrom(allNames, '');
+      for (const [some, visible] of [[objects.filter((o) => !o.files), names], [objects.filter((o) => o.files), queryNames]] as const) {
+        if (some.length) references.push(...objectReferences(some, sheetName, fileName, linkMap, visible, tableMap, wb.SheetNames, externalLinks));
+      }
       for (const { count, ...issue } of objectIssues(objects, linkMap, names)) {
         workload[issue.kind === 'broken' ? 'brokenRefs' : 'indirectRefs'] += count;
         if (issues.length < MAX_ISSUE_CELLS) issues.push(issue);
@@ -880,7 +889,7 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
     };
   });
   nameUnknownFiles(sheets, namedRanges, deps, fileName);
-  const linkTargets = [...externalLinks.values()].map(({ file, path }) => ({ file, path }));
+  const linkTargets = [...externalLinks.values(), ...queried].map(({ file, path }) => ({ file, path }));
   return {
     id: fileId, name: fileName, originalName: fileName, sheets, namedRanges, tables, cellCheck: analyzeCells(deps),
     ...(linkTargets.length ? { linkTargets } : {}),
@@ -898,12 +907,26 @@ function objectReferences(
   const scratch: Record<string, unknown> = {};
   objects.forEach(({ reads }, i) => { scratch[`A${i + 1}`] = { t: 'n', v: 0, f: reads.join(',') }; });
   const { references } = extractReferences(scratch as XLSX.WorkSheet, sheetName, workbookName, linkMap, names, tableMap, sheetNames, externalLinks);
-  return references.map(({ namedRangeName, ...ref }) => ({
+  const inCells = references.map(({ namedRangeName, ...ref }): SheetReference => ({
     ...ref,
     sourceCell: objects[Number(ref.sourceCell.slice(1)) - 1].label,
     formula: '',
     ...(namedRangeName && !CHART_NAME_RE.test(namedRangeName) ? { namedRangeName } : {}),
   }));
+  return [...inCells, ...objects.flatMap(({ label, files = [] }) => files.map((read) => fileReference(read, label)))]
+    .filter((ref) => !(ref.targetWorkbook?.toLowerCase() === workbookName.toLowerCase() && ref.targetSheet.toLowerCase() === sheetName.toLowerCase()));
+}
+
+/** What a query or connection reads in another file, as the reference a formula would make. */
+function fileReference({ file, kind, item, sheet }: FileRead, sourceCell: string): SheetReference {
+  const base = { targetWorkbook: file, targetSheet: '', cells: item ? [item] : [], formula: '', sourceCell };
+  switch (kind) {
+    case 'sheet': return { ...base, targetSheet: item, cells: ACCESS_EXT_RE.test(file) ? [] : [WHOLE_SHEET] };
+    case 'table': return { ...base, tableName: item, tableParts: ['[#Headers],[#Data]'], externalName: true };
+    case 'name': return { ...base, namedRangeName: item, externalName: true, ...(sheet ? { namedRangeScopeSheet: sheet } : {}) };
+    case 'any': return { ...base, namedRangeName: item, externalName: true, orSheet: true };
+    case 'file': return { ...base, externalName: true };
+  }
 }
 
 /** What is wrong in the ranges and formulas of charts, dropdown lists and the like: one issue for each that is, with how often. */

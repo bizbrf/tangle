@@ -1,0 +1,358 @@
+// Power Query: which tables, sheets and files a workbook's queries read. Excel keeps the
+// queries as M code in a zip inside a customXml part (MS-QDEFF). Only what the code spells out is followed: a path typed
+// in, or built from texts and parameters, not one read from a cell.
+
+import * as XLSX from 'xlsx';
+import type { LinkTarget } from '../types';
+import { ACCESS_EXT_RE, EXCEL_EXT_RE } from './fileKinds';
+import { decodeUriSafe, type WorkbookParts } from './workbookParts';
+
+/** What a query or connection reads in another file: one of its sheets, tables or names, or the file as a whole. */
+export interface FileRead extends LinkTarget {
+  /** `any` for a sheet, table or name when the code doesn't say which. */
+  kind: 'sheet' | 'table' | 'name' | 'any' | 'file';
+  /** The sheet, table or name; empty for a whole file. */
+  item: string;
+  /** The sheet that a name of its own belongs to. */
+  sheet?: string;
+}
+
+export interface QueryReads {
+  /** Tables and names of this workbook. */
+  local: string[];
+  files: FileRead[];
+}
+
+/** What each of the workbook's queries reads, by its name. Null for a workbook whose queries can't be read. */
+export function readPowerQueries(parts: WorkbookParts): ((name: string) => QueryReads | null) | null {
+  const code = sectionCode(parts);
+  return code ? queryReads(code) : null;
+}
+
+/** The M code of all queries, from the part that holds them. */
+function sectionCode(parts: WorkbookParts): string | null {
+  for (const path of parts.paths(/^customXml\/item\d+\.xml$/i)) {
+    const bytes = parts.bytes(path);
+    if (!bytes) continue;
+    const wide = bytes[0] === 0xff && bytes[1] === 0xfe;
+    const base64 = /<(?:\w+:)?DataMashup\b[^>]*>([^<]+)</.exec(new TextDecoder(wide ? 'utf-16le' : 'utf-8').decode(bytes))?.[1];
+    if (!base64) continue;
+    try {
+      const blob = Uint8Array.from(atob(base64.replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+      // A version, the zip's length and the zip
+      const length = new DataView(blob.buffer).getUint32(4, true);
+      const zip = XLSX.CFB.read(blob.slice(8, 8 + length), { type: 'array' });
+      const content = XLSX.CFB.find(zip, '/Formulas/Section1.m')?.content;
+      if (content) return new TextDecoder().decode(Uint8Array.from(content as ArrayLike<number>));
+    } catch {
+      // Damaged or in another form: the workbook still opens, without what its queries read
+    }
+  }
+  return null;
+}
+
+// ── M code ──────────────────────────────────────────────────────────────────
+
+/** A `word` is a name written plainly, so it can be one of the language's own: `#"in"` is always a name. */
+interface Token { kind: 'text' | 'name' | 'mark'; text: string; word?: boolean }
+
+// A dot joins names and numbers, but two make a list: {1..N}
+const TOKEN_RE = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|(#?)"((?:[^"]|"")*)"|(#?[\p{L}_][\p{L}\p{M}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{M}\p{N}_]*)*)|\d\w*(?:\.\d\w*)?|\S/gu;
+
+function tokensOf(code: string): Token[] {
+  const out: Token[] = [];
+  for (const [all, quotedName, quoted, name] of code.matchAll(TOKEN_RE)) {
+    if (all.startsWith('//') || all.startsWith('/*')) continue;
+    if (quoted !== undefined) out.push({ kind: quotedName ? 'name' : 'text', text: unescape(quoted.replace(/""/g, '"')) });
+    else out.push(name ? { kind: 'name', text: name, word: true } : { kind: 'mark', text: all });
+  }
+  return out;
+}
+
+/** `#(cr)`, `#(lf)`, `#(tab)`, `#(#)` and `#(0020)` in a text or quoted name, several in one as `#(cr,lf)`. */
+const unescape = (text: string) => text.replace(/#\(((?:cr|lf|tab|#|[0-9a-f]{4}|[0-9a-f]{8})(?:,(?:cr|lf|tab|#|[0-9a-f]{4}|[0-9a-f]{8}))*)\)/gi, (_, codes: string) =>
+  codes.toLowerCase().split(',').map((code) => ESCAPES[code] ?? String.fromCodePoint(Math.min(parseInt(code, 16), 0x10ffff))).join(''));
+const ESCAPES: Record<string, string> = { cr: '\r', lf: '\n', tab: '\t', '#': '#' };
+
+const isMark = (token: Token | undefined, text: string) => token?.kind === 'mark' && token.text === text;
+const isWord = (token: Token | undefined, text: string) => token?.word === true && token.text === text;
+const opens = (token: Token) => (token.kind === 'mark' && '([{'.includes(token.text)) || isWord(token, 'let');
+const closes = (token: Token) => (token.kind === 'mark' && ')]}'.includes(token.text)) || isWord(token, 'in');
+
+/** The words an expression can begin after; a bracket after any other name, or after a bracket, is a call's. */
+const BEFORE_EXPRESSION = new Set(['in', 'each', 'then', 'else', 'if', 'and', 'or', 'not', 'is', 'as', 'meta', 'try', 'otherwise', 'catch', 'error']);
+const isCalled = (token: Token | undefined) => token !== undefined
+  && (token.kind === 'name' ? !(token.word && BEFORE_EXPRESSION.has(token.text)) : token.kind === 'mark' && ')]}'.includes(token.text));
+
+/** Splits at each `mark`, a sign or a word, that is in no bracket and no inner let. */
+function split(tokens: Token[], mark: string): Token[][] {
+  const out: Token[][] = [];
+  let depth = 0, start = 0;
+  tokens.forEach((token, i) => {
+    if (opens(token)) depth++;
+    else if (closes(token)) depth--;
+    else if (depth === 0 && (isMark(token, mark) || isWord(token, mark))) {
+      out.push(tokens.slice(start, i));
+      start = i + 1;
+    }
+  });
+  return [...out, tokens.slice(start)];
+}
+
+/** The index after the bracket (or let ... in) that opens at `at`. */
+function after(tokens: Token[], at: number): number {
+  let depth = 0;
+  for (let i = at; i < tokens.length; i++) {
+    if (opens(tokens[i])) depth++;
+    else if (closes(tokens[i]) && --depth === 0) return i + 1;
+  }
+  return tokens.length;
+}
+
+/** The words that end an expression, unless it has the word that calls for them. */
+const ENDS: Record<string, string> = { then: 'if', else: 'then', otherwise: 'try', catch: 'try' };
+
+/** The index after an expression that begins at `at`: it runs to a comma, to the end of the bracket it is in, or to the `else` of an `if` around it. */
+function expressionEnd(tokens: Token[], at: number): number {
+  const open: Record<string, number> = { if: 0, then: 0, try: 0 };
+  let end = at;
+  while (end < tokens.length && !closes(tokens[end]) && !isMark(tokens[end], ',')) {
+    const { word, text } = tokens[end];
+    if (word && Object.hasOwn(ENDS, text) && open[ENDS[text]]-- === 0) break;
+    if (word && Object.hasOwn(open, text)) open[text]++;
+    end = opens(tokens[end]) ? after(tokens, end) : end + 1;
+  }
+  return end;
+}
+
+/** The function `(a, optional b as text) as table => body` that opens at `at`: its parameters, and where the body begins. */
+function functionAt(tokens: Token[], at: number): { parameters: string[]; body: number } | null {
+  if (!isMark(tokens[at], '(')) return null;
+  const close = after(tokens, at);
+  let arrow = close;
+  if (isWord(tokens[arrow], 'as')) while (tokens[++arrow]?.kind === 'name');
+  if (!isMark(tokens[arrow], '=') || !isMark(tokens[arrow + 1], '>')) return null;
+  const parameters = split(tokens.slice(at + 1, close - 1), ',')
+    .map((each) => (isWord(each[0], 'optional') && each[1]?.kind === 'name' ? each[1] : each[0])?.text)
+    .filter((name) => name !== undefined);
+  return { parameters, body: arrow + 2 };
+}
+
+/** `name = value` as a pair, or null. */
+function assignment(tokens: Token[]): [string, Token[]] | null {
+  return tokens[0]?.kind === 'name' && isMark(tokens[1], '=') ? [tokens[0].text, tokens.slice(2)] : null;
+}
+
+/** The steps of a let expression, the parameters of a function or the queries of the workbook, and what is around them. */
+interface Scope { steps: Map<string, Expression>; around: Scope | null }
+
+/** Code, and where its names are looked up. */
+interface Expression { tokens: Token[]; scope: Scope }
+
+/** How many names and brackets an expression is followed through. */
+const MAX_DEPTH = 32;
+/** How many joins of texts one text is followed through; code can name itself. */
+const MAX_JOINS = 100;
+
+function lookUp(name: string, scope: Scope | null): Expression | undefined {
+  for (let at = scope; at; at = at.around) {
+    const found = at.steps.get(name);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** What each query of a section reads, itself and through the queries it uses. */
+export function queryReads(code: string): (name: string) => QueryReads | null {
+  const queries: Scope = { steps: new Map(), around: null };
+  for (const member of split(tokensOf(code), ';')) {
+    const at = isMark(member[0], '[') ? after(member, 0) : 0; // a description
+    const pair = assignment(member.slice(isWord(member[at], 'shared') ? at + 1 : at));
+    if (pair) queries.steps.set(pair[0], { tokens: pair[1], scope: queries });
+  }
+  return (name) => {
+    const query = queries.steps.get(name);
+    return query ? readsOf(query) : null;
+  };
+}
+
+function readsOf(query: Expression): QueryReads {
+  const local = new Set<string>();
+  const files = new Map<string, FileRead>();
+  const addFile = (read: FileRead) => files.set([read.file, read.kind, read.sheet ?? '', read.item].join('\u0000').toLowerCase(), read);
+
+  const lets = new Map<Token, Scope>();
+  /** The steps of the let expression that opens at `at`. */
+  function stepsAt({ tokens, scope }: Expression, at: number): Scope {
+    let inner = lets.get(tokens[at]);
+    if (!inner) {
+      lets.set(tokens[at], (inner = { steps: new Map(), around: scope }));
+      for (const step of split(tokens.slice(at + 1, after(tokens, at) - 1), ',')) {
+        const pair = assignment(step);
+        if (pair) inner.steps.set(pair[0], { tokens: pair[1], scope: inner });
+      }
+    }
+    return inner;
+  }
+
+  /** Follows a name to what it stands for, and takes off brackets and `let ... in`. */
+  function resolve(from: Expression): Expression {
+    let { tokens, scope } = from;
+    for (let i = 0; i < MAX_DEPTH; i++) {
+      const named = tokens.length === 1 && tokens[0].kind === 'name' ? lookUp(tokens[0].text, scope) : undefined;
+      if (named) ({ tokens, scope } = named);
+      else if (isWord(tokens[0], 'let')) [scope, tokens] = [stepsAt({ tokens, scope }, 0), tokens.slice(after(tokens, 0))];
+      else if (isMark(tokens[0], '(') && after(tokens, 0) === tokens.length) tokens = tokens.slice(1, -1);
+      else {
+        const [plain, ...meta] = split(tokens, 'meta');
+        if (meta.length === 0) break;
+        tokens = plain;
+      }
+    }
+    return { tokens, scope };
+  }
+
+  /** The arguments, when the expression is one call of `name`. */
+  function call(tokens: Token[], name: string): Token[][] | null {
+    return isWord(tokens[0], name) && isMark(tokens[1], '(') && after(tokens, 1) === tokens.length ? split(tokens.slice(2, -1), ',') : null;
+  }
+
+  /** A text, typed or joined from others; null in place of each part that isn't known. `left` is how many more joins to follow. */
+  function texts(from: Expression, left = { joins: MAX_JOINS }): (string | null)[] {
+    const { tokens, scope } = resolve(from);
+    if (tokens.length === 1 && tokens[0].kind === 'text') return [tokens[0].text];
+    const terms = split(tokens, '&');
+    if (terms.length < 2 || left.joins-- <= 0) return [null];
+    return terms.flatMap((term) => texts({ tokens: term, scope }, left));
+  }
+
+  /** The file an expression opens, and what it is given for that: a path or address, and options. */
+  function fileOf(from: Expression, depth = 0): { target: LinkTarget; given: Expression[] } | null {
+    const { tokens, scope } = resolve(from);
+    const buffered = call(tokens, 'Binary.Buffer');
+    if (buffered) return depth > MAX_DEPTH ? null : fileOf({ tokens: buffered[0], scope }, depth + 1);
+    const path = call(tokens, 'File.Contents');
+    const address = path ? null : call(tokens, 'Web.Contents');
+    const given = (path ?? address ?? []).map((argument) => ({ tokens: argument, scope }));
+    const target = given.length > 0 ? fileName(texts(given[0]), address !== null) : null;
+    return target && { target, given };
+  }
+
+  /** The workbook or database an expression opens: a file, or 'this' for the one the query is in. */
+  function bookOf(from: Expression): ReturnType<typeof fileOf> | 'this' {
+    const { tokens, scope } = resolve(from);
+    if (call(tokens, 'Excel.CurrentWorkbook')) return 'this';
+    const [file, ...options] = (call(tokens, 'Excel.Workbook') ?? call(tokens, 'Access.Database') ?? []).map((argument) => ({ tokens: argument, scope }));
+    const opened = file && fileOf(file);
+    return opened ? { target: opened.target, given: [...opened.given, ...options] } : null;
+  }
+
+  /** Notes the part of a book that `[Item="Sheet1",Kind="Sheet"]` picks, and says whether it could. */
+  function pick(from: Expression, record: Token[]): boolean {
+    const book = bookOf(from);
+    if (!book) return false;
+    const fields = new Map(split(record, ',').flatMap((field) => {
+      const pair = assignment(field);
+      const value = pair ? texts({ tokens: pair[1], scope: from.scope }) : [];
+      return pair && !value.includes(null) ? [[pair[0], value.join('')] as const] : [];
+    }));
+    const item = fields.get('Item') ?? fields.get('Name');
+    if (!item) return false;
+    if (book === 'this') local.add(item);
+    else {
+      addFile({ ...book.target, ...partOf(book.target.file, item, fields.get('Kind')) });
+      // The path and the options can come from a cell or a file of their own. Once each: code can name itself.
+      for (const each of book.given) {
+        const [first] = each.tokens;
+        if (!first || given.has(first)) continue;
+        given.add(first);
+        reached.add(each);
+      }
+    }
+    return true;
+  }
+
+  // Only what the result is made from: M never works out a step that nothing uses
+  const reached = new Set([query]);
+  const given = new Set<Token>();
+  /** Whether `[Item="Sheet1"]` in braces follows at `end`, and picks a part of the book before it. */
+  const picked = (tokens: Token[], start: number, end: number, scope: Scope) => isMark(tokens[end], '{') && isMark(tokens[end + 1], '[')
+    && pick({ tokens: tokens.slice(start, end), scope }, tokens.slice(end + 2, after(tokens, end + 1) - 1));
+  function walk({ tokens, scope }: Expression) {
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      const made = functionAt(tokens, i);
+      if (made) {
+        // What it is called with isn't followed, but hides a step of the same name
+        const nothing = { tokens: [], scope };
+        const end = expressionEnd(tokens, made.body);
+        walk({ tokens: tokens.slice(made.body, end), scope: { steps: new Map(made.parameters.map((name) => [name, nothing])), around: scope } });
+        i = end - 1;
+        continue;
+      }
+      if (isMark(token, '[')) {
+        // [Sales Amount] picks a column. In a record, [Region = 1, Sales Amount = 2], the fields know each other.
+        const end = after(tokens, i);
+        const fields = split(tokens.slice(i + 1, end - 1), ',').map((field) => [field, field.findIndex((each) => isMark(each, '='))] as const).filter(([, at]) => at > 0);
+        const record: Scope = { steps: new Map(), around: scope };
+        for (const [field, at] of fields) if (at === 1) record.steps.set(field[0].text, { tokens: field.slice(2), scope: record });
+        for (const [field, at] of fields) walk({ tokens: field.slice(at + 1), scope: record });
+        i = end - 1;
+        continue;
+      }
+      // (Excel.CurrentWorkbook()){...}, but not the brackets of a call, which go with its name
+      if (isMark(token, '(') && !isCalled(tokens[i - 1]) && picked(tokens, i, after(tokens, i), scope)) {
+        i = after(tokens, i) - 1;
+        continue;
+      }
+      if (token.kind !== 'name') continue;
+      if (isWord(token, 'let')) {
+        const inner = stepsAt({ tokens, scope }, i);
+        const body = after(tokens, i);
+        const end = expressionEnd(tokens, body);
+        walk({ tokens: tokens.slice(body, end), scope: inner });
+        i = end - 1;
+        continue;
+      }
+      const end = isMark(tokens[i + 1], '(') ? after(tokens, i + 1) : i + 1;
+      if (picked(tokens, i, end, scope)) {
+        i = end - 1; // only that part of it is read
+        continue;
+      }
+      if (token.text === 'File.Contents' || token.text === 'Web.Contents') {
+        const file = fileOf({ tokens: tokens.slice(i, end), scope });
+        if (file) addFile({ ...file.target, kind: 'file', item: '' });
+      }
+      const named = lookUp(token.text, scope);
+      if (named) reached.add(named);
+    }
+  }
+  for (const each of reached) walk(each);
+  return { local: [...local], files: [...files.values()] };
+}
+
+function partOf(file: string, item: string, kind: string | undefined): Pick<FileRead, 'kind' | 'item' | 'sheet'> {
+  if (kind === 'Table') return { kind: 'table', item };
+  // A sheet's own name comes as Sheet1!Rates
+  if (kind === 'DefinedName') {
+    const bang = item.lastIndexOf('!');
+    return { kind: 'name', item: item.slice(bang + 1), ...(bang > 0 ? { sheet: item.slice(0, bang).replace(/^'(.*)'$/, '$1').replace(/''/g, "'") } : {}) };
+  }
+  if (kind === undefined && !ACCESS_EXT_RE.test(file) && !item.endsWith('$')) return { kind: 'any', item };
+  // In an .xls a sheet is called Sheet1$, or 'My Sheet$'
+  const sheet = /\.xls$/i.test(file) ? item.replace(/^'(.*)'$/, '$1').replace(/\$$/, '') : item;
+  return { kind: 'sheet', item: sheet };
+}
+
+/** The file a path or web address ends in. Its folder need not be known, so one unknown part may come first. */
+function fileName(path: (string | null)[], web: boolean): LinkTarget | null {
+  const unknown = path.lastIndexOf(null);
+  let end = path.slice(unknown + 1).join('');
+  if (web) end = decodeUriSafe(end.replace(/[?#].*$/, ''));
+  const name = end.split(/[\\/]/).pop()!.trim();
+  // The rest of a name whose start isn't known is no name: Region & " sales.xlsx"
+  if (unknown !== -1 && !/[\\/]/.test(end) && (unknown > 0 || !/^[\p{L}\p{N}]/u.test(end))) return null;
+  // A web address is often no file at all
+  if (web && !EXCEL_EXT_RE.test(name) && !ACCESS_EXT_RE.test(name) && !/\.(?:csv|txt|json|xml)$/i.test(name)) return null;
+  return name ? { file: name, path: unknown === -1 ? path.join('') : name } : null;
+}

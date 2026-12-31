@@ -1,7 +1,7 @@
 import Dagre from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { AccessObject, WorkbookFile, EdgeReference, SheetReference, SheetWorkload, NamedRange } from '../types';
-import { structuredRanges } from './cellGraph';
+import { WHOLE_SHEET, structuredRanges } from './cellGraph';
 import { EXCEL_EXT_RE } from './fileKinds';
 import { islandsLayout } from './islands';
 import { distinguishingNames } from './names';
@@ -95,13 +95,13 @@ function registerWorkbookAlias(map: Map<string, WorkbookFile[]>, workbook: Workb
  * reached by a span and also named directly, or by two spans, gets one
  * reference with all of its ranges. Names and tables stay as they are.
  */
-function withSpanSheets(references: SheetReference[], loaded: Map<string, WorkbookFile[]>): Array<{ ref: SheetReference; only?: WorkbookFile }> {
+function withSpanSheets(references: SheetReference[], loaded: Map<string, WorkbookFile[]>): Array<{ ref: SheetReference; only?: WorkbookFile; written?: SheetReference }> {
   if (!references.some((r) => r.spanThrough)) return references.map((ref) => ({ ref }));
   // [Budget.xlsx] and [budget] are one workbook, as getMatchedWorkbooks reads them.
   const cellBook = (r: SheetReference) => `${r.sourceCell}|${r.targetWorkbook ? normWb(r.targetWorkbook) : ''}`;
   const spanned = new Set(references.filter((r) => r.spanThrough && r.targetWorkbook).map(cellBook));
-  const out: Array<{ ref: SheetReference; only?: WorkbookFile }> = [];
-  const pinned = new Map<string, { ref: SheetReference; only: WorkbookFile }>();
+  const out: Array<{ ref: SheetReference; only?: WorkbookFile; written?: SheetReference }> = [];
+  const pinned = new Map<string, { ref: SheetReference; only: WorkbookFile; written: SheetReference }>();
   const pin = (base: SheetReference, target: WorkbookFile, written: string, cells: string[]) => {
     // Node ids are case-sensitive: use the loaded workbook's own spelling of the sheet.
     const sheet = target.sheets.find((s) => s.sheetName.toLowerCase() === written.toLowerCase())?.sheetName ?? written;
@@ -110,7 +110,7 @@ function withSpanSheets(references: SheetReference[], loaded: Map<string, Workbo
     if (entry) {
       for (const c of cells) if (!entry.ref.cells.includes(c)) entry.ref.cells.push(c);
     } else {
-      pinned.set(key, { ref: { ...base, targetSheet: sheet, cells: [...cells], spanThrough: undefined }, only: target });
+      pinned.set(key, { ref: { ...base, targetSheet: sheet, cells: [...cells], spanThrough: undefined }, only: target, written: base });
     }
   };
   // Names and tables keep their own references: they route through their node, and an
@@ -168,8 +168,13 @@ function remoteTargets(wb: WorkbookFile, name: string, ref: SheetReference): Map
   const found = new Map<string, string[]>();
   const add = (sheet: string, cells: string[]) => found.set(sheet, [...(found.get(sheet) ?? []), ...cells]);
   const lower = name.toLowerCase();
-  const nr = wb.namedRanges.find((n) => n.scope === 'workbook' && !n.targetWorkbook && n.targetSheet && n.name.toLowerCase() === lower);
-  const table = nr ? undefined : wb.tables.find((t) => t.name.toLowerCase() === lower);
+  const sheet = ref.orSheet && wb.sheets.find((s) => s.sheetName.toLowerCase() === lower);
+  if (sheet) return found.set(sheet.sheetName, [WHOLE_SHEET]);
+  // A sheet's own name (Jan!Rates), which only Power Query reads from another file, is no other sheet's
+  const owner = ref.namedRangeScopeSheet?.toLowerCase();
+  const nr = wb.namedRanges.find((n) => (owner === undefined ? n.scope === 'workbook' : n.scopeSheet?.toLowerCase() === owner)
+    && !n.targetWorkbook && n.targetSheet && n.name.toLowerCase() === lower);
+  const table = nr || owner !== undefined ? undefined : wb.tables.find((t) => t.name.toLowerCase() === lower);
   if (nr) {
     for (const target of nr.targets ?? [nr]) if (!target.targetWorkbook && target.targetSheet) add(target.targetSheet, areas([target.cells]));
   } else if (table) {
@@ -268,7 +273,7 @@ export function connectSheets(
     for (const sheet of wb.sheets) {
       const consumerId = sheetNodeId(wb.name, sheet.sheetName);
 
-      for (const { ref, only } of withSpanSheets(sheet.references, visibleWorkbookAliases)) {
+      for (const { ref, only, written = ref } of withSpanSheets(sheet.references, visibleWorkbookAliases)) {
         const visibleTargets = only ? [only] : ref.targetWorkbook
           ? getMatchedWorkbooks(visibleWorkbookAliases, ref.targetWorkbook)
           : [wb];
@@ -282,6 +287,7 @@ export function connectSheets(
           ...(ref.outputCells ? { outputCells: ref.outputCells } : {}),
           targetCells: areas(ref.cells),
           formula: ref.formula,
+          written,
           ...((showNamedRanges && ref.namedRangeName) || (showTables && ref.tableName) ? { sourceNode: consumerId } : {}),
         };
 
@@ -295,7 +301,8 @@ export function connectSheets(
             // A name or table defined in the target workbook, whose sheet the link did not record
             const remoteName = ref.targetSheet ? undefined : (ref.remoteName ?? (ref.externalName ? (ref.namedRangeName ?? ref.tableName) : undefined));
             const remote = remoteName ? remoteTargets(targetWorkbook, remoteName, ref) : null;
-            if (remote?.size === 0) {
+            // Not found there, or the file as a whole
+            if (remote?.size === 0 || (!remoteName && !ref.targetSheet)) {
               const fileId = fileNodeId(targetWorkbook.originalName);
               if (!nodesMap.has(fileId)) nodesMap.set(fileId, makeFileNode(fileId, targetWorkbook.originalName));
               dataSourceIds.push(fileId);

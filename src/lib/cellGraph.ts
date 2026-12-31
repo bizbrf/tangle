@@ -68,6 +68,9 @@ function colLetters(n: number): string {
   return s;
 }
 
+/** Every column: what reads a whole sheet reads. */
+export const WHOLE_SHEET = 'A:XFD';
+
 /** A box as a range: B5, B2:B3, whole columns A:C or whole rows 5:5. */
 export function boxRange({ c1, c2, r1, r2 }: Box): string {
   if (!Number.isFinite(c2)) return `${r1}:${r2}`;

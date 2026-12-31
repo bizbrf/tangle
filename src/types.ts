@@ -14,6 +14,8 @@ export interface SheetReference {
   tableParts?: string[];
   /** The name is defined in targetWorkbook ([1]!Name). An empty targetSheet means the link did not say where it points. */
   externalName?: boolean;
+  /** With externalName: it can also be the name of a sheet there. */
+  orSheet?: true;
   /** The sheet a sheet-scoped name belongs to (Jan for Jan!MonthNum). */
   namedRangeScopeSheet?: string;
   /**
@@ -215,4 +217,6 @@ export interface EdgeReference {
   formula: string;
   /** The formula's sheet, by node id, on the links through a drawn name or table: the one into it gathers several sheets. */
   sourceNode?: string;
+  /** The reference as its sheet has it, before names and copies of a file were looked up. */
+  written?: SheetReference;
 }

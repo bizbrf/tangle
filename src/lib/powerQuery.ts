@@ -209,18 +209,22 @@ function readsOf(query: Expression): QueryReads {
     return terms.flatMap((term) => texts({ tokens: term, scope }, left));
   }
 
-  function fileOf(from: Expression, depth = 0): LinkTarget | null {
+  /** The file an expression opens, and the code its path comes from. */
+  function fileOf(from: Expression, depth = 0): { target: LinkTarget; path: Expression } | null {
     const { tokens, scope } = resolve(from);
     const buffered = call(tokens, 'Binary.Buffer');
     if (buffered) return depth > MAX_DEPTH ? null : fileOf({ tokens: buffered[0], scope }, depth + 1);
     const path = call(tokens, 'File.Contents');
     const address = path ? null : call(tokens, 'Web.Contents');
     const argument = (path ?? address)?.[0];
-    return argument ? fileName(texts({ tokens: argument, scope }), address !== null) : null;
+    if (!argument) return null;
+    const at = { tokens: argument, scope };
+    const target = fileName(texts(at), address !== null);
+    return target && { target, path: at };
   }
 
   /** The workbook or database an expression opens: a file, or 'this' for the one the query is in. */
-  function bookOf(from: Expression): LinkTarget | 'this' | null {
+  function bookOf(from: Expression): ReturnType<typeof fileOf> | 'this' {
     const { tokens, scope } = resolve(from);
     if (call(tokens, 'Excel.CurrentWorkbook')) return 'this';
     const argument = (call(tokens, 'Excel.Workbook') ?? call(tokens, 'Access.Database'))?.[0];
@@ -239,12 +243,21 @@ function readsOf(query: Expression): QueryReads {
     const item = fields.get('Item') ?? fields.get('Name');
     if (!item) return false;
     if (book === 'this') local.add(item);
-    else addFile({ ...book, ...partOf(book.file, item, fields.get('Kind')) });
+    else {
+      addFile({ ...book.target, ...partOf(book.target.file, item, fields.get('Kind')) });
+      // The path can come from a cell or a file of its own. Once each: code can name itself.
+      const [first] = book.path.tokens;
+      if (!paths.has(first)) {
+        paths.add(first);
+        reached.add(book.path);
+      }
+    }
     return true;
   }
 
   // Only what the result is made from: M never works out a step that nothing uses
   const reached = new Set([query]);
+  const paths = new Set<Token>();
   function walk({ tokens, scope }: Expression) {
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
@@ -269,7 +282,7 @@ function readsOf(query: Expression): QueryReads {
       }
       if (token.text === 'File.Contents' || token.text === 'Web.Contents') {
         const file = fileOf(value);
-        if (file) addFile({ ...file, kind: 'file', item: '' });
+        if (file) addFile({ ...file.target, kind: 'file', item: '' });
       }
       const named = lookUp(token.text, scope);
       if (named) reached.add(named);

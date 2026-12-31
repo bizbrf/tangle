@@ -70,6 +70,21 @@ describe('what M code reads', () => {
     expect(files(query('let S = Excel.Workbook(File.Contents("A.xlsx")) in Table.Sort(S){[Item="Jan"]}[Data]'))).toEqual(['A.xlsx|file'])
   })
 
+  it('ends a let or a function where the if or try around it goes on', () => {
+    const source = 'let S = File.Contents("A.csv") in'
+    expect(files(query(`${source} if false then let S = 0 in S else S`))).toEqual(['A.csv|file'])
+    expect(files(query(`${source} if let S = true in S then 1 else S`))).toEqual(['A.csv|file'])
+    expect(files(query(`${source} try let S = 0 in S otherwise S`))).toEqual(['A.csv|file'])
+    // Its own if and try stay inside
+    expect(files(query(`${source} let S = 0 in if true then S else try S otherwise S`))).toEqual([])
+  })
+
+  it('reads the ends of a list written without spaces', () => {
+    for (const list of ['{1..N}', '{N..9}', '{1.5..N}']) {
+      expect(files(query(`let N = Number.From(File.Contents("count.txt")) in Table.FromList(${list})`))).toEqual(['count.txt|file'])
+    }
+  })
+
   it('takes a function’s parameter for itself, not for a step of the same name', () => {
     const steps = 'Source = File.Contents("A.csv"), Other = File.Contents("B.csv")';
     expect(files(query(`let ${steps} in Table.AddColumn(#table({"V"}, {{1}}), "Copy", (Source) => Source[V], type any)`))).toEqual([])
@@ -123,6 +138,7 @@ describe('what M code reads', () => {
 
   it('leaves out web pages, comments, texts and columns named like a query', () => {
     expect(files(query('Web.Page(Web.Contents("https://example.com/rates"))'))).toEqual([])
+    expect(files(query('Json.Document(Web.Contents("https://example.com/rates.json?day=1"))'))).toEqual(['rates.json|file'])
     expect(files(query('/* File.Contents("a.xlsx") */ "File.Contents(""b.xlsx"")"'))).toEqual([])
     const code = 'section Section1; shared Sales = File.Contents("s.csv"); shared Q = Table.AddColumn(T, "x", each [Sales] * 2, [Sales = 1]);'
     expect(files(code)).toEqual([])

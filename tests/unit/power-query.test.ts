@@ -58,6 +58,12 @@ describe('what M code reads', () => {
     expect(files(query(`let S = Excel.Workbook(File.Contents(S${pick} & "\\\\Book.xlsx")) in S${pick}`))).toEqual(['Book.xlsx|sheet|Jan'])
   })
 
+  it('tells a comparison from a field of a record', () => {
+    const steps = 'A = File.Contents("A.csv"), B = File.Contents("B.csv")';
+    expect(files(query(`let ${steps} in {A = null, B = null}`))).toEqual(['A.csv|file', 'B.csv|file'])
+    expect(files(query(`let ${steps} in [X = 1, A = 2, Y = {1, B = null}]`))).toEqual(['B.csv|file'])
+  })
+
   it('keeps a read of the whole file beside a read of one sheet', () => {
     const code = `section Section1; shared All = Table.Combine(Excel.Workbook(File.Contents("B.xlsx"))[Data]);
       shared Jan = Excel.Workbook(File.Contents("B.xlsx")){[Item="Jan",Kind="Sheet"]}[Data]; shared Q = Table.Combine({All, Jan});`

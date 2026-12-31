@@ -235,8 +235,13 @@ function readsOf(query: Expression): QueryReads {
   const reached = new Set([query]);
   const paths = new Set<Token>();
   function walk({ tokens, scope }: Expression) {
+    const inside: string[] = []; // the brackets around the token
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
+      if (token.kind === 'mark') {
+        if (opens(token)) inside.push(token.text);
+        else if (closes(token)) inside.pop();
+      }
       if (token.kind !== 'name') continue;
       if (isWord(token, 'let')) {
         const inner = stepsAt({ tokens, scope }, i);
@@ -248,8 +253,8 @@ function readsOf(query: Expression): QueryReads {
         i = end - 1;
         continue;
       }
-      // Sales in [Sales] is a column, and in [Sales = 1] a field
-      if (isMark(tokens[i - 1], '[') || isMark(tokens[i + 1], '=')) continue;
+      // Sales in [Sales] is a column, and in [Region = 1, Sales = 2] a field; elsewhere = compares
+      if (isMark(tokens[i - 1], '[') || (inside.at(-1) === '[' && isMark(tokens[i - 1], ',') && isMark(tokens[i + 1], '='))) continue;
       const end = isMark(tokens[i + 1], '(') ? after(tokens, i + 1) : i + 1;
       const value = { tokens: tokens.slice(i, end), scope };
       if (isMark(tokens[end], '{') && isMark(tokens[end + 1], '[') && pick(value, tokens.slice(end + 2, after(tokens, end + 1) - 1))) {

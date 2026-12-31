@@ -13,7 +13,7 @@ export interface ObjectRead {
   reads: string[];
   /** The same as the workbook has it, where `reads` is widened to all the cells of a rule. */
   written?: string[];
-  /** What a Power Query behind it reads in other files. */
+  /** What a Power Query behind it reads in other files. Set for every query: its names are the workbook's, never the sheet's own. */
   files?: FileRead[];
 }
 
@@ -192,7 +192,7 @@ function pivotReads(parts: WorkbookParts, path: string, queries: PowerQueries | 
   const ref = attr(/<(?:\w+:)?location\b[^>]*>/.exec(xml)?.[0] ?? '', 'ref');
   const label = `PivotTable${name ? ` “${name}”` : ''}${ref ? ` at ${ref.split(':')[0]}` : ''}`;
   const reads: string[] = [];
-  const files: FileRead[] = [];
+  let files: FileRead[] | undefined;
   for (const { type, target } of parts.rels(path).values()) {
     if (!type.endsWith('/pivotCacheDefinition')) continue;
     const cache = parts.read(target);
@@ -201,7 +201,7 @@ function pivotReads(parts: WorkbookParts, path: string, queries: PowerQueries | 
     if (query) {
       const read = queryRead(query.reads);
       reads.push(...read.reads);
-      files.push(...read.files);
+      files = [...(files ?? []), ...read.files];
     }
     const rels = parts.rels(target);
     for (const [tag] of cache.matchAll(/<(?:\w+:)?(?:worksheetSource|rangeSet)\s[^>]*>/g)) {
@@ -214,5 +214,5 @@ function pivotReads(parts: WorkbookParts, path: string, queries: PowerQueries | 
       else if (named) reads.push(`${file ? `'[${file}]'!` : sheet ? `'${onSheet}'!` : ''}${tableOrName(named)}`);
     }
   }
-  return [{ label, reads: distinct(reads), files }];
+  return [{ label, reads: distinct(reads), ...(files ? { files } : {}) }];
 }

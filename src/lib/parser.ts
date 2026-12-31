@@ -865,7 +865,11 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
     const objects = readObjects(parts, sheetPaths.get(sheetName) ?? '', queries);
     if (objects.length) {
       for (const { file, path } of objects.flatMap((object) => object.files ?? [])) queried.push({ file, path });
-      references.push(...objectReferences(objects, sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks));
+      // A query names the workbook's own names, also where the sheet it fills has one of the same name
+      const queryNames = namesVisibleFrom(allNames, '');
+      for (const [some, visible] of [[objects.filter((o) => !o.files), names], [objects.filter((o) => o.files), queryNames]] as const) {
+        if (some.length) references.push(...objectReferences(some, sheetName, fileName, linkMap, visible, tableMap, wb.SheetNames, externalLinks));
+      }
       for (const { count, ...issue } of objectIssues(objects, linkMap, names)) {
         workload[issue.kind === 'broken' ? 'brokenRefs' : 'indirectRefs'] += count;
         if (issues.length < MAX_ISSUE_CELLS) issues.push(issue);
@@ -919,6 +923,7 @@ function fileReference({ file, kind, item, sheet }: FileRead, sourceCell: string
     case 'sheet': return { ...base, targetSheet: item, cells: ACCESS_EXT_RE.test(file) ? [] : [WHOLE_SHEET] };
     case 'table': return { ...base, tableName: item, tableParts: ['[#Headers],[#Data]'], externalName: true };
     case 'name': return { ...base, namedRangeName: item, externalName: true, ...(sheet ? { namedRangeScopeSheet: sheet } : {}) };
+    case 'any': return { ...base, namedRangeName: item, externalName: true, orSheet: true };
     case 'file': return { ...base, externalName: true };
   }
 }

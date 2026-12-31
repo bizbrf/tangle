@@ -10,7 +10,8 @@ import { attr, decodeUriSafe, type WorkbookParts } from './workbookParts';
 
 /** What a query reads in another file: one of its sheets, tables or names, or the file as a whole. */
 export interface FileRead extends LinkTarget {
-  kind: 'sheet' | 'table' | 'name' | 'file';
+  /** `any` for a sheet, table or name when the code doesn't say which. */
+  kind: 'sheet' | 'table' | 'name' | 'any' | 'file';
   /** The sheet, table or name; empty for a whole file. */
   item: string;
   /** The sheet that a name of its own belongs to. */
@@ -85,11 +86,16 @@ function tokensOf(code: string): Token[] {
   const out: Token[] = [];
   for (const [all, quotedName, quoted, name] of code.matchAll(TOKEN_RE)) {
     if (all.startsWith('//') || all.startsWith('/*')) continue;
-    if (quoted !== undefined) out.push({ kind: quotedName ? 'name' : 'text', text: quoted.replace(/""/g, '"') });
+    if (quoted !== undefined) out.push({ kind: quotedName ? 'name' : 'text', text: unescape(quoted.replace(/""/g, '"')) });
     else out.push(name ? { kind: 'name', text: name, word: true } : { kind: 'mark', text: all });
   }
   return out;
 }
+
+/** `#(cr)`, `#(lf)`, `#(tab)`, `#(#)` and `#(0020)` in a text or quoted name, several in one as `#(cr,lf)`. */
+const unescape = (text: string) => text.replace(/#\(((?:cr|lf|tab|#|[0-9a-f]{4}|[0-9a-f]{8})(?:,(?:cr|lf|tab|#|[0-9a-f]{4}|[0-9a-f]{8}))*)\)/gi, (_, codes: string) =>
+  codes.toLowerCase().split(',').map((code) => ESCAPES[code] ?? String.fromCodePoint(Math.min(parseInt(code, 16), 0x10ffff))).join(''));
+const ESCAPES: Record<string, string> = { cr: '\r', lf: '\n', tab: '\t', '#': '#' };
 
 const isMark = (token: Token | undefined, text: string) => token?.kind === 'mark' && token.text === text;
 const isWord = (token: Token | undefined, text: string) => token?.word === true && token.text === text;
@@ -279,7 +285,6 @@ function readsOf(query: Expression): QueryReads {
   const reached = new Set([query]);
   const paths = new Set<Token>();
   function walk({ tokens, scope }: Expression) {
-    const inside: string[] = []; // the brackets around the token
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
       const made = functionAt(tokens, i);
@@ -291,9 +296,15 @@ function readsOf(query: Expression): QueryReads {
         i = end - 1;
         continue;
       }
-      if (token.kind === 'mark') {
-        if (opens(token)) inside.push(token.text);
-        else if (closes(token)) inside.pop();
+      if (isMark(token, '[')) {
+        // [Sales Amount] picks a column. In a record, [Region = 1, Sales Amount = 2], the fields know each other.
+        const end = after(tokens, i);
+        const fields = split(tokens.slice(i + 1, end - 1), ',').map((field) => [field, field.findIndex((each) => isMark(each, '='))] as const).filter(([, at]) => at > 0);
+        const record: Scope = { steps: new Map(), around: scope };
+        for (const [field, at] of fields) if (at === 1) record.steps.set(field[0].text, { tokens: field.slice(2), scope: record });
+        for (const [field, at] of fields) walk({ tokens: field.slice(at + 1), scope: record });
+        i = end - 1;
+        continue;
       }
       if (token.kind !== 'name') continue;
       if (isWord(token, 'let')) {
@@ -304,8 +315,6 @@ function readsOf(query: Expression): QueryReads {
         i = end - 1;
         continue;
       }
-      // Sales in [Sales] is a column, and in [Region = 1, Sales = 2] a field; elsewhere = compares
-      if (isMark(tokens[i - 1], '[') || (inside.at(-1) === '[' && isMark(tokens[i - 1], ',') && isMark(tokens[i + 1], '='))) continue;
       const end = isMark(tokens[i + 1], '(') ? after(tokens, i + 1) : i + 1;
       const value = { tokens: tokens.slice(i, end), scope };
       if (isMark(tokens[end], '{') && isMark(tokens[end + 1], '[') && pick(value, tokens.slice(end + 2, after(tokens, end + 1) - 1))) {
@@ -331,6 +340,7 @@ function partOf(file: string, item: string, kind: string | undefined): Pick<File
     const bang = item.lastIndexOf('!');
     return { kind: 'name', item: item.slice(bang + 1), ...(bang > 0 ? { sheet: item.slice(0, bang).replace(/^'(.*)'$/, '$1').replace(/''/g, "'") } : {}) };
   }
+  if (kind === undefined && !ACCESS_EXT_RE.test(file) && !item.endsWith('$')) return { kind: 'any', item };
   // In an .xls a sheet is called Sheet1$, or 'My Sheet$'
   const sheet = /\.xls$/i.test(file) ? item.replace(/^'(.*)'$/, '$1').replace(/\$$/, '') : item;
   return { kind: 'sheet', item: sheet };

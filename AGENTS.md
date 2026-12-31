@@ -31,7 +31,9 @@ src/lib/              the core: plain TypeScript, no React
   parser.ts           workbook bytes → WorkbookFile (sheets, references, named ranges, tables)
   workbookParts.ts    reads the .xlsx parts SheetJS CE skips: tables, external links and their names, raw shared formulas
   objectReads.ts      what a sheet's charts, PivotTables, text boxes, data validation and conditional formats read, from the .xlsx parts
+  connections.ts      what the workbook's data connections read: Power Query, Access and Excel files by table or SQL, text files
   powerQuery.ts       what the workbook's Power Queries read, from their M code
+  sql.ts              which tables an SQL statement reads or changes, for Access queries and connections
   xlsLinks.ts         names the linked file in an old .xls's formulas, which SheetJS drops
   xlsbLinks.ts        the same for .xlsb
   xlsbRecords.ts      walks the records of an .xlsb's binary parts
@@ -144,6 +146,6 @@ A published tag never moves. Fix a bad release with a new version.
 
 - An INDIRECT whose address is built when Excel calculates (`INDIRECT("'"&A1&"'!B4")`) cannot be followed; it is counted on the sheet instead. A fixed text address is followed.
 - Charts and linked text boxes are read from .xlsx, .xlsm and .xlsb files, and PivotTables, data validation and conditional formats from .xlsx and .xlsm only; none from .xls. One that reads only its own sheet makes no link and isn't listed.
-- Power Query is followed from the M code of .xlsx and .xlsm files, for queries loaded to a table or PivotTable, where the code spells out the path. Paths read from a cell, `Folder.Files`, databases, and queries loaded only to the data model make no link. Neither do the older connections (`Data Source=...` in connections.xml).
+- Power Query is followed from the M code of .xlsx and .xlsm files, for queries loaded to a table or PivotTable, where the code spells out the file's name. Names read from a cell, `Folder.Files`, databases, and queries loaded only to the data model make no link. The older connections (`Data Source=...` in connections.xml) are followed to Access databases, workbooks and text files, not to servers or through .odc files.
 - Access: forms, reports and macros are not read (Access stores them in binary blobs); hidden `~sq_` record-source queries are skipped.
 - The desktop app has no Content Security Policy (`csp: null`); see SECURITY.md.

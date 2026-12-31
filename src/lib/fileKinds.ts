@@ -47,3 +47,8 @@ export const lockedFile = (fileName: string) => new UnreadableFileError(
   fileName,
   `needs a password to open. Save a copy without one in ${isAccessFile(fileName) ? 'Access' : 'Excel'} and add that.`,
 );
+
+/** The file name at the end of a Windows or Unix path. */
+export function baseName(path: string): string {
+  return path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? path;
+}

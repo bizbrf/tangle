@@ -12,7 +12,8 @@ import {
   type ExternalLink,
 } from './workbookParts';
 import { readObjects, type ObjectRead } from './objectReads';
-import { readPowerQueries, type FileRead } from './powerQuery';
+import { readConnections } from './connections';
+import type { FileRead } from './powerQuery';
 import { numberXlsLinks, tidySheetRuns } from './xlsLinks';
 import { dropAddedSheets, numberXlsbLinks } from './xlsbLinks';
 
@@ -855,14 +856,14 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
   }
   const deps: FormulaDeps[] = [];
   const sheetPaths = parts.sheetPaths();
-  const queries = readPowerQueries(parts);
+  const connections = readConnections(parts);
   const queried: LinkTarget[] = [];
   const sheets: ParsedSheet[] = wb.SheetNames.map((sheetName, i) => {
     const names = namesVisibleFrom(allNames, sheetName);
     const { references, workload, issues, unlisted, own } = extractReferences(
       wb.Sheets[sheetName], sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks, deps,
     );
-    const objects = readObjects(parts, sheetPaths.get(sheetName) ?? '', queries);
+    const objects = readObjects(parts, sheetPaths.get(sheetName) ?? '', connections);
     if (objects.length) {
       for (const { file, path } of objects.flatMap((object) => object.files ?? [])) queried.push({ file, path });
       references.push(...objectReferences(objects, sheetName, fileName, linkMap, names, tableMap, wb.SheetNames, externalLinks));
@@ -912,7 +913,7 @@ function objectReferences(
     .filter((ref) => !(ref.targetWorkbook?.toLowerCase() === workbookName.toLowerCase() && ref.targetSheet.toLowerCase() === sheetName.toLowerCase()));
 }
 
-/** What a Power Query reads in another file, as the reference a formula would make. */
+/** What a query or connection reads in another file, as the reference a formula would make. */
 function fileReference({ file, kind, item, sheet }: FileRead, sourceCell: string): SheetReference {
   const base = { targetWorkbook: file, targetSheet: '', cells: item ? [item] : [], formula: '', sourceCell };
   switch (kind) {

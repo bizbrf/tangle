@@ -1,14 +1,13 @@
 // Power Query: which tables, sheets and files a workbook's queries read. Excel keeps the
-// queries as M code in a zip inside a customXml part (MS-QDEFF), and connections.xml says
-// which connection runs which one. Only what the code spells out is followed: a path typed
+// queries as M code in a zip inside a customXml part (MS-QDEFF). Only what the code spells out is followed: a path typed
 // in, or built from texts and parameters, not one read from a cell.
 
 import * as XLSX from 'xlsx';
 import type { LinkTarget } from '../types';
 import { ACCESS_EXT_RE, EXCEL_EXT_RE } from './fileKinds';
-import { attr, decodeUriSafe, type WorkbookParts } from './workbookParts';
+import { decodeUriSafe, type WorkbookParts } from './workbookParts';
 
-/** What a query reads in another file: one of its sheets, tables or names, or the file as a whole. */
+/** What a query or connection reads in another file: one of its sheets, tables or names, or the file as a whole. */
 export interface FileRead extends LinkTarget {
   kind: 'sheet' | 'table' | 'name' | 'file';
   /** The sheet, table or name; empty for a whole file. */
@@ -23,33 +22,10 @@ export interface QueryReads {
   files: FileRead[];
 }
 
-/** The workbook's queries by the id of the connection that loads them. */
-export interface PowerQueries {
-  byConnection(id: string): { name: string; reads: QueryReads } | null;
-}
-
-/** Null for a workbook without queries, or whose queries can't be read. */
-export function readPowerQueries(parts: WorkbookParts): PowerQueries | null {
-  const connections = parts.read('xl/connections.xml');
-  if (!connections?.includes('Microsoft.Mashup')) return null;
-  const nameOf = new Map<string, string>();
-  for (const [, tag, body] of connections.matchAll(/<(?:\w+:)?connection(\s[^>]*)>([\s\S]*?)<\/(?:\w+:)?connection>/g)) {
-    const db = /<(?:\w+:)?dbPr\s[^>]*>/.exec(body)?.[0];
-    const source = (db && attr(db, 'connection')) ?? '';
-    const location = /Microsoft\.Mashup/i.test(source) ? /(?:^|;)\s*Location=(?:"((?:[^"]|"")*)"|([^;]*))/i.exec(source) : null;
-    const id = attr(tag, 'id');
-    if (location && id) nameOf.set(id, location[1]?.replace(/""/g, '"') ?? location[2]);
-  }
-  const code = nameOf.size ? sectionCode(parts) : null;
-  if (!code) return null;
-  const readsOf = queryReads(code);
-  return {
-    byConnection(id) {
-      const name = nameOf.get(id);
-      const reads = name === undefined ? null : readsOf(name);
-      return name !== undefined && reads ? { name, reads } : null;
-    },
-  };
+/** What each of the workbook's queries reads, by its name. Null for a workbook whose queries can't be read. */
+export function readPowerQueries(parts: WorkbookParts): ((name: string) => QueryReads | null) | null {
+  const code = sectionCode(parts);
+  return code ? queryReads(code) : null;
 }
 
 /** The M code of all queries, from the part that holds them. */

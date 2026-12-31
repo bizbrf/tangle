@@ -329,6 +329,14 @@ describe('changedLinks', () => {
     expect(marksOf(tax, both)).toEqual({ '[file]Rates.xlsx > Model': 'changed' });
   });
 
+  it('marks a new link to every sheet between the ends of a span', () => {
+    const file = (formula: string) => parse((b) => { b.sheet('Model').set('A1', formula); });
+    const budget = { ...parse((b) => { for (const month of ['Jan', 'Feb', 'Mar']) b.sheet(month).set('A1', 1); }), id: 'Budget.xlsx', name: 'Budget.xlsx', originalName: 'Budget.xlsx' };
+    expect(marksOf(file('=1+1'), file('=SUM([Budget.xlsx]Jan:Mar!A1)'), [budget])).toEqual({
+      'Budget.xlsx::Jan > Model': 'new', 'Budget.xlsx::Feb > Model': 'new', 'Budget.xlsx::Mar > Model': 'new',
+    });
+  });
+
   it('marks a new link to each loaded copy of a file', () => {
     const file = (other: string) => parse((b) => { b.sheet('Model').set('A1', other); });
     const copy = (name: string) => ({ ...parse((b) => { b.sheet('Tax').set('A1', 1); }), id: name, name, originalName: 'Rates.xlsx' });

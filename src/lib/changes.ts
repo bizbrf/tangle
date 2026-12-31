@@ -30,10 +30,12 @@ export interface Change {
   link?: { key: string; cells: ReadonlySet<string> };
 }
 
-/** The changes in one replaced workbook. */
+/** The changes in one workbook since an older version of it. */
 export interface VersionChanges {
   /** WorkbookFile.name of the loaded, newer version. */
   workbook: string;
+  /** WorkbookFile.name of the loaded file it was compared with. Absent for the version it replaced. */
+  against?: string;
   changes: Change[];
 }
 

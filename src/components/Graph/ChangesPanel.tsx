@@ -32,7 +32,7 @@ function LinkKey({ text, dash }: { text: string; dash?: string }) {
 }
 
 /**
- * What differs in each workbook whose newer version replaced the loaded one.
+ * What differs in each workbook from the version it replaced, or from another loaded file.
  * Clicking a row selects its sheet on the graph and looks up what reads the cell.
  */
 export function ChangesPanel({ versions, linksMarked, onClose, onExport, onOpenSheet }: {
@@ -54,14 +54,14 @@ export function ChangesPanel({ versions, linksMarked, onClose, onExport, onOpenS
           <LinkKey text="A link with a changed formula" dash="7 5" />
         </div>
       )}
-      {versions.map(({ workbook, changes }) => (
+      {versions.map(({ workbook, against, changes }) => (
         <div key={workbook} role="group" aria-label={workbook} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ padding: '0 4px', lineHeight: 1.45 }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: C.textPrimary, overflowWrap: 'anywhere' }}>{workbook}</div>
-            <div style={{ fontSize: 11, color: C.textSecondary, marginTop: 2 }}>
+            <div style={{ fontSize: 11, color: C.textSecondary, marginTop: 2, overflowWrap: 'anywhere' }}>
               {changes.length > 0
-                ? 'Compared with the version it replaced. Values aren’t compared.'
-                : 'Same sheets, formulas and names as the version it replaced. Values, and formulas that read no cells, aren’t compared.'}
+                ? `Compared with ${against ?? 'the version it replaced'}. Values aren’t compared.`
+                : `Same sheets, formulas and names as ${against ?? 'the version it replaced'}. Values, and formulas that read no cells, aren’t compared.`}
             </div>
           </div>
           {CHANGE_KIND_ORDER.filter((kind) => changes.some((c) => c.kind === kind)).map((kind) => (

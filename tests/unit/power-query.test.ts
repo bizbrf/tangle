@@ -57,7 +57,17 @@ describe('what M code reads', () => {
     expect(queryReads(cell)('Q')?.local).toEqual(['Folder'])
     const option = query(`Excel.Workbook(File.Contents("Book.xlsx"), Excel.CurrentWorkbook(){[Name="Promote"]}[Content]{0}[Column1], true)${pick}`)
     expect(queryReads(option)('Q')).toMatchObject({ local: ['Promote'], files: [{ file: 'Book.xlsx', item: 'Jan' }] })
+    const header = query(`Excel.Workbook(Web.Contents("https://example.com/Book.xlsx", [Headers = [Token = Text.FromBinary(File.Contents("token.txt"))]]))${pick}`)
+    expect(files(header)).toEqual(['Book.xlsx|sheet|Jan', 'token.txt|file'])
     expect(files(query(`let S = Excel.Workbook(File.Contents(S${pick} & "\\\\Book.xlsx")) in S${pick}`))).toEqual(['Book.xlsx|sheet|Jan'])
+  })
+
+  it('picks from a workbook in brackets', () => {
+    expect(queryReads(query('(Excel.CurrentWorkbook()){[Name="Input"]}[Content]'))('Q')?.local).toEqual(['Input'])
+    expect(queryReads(query('(let S = Excel.CurrentWorkbook() in S){[Name="Input"]}[Content]'))('Q')?.local).toEqual(['Input'])
+    expect(files(query('let S = Excel.Workbook(File.Contents("A.xlsx")) in if true then (S){[Item="Jan",Kind="Sheet"]}[Data] else null'))).toEqual(['A.xlsx|sheet|Jan'])
+    // The brackets of a call: what it gives back isn't the workbook
+    expect(files(query('let S = Excel.Workbook(File.Contents("A.xlsx")) in Table.Sort(S){[Item="Jan"]}[Data]'))).toEqual(['A.xlsx|file'])
   })
 
   it('takes a function’s parameter for itself, not for a step of the same name', () => {

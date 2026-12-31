@@ -78,6 +78,11 @@ const isWord = (token: Token | undefined, text: string) => token?.word === true 
 const opens = (token: Token) => (token.kind === 'mark' && '([{'.includes(token.text)) || isWord(token, 'let');
 const closes = (token: Token) => (token.kind === 'mark' && ')]}'.includes(token.text)) || isWord(token, 'in');
 
+/** The words an expression can begin after; a bracket after any other name, or after a bracket, is a call's. */
+const BEFORE_EXPRESSION = new Set(['in', 'each', 'then', 'else', 'if', 'and', 'or', 'not', 'is', 'as', 'meta', 'try', 'otherwise', 'catch', 'error']);
+const isCalled = (token: Token | undefined) => token !== undefined
+  && (token.kind === 'name' ? !(token.word && BEFORE_EXPRESSION.has(token.text)) : token.kind === 'mark' && ')]}'.includes(token.text));
+
 /** Splits at each `mark`, a sign or a word, that is in no bracket and no inner let. */
 function split(tokens: Token[], mark: string): Token[][] {
   const out: Token[][] = [];
@@ -211,28 +216,25 @@ function readsOf(query: Expression): QueryReads {
     return terms.flatMap((term) => texts({ tokens: term, scope }, left));
   }
 
-  /** The file an expression opens, and the code its path comes from. */
-  function fileOf(from: Expression, depth = 0): { target: LinkTarget; path: Expression } | null {
+  /** The file an expression opens, and what it is given for that: a path or address, and options. */
+  function fileOf(from: Expression, depth = 0): { target: LinkTarget; given: Expression[] } | null {
     const { tokens, scope } = resolve(from);
     const buffered = call(tokens, 'Binary.Buffer');
     if (buffered) return depth > MAX_DEPTH ? null : fileOf({ tokens: buffered[0], scope }, depth + 1);
     const path = call(tokens, 'File.Contents');
     const address = path ? null : call(tokens, 'Web.Contents');
-    const argument = (path ?? address)?.[0];
-    if (!argument) return null;
-    const at = { tokens: argument, scope };
-    const target = fileName(texts(at), address !== null);
-    return target && { target, path: at };
+    const given = (path ?? address ?? []).map((argument) => ({ tokens: argument, scope }));
+    const target = given.length > 0 ? fileName(texts(given[0]), address !== null) : null;
+    return target && { target, given };
   }
 
   /** The workbook or database an expression opens: a file, or 'this' for the one the query is in. */
-  function bookOf(from: Expression): (NonNullable<ReturnType<typeof fileOf>> & { options: Expression[] }) | 'this' | null {
+  function bookOf(from: Expression): ReturnType<typeof fileOf> | 'this' {
     const { tokens, scope } = resolve(from);
     if (call(tokens, 'Excel.CurrentWorkbook')) return 'this';
-    const given = call(tokens, 'Excel.Workbook') ?? call(tokens, 'Access.Database');
-    const [file, ...options] = (given ?? []).map((argument) => ({ tokens: argument, scope }));
+    const [file, ...options] = (call(tokens, 'Excel.Workbook') ?? call(tokens, 'Access.Database') ?? []).map((argument) => ({ tokens: argument, scope }));
     const opened = file && fileOf(file);
-    return opened ? { ...opened, options } : null;
+    return opened ? { target: opened.target, given: [...opened.given, ...options] } : null;
   }
 
   /** Notes the part of a book that `[Item="Sheet1",Kind="Sheet"]` picks, and says whether it could. */
@@ -250,10 +252,10 @@ function readsOf(query: Expression): QueryReads {
     else {
       addFile({ ...book.target, ...partOf(book.target.file, item, fields.get('Kind')) });
       // The path and the options can come from a cell or a file of their own. Once each: code can name itself.
-      for (const each of [book.path, ...book.options]) {
+      for (const each of book.given) {
         const [first] = each.tokens;
-        if (!first || paths.has(first)) continue;
-        paths.add(first);
+        if (!first || given.has(first)) continue;
+        given.add(first);
         reached.add(each);
       }
     }
@@ -262,7 +264,10 @@ function readsOf(query: Expression): QueryReads {
 
   // Only what the result is made from: M never works out a step that nothing uses
   const reached = new Set([query]);
-  const paths = new Set<Token>();
+  const given = new Set<Token>();
+  /** Whether `[Item="Sheet1"]` in braces follows at `end`, and picks a part of the book before it. */
+  const picked = (tokens: Token[], start: number, end: number, scope: Scope) => isMark(tokens[end], '{') && isMark(tokens[end + 1], '[')
+    && pick({ tokens: tokens.slice(start, end), scope }, tokens.slice(end + 2, after(tokens, end + 1) - 1));
   function walk({ tokens, scope }: Expression) {
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
@@ -285,6 +290,11 @@ function readsOf(query: Expression): QueryReads {
         i = end - 1;
         continue;
       }
+      // (Excel.CurrentWorkbook()){...}, but not the brackets of a call, which go with its name
+      if (isMark(token, '(') && !isCalled(tokens[i - 1]) && picked(tokens, i, after(tokens, i), scope)) {
+        i = after(tokens, i) - 1;
+        continue;
+      }
       if (token.kind !== 'name') continue;
       if (isWord(token, 'let')) {
         const inner = stepsAt({ tokens, scope }, i);
@@ -295,13 +305,12 @@ function readsOf(query: Expression): QueryReads {
         continue;
       }
       const end = isMark(tokens[i + 1], '(') ? after(tokens, i + 1) : i + 1;
-      const value = { tokens: tokens.slice(i, end), scope };
-      if (isMark(tokens[end], '{') && isMark(tokens[end + 1], '[') && pick(value, tokens.slice(end + 2, after(tokens, end + 1) - 1))) {
+      if (picked(tokens, i, end, scope)) {
         i = end - 1; // only that part of it is read
         continue;
       }
       if (token.text === 'File.Contents' || token.text === 'Web.Contents') {
-        const file = fileOf(value);
+        const file = fileOf({ tokens: tokens.slice(i, end), scope });
         if (file) addFile({ ...file.target, kind: 'file', item: '' });
       }
       const named = lookUp(token.text, scope);

@@ -115,6 +115,41 @@ test('E2E-105: replacing a workbook shows what changed in it', async ({ page }) 
   await expect(page.getByText('Changes in new versions')).toHaveCount(0)
 })
 
+// E2E-133: Two loaded files are compared from the file list, and both stay
+test('E2E-133: compares a workbook with another loaded file', async ({ page }) => {
+  const input = page.locator('input[type="file"]')
+  const file = (name: string, formula: string, input = 1) => {
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, { '!ref': 'A1:A2', A1: { t: 'n', v: input }, A2: { t: 'n', v: 2 } }, 'Inputs')
+    XLSX.utils.book_append_sheet(wb, { '!ref': 'A1', A1: { t: 'n', v: 1, f: formula } }, 'Model')
+    return { name, mimeType: 'application/octet-stream', buffer: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer }
+  }
+  await input.setInputFiles([file('Plan v1.xlsx', 'Inputs!A1*2')])
+  await waitForNodes(page)
+  const row = (name: string) => page.getByTestId('file-list-item').filter({ hasText: name })
+  await expect(page.getByTestId('sheet-list-item')).toHaveCount(2)
+  await expect(page.getByTestId('compare-with')).toHaveCount(0) // nothing to compare with yet
+  await input.setInputFiles([file('Plan v2.xlsx', 'Inputs!A2*2'), file('Copy.xlsx', 'Inputs!A2*2', 5)])
+  const choose = page.getByLabel('Compare Plan v2.xlsx with an older version')
+  await choose.selectOption('Plan v1.xlsx')
+
+  const panel = page.getByTestId('changes-panel')
+  await expect(panel).toContainText('Compared with Plan v1.xlsx')
+  await expect(panel.getByTestId('changes-formula')).toContainText('Inputs!A1*2')
+  await expect(page.getByTestId('file-list-item')).toHaveCount(3)
+
+  // A comparison that finds nothing says so, and takes the place of the last one and of a sheet's details
+  await page.locator('.react-flow__node').first().click()
+  await expect(panel).toHaveCount(0)
+  await choose.selectOption('Copy.xlsx')
+  await expect(panel).toContainText('Same sheets, formulas and names as Copy.xlsx')
+  await expect(panel).not.toContainText('Plan v1.xlsx')
+
+  // Without the older file there is nothing to go back to
+  await row('Copy.xlsx').getByRole('button', { name: 'Remove file' }).click()
+  await expect(panel).toHaveCount(0)
+})
+
 // E2E-30b: Lock files and other files are skipped with a notice; a damaged workbook is refused
 test('E2E-30b: lock, unsupported and damaged files are reported, not loaded', async ({ page }) => {
   const input = page.locator('input[type="file"]')

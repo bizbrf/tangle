@@ -260,7 +260,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   const [shownChanges, setShownChanges] = useState(changes);
   if (shownChanges !== changes) {
     setShownChanges(changes);
-    if (changes.some((v) => v.changes.length > 0 && !shownChanges.includes(v))) setPane('changes');
+    // Someone who asked for a comparison also hears that nothing differs
+    if (changes.some((v) => (v.changes.length > 0 || v.against !== undefined) && !shownChanges.includes(v))) setPane('changes');
   }
   const [layoutAlgorithm, setLayoutAlgorithm] = useState<LayoutAlgorithm>('islands');
   const { getViewport, setViewport, getInternalNode, getNodes, getNodesBounds } = useReactFlow();
@@ -521,6 +522,14 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       return changed ? nextEdges : currentEdges;
     });
   }, [setEdges, setNodes]);
+
+  // A comparison someone asked for shows at once: the details of a selection would cover it. The newest is first.
+  const comparison = changes[0]?.against !== undefined ? changes[0] : null;
+  const [shownComparison, setShownComparison] = useState(comparison);
+  if (shownComparison !== comparison) {
+    setShownComparison(comparison);
+    if (comparison) clearSelection();
+  }
 
   // Switching between Graph and Matrix starts from a clean slate: nothing selected, no focus.
   const changeView = useCallback((mode: ViewMode) => {

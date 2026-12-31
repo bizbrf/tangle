@@ -200,6 +200,10 @@ html, body, #root {
   border: 1px solid var(--tg-accent) !important;
 }
 .react-flow__node:focus { outline: none !important; }
+
+/* The choice of a file to compare with lies unseen over its row */
+.file-compare:hover { background: var(--tg-surface); }
+.file-compare:has(select:focus-visible) { outline: 2px solid var(--tg-accent); }
 .react-flow__attribution {
   background: transparent !important;
   color: var(--tg-text-faint) !important;

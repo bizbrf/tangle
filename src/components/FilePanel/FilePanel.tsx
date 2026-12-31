@@ -5,6 +5,31 @@ import { parseFileAsync } from '../../lib/parseAsync';
 import { formatImportFailures, formatImportNotice, type ImportFailure, type ImportMessage, type ImportedFile, type ImportPlan } from './importUtils';
 import { C, alpha } from '../Graph/constants';
 
+/** Picks the file to compare a workbook with. Nothing without another file of its kind. */
+function CompareWith({ workbook, others, onCompare }: { workbook: WorkbookFile; others: WorkbookFile[]; onCompare: FilePanelProps['onCompare'] }) {
+  if (others.length === 0) return null;
+  return (
+    <label className="file-compare relative flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs cursor-pointer" style={{ color: C.textSecondary }}>
+      <IconCompare />
+      <span className="truncate">Compare versions…</span>
+      {/* The system's own list over the whole row: it needs no room in the sidebar, and works with keys and on phones */}
+      <select
+        data-testid="compare-with"
+        aria-label={`Compare ${workbook.name} with an older version`}
+        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        value=""
+        onChange={(e) => {
+          const older = others.find((other) => other.id === e.target.value);
+          if (older) onCompare(workbook, older);
+        }}
+      >
+        <option value="" disabled>Compare with the older…</option>
+        {others.map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
 interface FilePanelProps {
   workbooks: WorkbookFile[];
   /** Adds the files, as planImport plans them against the files loaded at that moment, and returns that plan. */
@@ -13,6 +38,8 @@ interface FilePanelProps {
   onLocateFile?: (workbookName: string) => void;
   /** Go to a sheet on the graph and open its details. */
   onOpenSheet: (workbookName: string, sheetName: string) => void;
+  /** Lists what is different in a workbook since `older`, another loaded file. */
+  onCompare: (workbook: WorkbookFile, older: WorkbookFile) => void;
   hiddenFiles?: Set<string>;
   onToggleHidden?: (workbookName: string) => void;
   onClearAll?: () => void;
@@ -51,6 +78,14 @@ function IconFile() {
     <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
       <path strokeLinecap="round" strokeLinejoin="round"
         d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+    </svg>
+  );
+}
+
+function IconCompare() {
+  return (
+    <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4 8h15m0 0l-4-4m4 4l-4 4M20 16H5m0 0l4-4m-4 4l4 4" />
     </svg>
   );
 }
@@ -106,7 +141,7 @@ function IconEye({ hidden }: { hidden: boolean }) {
   );
 }
 
-export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocateFile, onOpenSheet, hiddenFiles, onToggleHidden, onClearAll, restoredCount, onRestoredDismiss, storageError, onStorageErrorDismiss, onReadingStart, whenRestored, message, onMessage }: FilePanelProps) {
+export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocateFile, onOpenSheet, onCompare, hiddenFiles, onToggleHidden, onClearAll, restoredCount, onRestoredDismiss, storageError, onStorageErrorDismiss, onReadingStart, whenRestored, message, onMessage }: FilePanelProps) {
   const [dragging, setDragging] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const { error, notice } = message ?? { error: null, notice: null };
@@ -420,6 +455,7 @@ export function FilePanel({ workbooks, onAddWorkbooks, onRemoveWorkbook, onLocat
               {/* Sheet list */}
               {expanded.has(wb.id) && (
                 <div className="ml-6 mt-0.5 mb-1 space-y-0.5">
+                  <CompareWith workbook={wb} others={workbooks.filter((other) => other.id !== wb.id && other.format === wb.format)} onCompare={onCompare} />
                   {wb.sheets.map((sheet) => (
                     <button
                       type="button"

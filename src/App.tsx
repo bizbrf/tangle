@@ -224,7 +224,8 @@ export default function App() {
     if (plan.replace.length > 0) {
       const latest = plan.replace.map(({ old, next }) => ({ workbook: old.name, changes: compareVersions(old, next.workbook) }));
       const names = new Set(latest.map((v) => v.workbook));
-      setChanges((prev) => [...latest, ...prev.filter((v) => !names.has(v.workbook))]);
+      // A comparison with a file that has a new version now is out of date too
+      setChanges((prev) => [...latest, ...prev.filter((v) => !names.has(v.workbook) && !names.has(v.against ?? ''))]);
     }
     for (const { old } of plan.replace) removeFile(old.id).catch(() => {});
     for (const { workbook, data } of [...plan.add, ...plan.replace.map((r) => r.next)]) {
@@ -236,7 +237,7 @@ export default function App() {
 
   const handleRemoveWorkbook = useCallback((removed: WorkbookFile) => {
     setWorkbooks((prev) => prev.filter((wb) => wb.id !== removed.id));
-    setChanges((prev) => prev.filter((v) => v.workbook !== removed.name));
+    setChanges((prev) => prev.filter((v) => v.workbook !== removed.name && v.against !== removed.name));
     setHiddenFiles((prev) => {
       if (!prev.has(removed.name)) return prev;
       const next = new Set(prev);
@@ -262,6 +263,12 @@ export default function App() {
 
   const handleOpenSheet = useCallback((workbook: string, sheet: string) => {
     setOpenedSheet({ workbook, sheet });
+    if (compact) setSidebarOpen(false);
+  }, [compact]);
+
+  const handleCompare = useCallback((workbook: WorkbookFile, older: WorkbookFile) => {
+    const found = { workbook: workbook.name, against: older.name, changes: compareVersions(older, workbook) };
+    setChanges((prev) => [found, ...prev.filter((v) => v.workbook !== workbook.name)]);
     if (compact) setSidebarOpen(false);
   }, [compact]);
 
@@ -357,6 +364,7 @@ export default function App() {
             onRemoveWorkbook={handleRemoveWorkbook}
             onLocateFile={handleLocateFile}
             onOpenSheet={handleOpenSheet}
+            onCompare={handleCompare}
             hiddenFiles={hiddenFiles}
             onToggleHidden={handleToggleHidden}
             onClearAll={handleClearAll}

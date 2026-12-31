@@ -51,6 +51,17 @@ describe('data connections', () => {
     expect(reads(db('DSN=Excel Files;DBQ=C:\\Plan.xlsx;', 'SELECT * FROM `C:\\Plan.xlsx`.`Jan$` `Jan$`, `Feb$A1:C9`'))).toEqual(['Plan.xlsx|Jan', 'Plan.xlsx|Feb'])
   })
 
+  it('keeps a table with the file its SQL names, not the one the connection opens', () => {
+    const over = (sql: string) => reads(db('DSN=MS Access Database;DBQ=C:\\Data\\Main.accdb;', sql))
+    expect(over('SELECT * FROM `C:\\Data\\Other`.Rates Rates, `C:\\Data\\main`.Lines Lines')).toEqual(['Other.accdb|Rates', 'Main.accdb|Lines'])
+    expect(over('SELECT * FROM Lines, [Text;DATABASE=C:\\Data].[rates#csv]')).toEqual(['Main.accdb|Lines'])
+  })
+
+  it('keeps a sheet and a name spelled alike apart', () => {
+    const read = parse(filledBy(db(ACE('C:\\Plan.xlsx'), 'SELECT * FROM [Jan$], [Jan]'))).sheets[0].references
+    expect(read.map((r) => [r.targetSheet, r.namedRangeName])).toEqual([['Jan', undefined], ['', 'Jan']])
+  })
+
   it('links to the file when the command names no table, and to an imported text file', () => {
     expect(reads(db(ACE('C:\\Orders.accdb'), 'EXEC', 2))).toEqual(['Orders.accdb|'])
     expect(reads('<textPr sourceFile="C:\\in\\bank feed.csv" delimited="1"><textFields/></textPr>')).toEqual(['bank feed.csv|'])

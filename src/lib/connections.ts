@@ -55,16 +55,23 @@ const isFile = (path: string | null | undefined): path is string => !!path && (A
 
 const wholeFile = (path: string): FileRead => ({ file: baseName(path), path, kind: 'file', item: '' });
 
+/** The file a path in SQL names. MS Query leaves out the extension: it is the connection's own file, or one of its kind. */
+function fileIn(path: string, main: string | undefined): string | null {
+  if (isFile(path)) return path;
+  const extension = /\.\w+$/.exec(main ?? '')?.[0];
+  if (!main || !extension || /[;=]/.test(path) || /\.\w{1,5}$/.test(path)) return null; // another kind of source
+  return `${baseName(path)}${extension}`.toLowerCase() === baseName(main).toLowerCase() ? main : path + extension;
+}
+
 /** What a command reads through OLE DB (`Data Source`) or ODBC (`DBQ`), when that opens a file. */
 function databaseReads(source: string, command: string, type: string): FileRead[] {
   const main = property(source, 'Data Source') || property(source, 'DBQ');
   const named = type === TABLE ? [{ name: command.trim(), path: null }] : type === SQL ? sqlSources(command) : [];
   const reads = named.flatMap(({ name, path }): FileRead[] => {
-    // MS Query can leave the extension out of the path in its SQL
-    const file = isFile(path) ? path : main;
+    const file = path ? fileIn(path, main) : main;
     return name && isFile(file) ? [{ file: baseName(file), path: file, ...tableIn(file, name) }] : [];
   });
-  if (reads.length) return [...new Map(reads.map((read) => [`${read.path}|${read.item}`.toLowerCase(), read])).values()];
+  if (reads.length) return [...new Map(reads.map((read) => [`${read.path}|${read.kind}|${read.item}`.toLowerCase(), read])).values()];
   return isFile(main) ? [wholeFile(main)] : [];
 }
 

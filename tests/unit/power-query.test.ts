@@ -41,6 +41,14 @@ describe('what M code reads', () => {
     expect(files(query('let Old = File.Contents("Old.xlsx"), Actual = File.Contents("Actual.xlsx") in Actual'))).toEqual(['Actual.xlsx|file'])
   })
 
+  it('takes a quoted name for a name, also when it is a word or sign of the language', () => {
+    for (const name of ['in', 'let', 'meta', 'shared', ';', ',']) {
+      const code = `section Section1; shared #"${name}" = File.Contents("A.csv"); shared Q = let #"${name} 2" = #"${name}" in #"${name} 2"; shared R = 1;`
+      expect(files(code), name).toEqual(['A.csv|file'])
+    }
+    expect(files(query('let #"let" = File.Contents("A.csv"), B = #"let" in B'))).toEqual(['A.csv|file'])
+  })
+
   it('keeps a read of the whole file beside a read of one sheet', () => {
     const code = `section Section1; shared All = Table.Combine(Excel.Workbook(File.Contents("B.xlsx"))[Data]);
       shared Jan = Excel.Workbook(File.Contents("B.xlsx")){[Item="Jan",Kind="Sheet"]}[Data]; shared Q = Table.Combine({All, Jan});`

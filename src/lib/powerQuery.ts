@@ -76,7 +76,8 @@ function sectionCode(parts: WorkbookParts): string | null {
 
 // ── M code ──────────────────────────────────────────────────────────────────
 
-interface Token { kind: 'text' | 'name' | 'mark'; text: string }
+/** A `word` is a name written plainly, so it can be one of the language's own: `#"in"` is always a name. */
+interface Token { kind: 'text' | 'name' | 'mark'; text: string; word?: boolean }
 
 const TOKEN_RE = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|(#?)"((?:[^"]|"")*)"|(#?[\p{L}_][\p{L}\p{M}\p{N}_.]*)|\d[\w.]*|\S/gu;
 
@@ -85,13 +86,13 @@ function tokensOf(code: string): Token[] {
   for (const [all, quotedName, quoted, name] of code.matchAll(TOKEN_RE)) {
     if (all.startsWith('//') || all.startsWith('/*')) continue;
     if (quoted !== undefined) out.push({ kind: quotedName ? 'name' : 'text', text: quoted.replace(/""/g, '"') });
-    else out.push(name ? { kind: 'name', text: name } : { kind: 'mark', text: all });
+    else out.push(name ? { kind: 'name', text: name, word: true } : { kind: 'mark', text: all });
   }
   return out;
 }
 
 const isMark = (token: Token | undefined, text: string) => token?.kind === 'mark' && token.text === text;
-const isWord = (token: Token | undefined, text: string) => token?.kind === 'name' && token.text === text;
+const isWord = (token: Token | undefined, text: string) => token?.word === true && token.text === text;
 const opens = (token: Token) => (token.kind === 'mark' && '([{'.includes(token.text)) || isWord(token, 'let');
 const closes = (token: Token) => (token.kind === 'mark' && ')]}'.includes(token.text)) || isWord(token, 'in');
 
@@ -102,7 +103,7 @@ function split(tokens: Token[], mark: string): Token[][] {
   tokens.forEach((token, i) => {
     if (opens(token)) depth++;
     else if (closes(token)) depth--;
-    else if (depth === 0 && token.kind !== 'text' && token.text === mark) {
+    else if (depth === 0 && (isMark(token, mark) || isWord(token, mark))) {
       out.push(tokens.slice(start, i));
       start = i + 1;
     }
@@ -248,7 +249,7 @@ function readsOf(query: Expression): QueryReads {
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
       if (token.kind !== 'name') continue;
-      if (token.text === 'let') {
+      if (isWord(token, 'let')) {
         const inner = stepsAt({ tokens, scope }, i);
         const body = after(tokens, i);
         // It runs to the comma or bracket that ends the expression it is in

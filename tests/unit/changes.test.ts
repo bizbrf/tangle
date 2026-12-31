@@ -271,9 +271,9 @@ describe('changedSheets', () => {
 
 describe('changedLinks', () => {
   const marksOf = (before: WorkbookFile, next: WorkbookFile, others: WorkbookFile[] = [], names = false, tables = false) => {
-    const { nodes, edges } = connectSheets([next, ...others], new Set(), names, tables);
+    const { edges } = connectSheets([next, ...others], new Set(), names, tables);
     const short = (id: string) => id.replace('Plan.xlsx::', '');
-    const marks = changedLinks([{ workbook: 'Plan.xlsx', changes: compareVersions(before, next) }], nodes, edges);
+    const marks = changedLinks([{ workbook: 'Plan.xlsx', changes: compareVersions(before, next) }], edges);
     return Object.fromEntries(edges.flatMap((e) => (marks.has(e.id) ? [[`${short(e.source)} > ${short(e.target)}`, marks.get(e.id)]] : [])));
   };
 
@@ -312,6 +312,29 @@ describe('changedLinks', () => {
     const named = parse((b) => { b.sheet('Inputs').set('A1', 1); b.sheet('Model').set('A1', '=Rate').set('A2', 1); b.name('Rate', 'Inputs!$A$1'); });
     const none = parse((b) => { b.sheet('Inputs').set('A1', 1); b.sheet('Model').set('A1', 1).set('A2', 1); b.name('Rate', 'Inputs!$A$1'); });
     expect(Object.values(marksOf(none, named, [], true))).toEqual(['new', 'new']);
+  });
+
+  it('keeps a link that was there apart from a new one made by the same cell', () => {
+    const model = (formula: string) => parse((b) => {
+      b.sheet('Inputs').set('A1', 1);
+      b.sheet('Costs').set('A1', 1);
+      b.sheet('Model').set('A1', formula);
+      b.name('Rate', 'Inputs!$A$1');
+    });
+    expect(marksOf(model('=Rate'), model('=Rate+Costs!A1'), [], true)).toEqual({
+      'Inputs > [nr]Rate': 'changed', '[nr]Rate > Model': 'changed', 'Costs > Model': 'new',
+    });
+    // One node stands for a file that isn't loaded
+    const tax = model("='[Rates.xlsx]Tax'!A1"), both = model("='[Rates.xlsx]Tax'!A1+'[Rates.xlsx]Profit'!A1");
+    expect(marksOf(tax, both)).toEqual({ '[file]Rates.xlsx > Model': 'changed' });
+  });
+
+  it('marks a new link to each loaded copy of a file', () => {
+    const file = (other: string) => parse((b) => { b.sheet('Model').set('A1', other); });
+    const copy = (name: string) => ({ ...parse((b) => { b.sheet('Tax').set('A1', 1); }), id: name, name, originalName: 'Rates.xlsx' });
+    expect(marksOf(file('=1+1'), file("='[Rates.xlsx]Tax'!A1"), [copy('Rates.xlsx'), copy('Rates (2).xlsx')])).toEqual({
+      'Rates.xlsx::Tax > Model': 'new', 'Rates (2).xlsx::Tax > Model': 'new',
+    });
   });
 });
 

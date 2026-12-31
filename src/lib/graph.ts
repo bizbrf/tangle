@@ -282,6 +282,7 @@ export function connectSheets(
           ...(ref.outputCells ? { outputCells: ref.outputCells } : {}),
           targetCells: areas(ref.cells),
           formula: ref.formula,
+          written: ref,
           ...((showNamedRanges && ref.namedRangeName) || (showTables && ref.tableName) ? { sourceNode: consumerId } : {}),
         };
 

@@ -2,11 +2,11 @@
 // concerned: its sheets, the links between them, its formulas and its names.
 // Values are not kept after parsing.
 
-import type { Edge, Node } from '@xyflow/react';
+import type { Edge } from '@xyflow/react';
 import type { ParsedSheet, SheetReference, WorkbookFile } from '../types';
 import { boxRange, rangeBox, type Box } from './cellGraph';
 import { compactBoxes, copyPattern, upperCase } from './formulaGroups';
-import { normWb, type EdgeData, type NodeData } from './graph';
+import type { EdgeData } from './graph';
 import { csvField } from './linksCsv';
 import { describeMoves, findMoves, moveLines } from './movedLines';
 import { compareOwn, ownFormulasAt } from './ownChanges';
@@ -26,8 +26,8 @@ export interface Change {
   /** Formulas (or a name's target), without the leading =. */
   before?: string;
   after?: string;
-  /** For a new link: what it reads or writes, and the cells it does so from. */
-  link?: { workbook: string | null; sheet: string; cells: ReadonlySet<string> };
+  /** For a new link: which one of its sheet's it is (`linkKey`), and the cells that make it. */
+  link?: { key: string; cells: ReadonlySet<string> };
 }
 
 /** The changes in one replaced workbook. */
@@ -54,7 +54,7 @@ export function changedSheets(versions: readonly VersionChanges[]): Map<string, 
 export type LinkMark = 'new' | 'changed';
 
 /** The new links on the graph, and the ones with a changed formula, by edge id. */
-export function changedLinks(versions: readonly VersionChanges[], nodes: readonly Node<NodeData>[], edges: readonly Edge<EdgeData>[]): Map<string, LinkMark> {
+export function changedLinks(versions: readonly VersionChanges[], edges: readonly Edge<EdgeData>[]): Map<string, LinkMark> {
   const marks = new Map<string, LinkMark>();
   const bySheet = new Map<string, { added: boolean; links: NonNullable<Change['link']>[]; formulas: Set<string> }>();
   for (const { workbook, changes } of versions) {
@@ -69,18 +69,17 @@ export function changedLinks(versions: readonly VersionChanges[], nodes: readonl
     }
   }
   if (bySheet.size === 0) return marks;
-  const dataOf = new Map(nodes.map((n) => [n.id, n.data]));
   for (const { id, source, target, data } of edges) {
     if (!data) continue;
-    const reader = data.edgeKind === 'writes' ? source : target, other = dataOf.get(reader === source ? target : source);
+    const reader = data.edgeKind === 'writes' ? source : target;
     let fresh = 0, changed = false;
     for (const ref of data.references) {
       // Through a drawn name, the reference says which sheet reads
       const readerId = ref.sourceNode ?? reader;
       const sheet = bySheet.get(readerId);
       if (!sheet) continue;
-      const own = dataOf.get(readerId)?.workbookName ?? '';
-      if (sheet.added || sheet.links.some((link) => link.cells.has(ref.sourceCell) && leadsTo(link, other, own))) fresh++;
+      const key = ref.written && linkKey(ref.written);
+      if (sheet.added || sheet.links.some((link) => link.key === key && link.cells.has(ref.sourceCell))) fresh++;
       else changed ||= sheet.formulas.has('') || sheet.formulas.has(ref.sourceCell);
     }
     if (fresh > 0 && fresh === data.references.length) marks.set(id, 'new');
@@ -96,15 +95,6 @@ function cellsIn(range: string): string[] {
   const cells: string[] = [];
   for (let c = box.c1; c <= box.c2; c++) for (let r = box.r1; r <= box.r2; r++) cells.push(`${indexToCol(c - 1)}${r}`);
   return cells;
-}
-
-/** Whether a new link of a sheet in workbook `own` is to the node `to`. */
-function leadsTo(link: NonNullable<Change['link']>, to: NodeData | undefined, own: string): boolean {
-  if (!to) return false;
-  if (to.isNamedRange || to.isTable) return true;
-  if (normWb(link.workbook ?? own) !== normWb(to.workbookName)) return false;
-  // A file that isn't loaded is one node; a name's sheet can be unknown
-  return !link.sheet || to.isFileNode === true || fold(link.sheet) === fold(to.sheetName);
 }
 
 /** Each kind's heading and one-line explanation, in the order the list shows them. */
@@ -136,7 +126,10 @@ function targetLabel(ref: SheetReference): string {
   return what ? `${what} in ${ref.targetWorkbook}` : ref.targetWorkbook;
 }
 
-interface Link { label: string; workbook: string | null; sheet: string; writes: boolean; cells: Set<string> }
+/** Tells the links of one sheet apart. Letter case doesn't matter, as in Excel. */
+const linkKey = (ref: SheetReference) => `${ref.flow === 'writes'}\u0000${fold(targetLabel(ref))}`;
+
+interface Link { label: string; writes: boolean; cells: Set<string> }
 
 function linksOf(sheet: ParsedSheet): Map<string, Link> {
   const links = new Map<string, Link>();
@@ -144,9 +137,9 @@ function linksOf(sheet: ParsedSheet): Map<string, Link> {
     const label = targetLabel(ref);
     if (!label || (!ref.targetWorkbook && fold(ref.targetSheet) === fold(sheet.sheetName))) continue;
     const writes = ref.flow === 'writes';
-    const key = `${writes}\u0000${fold(label)}`;
+    const key = linkKey(ref);
     let link = links.get(key);
-    if (!link) links.set(key, (link = { label, workbook: ref.targetWorkbook, sheet: ref.targetSheet, writes, cells: new Set() }));
+    if (!link) links.set(key, (link = { label, writes, cells: new Set() }));
     link.cells.add(ref.sourceCell);
   }
   return links;
@@ -236,7 +229,7 @@ function compareAsIs(before: WorkbookFile, after: WorkbookFile): Change[] {
     const oldLinks = linksOf(was), newLinks = linksOf(sheet);
     const cellCount = (link: Link) => (sheet.access ? '' : ` (${readers(link.cells)})`);
     for (const [key, link] of newLinks) {
-      if (!oldLinks.has(key)) out['link-added'].push({ kind: 'link-added', ...at, detail: `Now ${link.writes ? 'writes' : 'reads'} ${link.label}${cellCount(link)}`, link: { workbook: link.workbook, sheet: link.sheet, cells: link.cells } });
+      if (!oldLinks.has(key)) out['link-added'].push({ kind: 'link-added', ...at, detail: `Now ${link.writes ? 'writes' : 'reads'} ${link.label}${cellCount(link)}`, link: { key, cells: link.cells } });
     }
     for (const [key, link] of oldLinks) {
       if (!newLinks.has(key)) out['link-removed'].push({ kind: 'link-removed', ...at, detail: `No longer ${link.writes ? 'writes' : 'reads'} ${link.label}${cellCount(link)}` });

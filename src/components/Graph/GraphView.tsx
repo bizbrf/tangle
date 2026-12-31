@@ -967,7 +967,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   );
 
   // While the Changes list is open, the links it is about stand out
-  const linkMarks = useMemo(() => (pane === 'changes' ? changedLinks(changes, nodes, edges) : null), [pane, changes, nodes, edges]);
+  const linkMarks = useMemo(() => (pane === 'changes' ? changedLinks(changes, edges) : null), [pane, changes, edges]);
 
   // Apply edge filter + styles
   const styledEdges = useMemo(() => {

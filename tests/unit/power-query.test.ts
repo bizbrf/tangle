@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { compareVersions } from '../../src/lib/changes'
 import { connectSheets } from '../../src/lib/graph'
 import { parseWorkbookFromBuffer } from '../../src/lib/parser'
-import { queryReads, readPowerQueries } from '../../src/lib/powerQuery'
+import { readConnections } from '../../src/lib/connections'
+import { queryReads } from '../../src/lib/powerQuery'
 import { findProblems } from '../../src/lib/problems'
 import { WorkbookParts } from '../../src/lib/workbookParts'
 import { Book } from '../fixtures/models/xlsx-writer'
@@ -248,5 +249,5 @@ describe('a workbook filled by Power Query', () => {
 it('finds the query in a file saved by Excel', () => {
   const book = XLSX.read(readFileSync(new URL('../fixtures/power-query/Query1.xlsx', import.meta.url)), { bookFiles: true })
   // Its query is an empty text, so it reads nothing
-  expect(readPowerQueries(new WorkbookParts(book))?.byConnection('1')).toEqual({ name: 'Query1', reads: { local: [], files: [] } })
+  expect(readConnections(new WorkbookParts(book)).get('1')).toEqual({ label: 'Power Query “Query1”', reads: { local: [], files: [] } })
 })

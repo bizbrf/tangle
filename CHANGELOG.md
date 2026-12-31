@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Tables filled from Access make links.** Excel can fill a table or PivotTable straight from a database, without Power Query. Tangle now links its sheet to the Access tables, the sheets of another workbook or the text file it comes from, also when the connection asks with SQL. A link's details name the connection, such as `Connection “Orders” at A1`. For `.xlsx` and `.xlsm` files; servers aren't files, so they make no link.
 - **Power Query makes links.** A table filled by Power Query has no formulas, so its sheet stood on the graph as if it read nothing. Tangle now links it to what its query reads: tables and names in the same workbook, sheets and tables in other workbooks and Access databases, and text files, also through other queries and path parameters. A PivotTable filled straight from a query is followed too, and a link's details name the query and its place, such as `Power Query “Sales” at A1`. For `.xlsx` and `.xlsm` files.
 - **Problems checks charts and dropdown lists.** A chart, PivotTable, dropdown list or conditional format that reads deleted cells (`#REF!`), or fills itself through an INDIRECT that can't be followed, is listed under **Problems** with its name and place.
 - **Dropdown lists make links.** A sheet also links to the sheets its dropdown lists, other data validation and conditional formats read, so a list of departments no longer looks unused. A link's details name each with its cells, such as `Dropdown list at B2:B9`.

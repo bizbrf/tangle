@@ -1,9 +1,10 @@
 // What a sheet reads other than through its cells' formulas: its charts, PivotTables and
-// linked text boxes, the Power Query results it holds, its dropdown lists and other data
+// linked text boxes, the results of queries it holds, its dropdown lists and other data
 // validation, and its conditional formats. SheetJS passes them over, so they come from the zip.
 
 import { colToIndex, indexToCol, parseAddress, rewriteReferences } from './shiftFormula';
-import type { FileRead, PowerQueries, QueryReads } from './powerQuery';
+import type { Connections } from './connections';
+import type { FileRead, QueryReads } from './powerQuery';
 import { attr, decodeUriSafe, decodeXml, isBinaryPart, type WorkbookParts } from './workbookParts';
 
 export interface ObjectRead {
@@ -13,7 +14,7 @@ export interface ObjectRead {
   reads: string[];
   /** The same as the workbook has it, where `reads` is widened to all the cells of a rule. */
   written?: string[];
-  /** What a Power Query behind it reads in other files. Set for every query: its names are the workbook's, never the sheet's own. */
+  /** What a query or connection behind it reads in other files. Set for every one: its names are the workbook's, never the sheet's own. */
   files?: FileRead[];
 }
 
@@ -24,26 +25,26 @@ const MAX_ROWS = 1_048_576;
 const ANCHOR_RE = /<(?:\w+:)?(twoCellAnchor|oneCellAnchor|absoluteAnchor)\b[\s\S]*?<\/(?:\w+:)?\1>/g;
 
 /** The objects on the sheet at `sheetPath`, a worksheet or a chart sheet, that read cells. */
-export function readObjects(parts: WorkbookParts, sheetPath: string, queries: PowerQueries | null): ObjectRead[] {
+export function readObjects(parts: WorkbookParts, sheetPath: string, connections: Connections): ObjectRead[] {
   const out: ObjectRead[] = [];
   for (const { type, target } of parts.rels(sheetPath).values()) {
     if (type.endsWith('/drawing')) out.push(...drawingReads(parts, target));
-    else if (type.endsWith('/pivotTable') && !isBinaryPart(target)) out.push(...pivotReads(parts, target, queries));
-    else if (queries && (type.endsWith('/table') || type.endsWith('/queryTable'))) out.push(...queryResults(parts, target, queries));
+    else if (type.endsWith('/pivotTable') && !isBinaryPart(target)) out.push(...pivotReads(parts, target, connections));
+    else if (connections.size && (type.endsWith('/table') || type.endsWith('/queryTable'))) out.push(...queryResults(parts, target, connections));
   }
   // An .xlsb keeps these in binary records, which aren't read
   if (!isBinaryPart(sheetPath)) out.push(...rules(parts.readAfterCells(sheetPath)));
   return out.filter((object) => object.reads.length > 0 || object.files?.length);
 }
 
-/** The Power Query that fills a table, or a plain range in files of older versions. */
-function queryResults(parts: WorkbookParts, path: string, queries: PowerQueries): ObjectRead[] {
+/** The query or connection that fills a table, or a plain range in files of older versions. */
+function queryResults(parts: WorkbookParts, path: string, connections: Connections): ObjectRead[] {
   const results = /\/queryTable$/;
   const table = [...parts.rels(path).values()].find(({ type }) => results.test(type))?.target;
-  const query = queries.byConnection(attr(startTag(parts.read(table ?? path), 'queryTable'), 'connectionId') ?? '');
+  const query = connections.get(attr(startTag(parts.read(table ?? path), 'queryTable'), 'connectionId') ?? '');
   if (!query) return [];
   const at = table ? attr(startTag(parts.read(path), 'table'), 'ref')?.split(':')[0] : undefined;
-  return [{ label: `Power Query “${query.name}”${at ? ` at ${at}` : ''}`, ...queryRead(query.reads) }];
+  return [{ label: `${query.label}${at ? ` at ${at}` : ''}`, ...queryRead(query.reads) }];
 }
 
 const queryRead = ({ local, files }: QueryReads) => ({ reads: local.map(tableOrName), files });
@@ -182,10 +183,10 @@ function chartTitle(xml: string): string {
 }
 
 /**
- * A PivotTable reads the range, name or table its cache was filled from, or what the Power Query
- * behind it reads. One filled from a database or the data model reads no sheet.
+ * A PivotTable reads the range, name or table its cache was filled from, or what the query
+ * or connection behind it reads. One filled from a server or the data model reads no sheet.
  */
-function pivotReads(parts: WorkbookParts, path: string, queries: PowerQueries | null): ObjectRead[] {
+function pivotReads(parts: WorkbookParts, path: string, connections: Connections): ObjectRead[] {
   const xml = parts.read(path);
   if (!xml) return [];
   const name = attr(/<(?:\w+:)?pivotTableDefinition\b[^>]*>/.exec(xml)?.[0] ?? '', 'name');
@@ -197,7 +198,7 @@ function pivotReads(parts: WorkbookParts, path: string, queries: PowerQueries | 
     if (!type.endsWith('/pivotCacheDefinition')) continue;
     const cache = parts.read(target);
     if (!cache) continue;
-    const query = queries?.byConnection(attr(startTag(cache, 'cacheSource'), 'connectionId') ?? '');
+    const query = connections.get(attr(startTag(cache, 'cacheSource'), 'connectionId') ?? '');
     if (query) {
       const read = queryRead(query.reads);
       reads.push(...read.reads);

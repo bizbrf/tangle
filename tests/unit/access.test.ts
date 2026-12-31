@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ddlTargets, domainSources, odbcLabel, parseAccessFromBuffer, readQuery, sqlSources, type QueryRow } from '../../src/lib/accessParser';
+import { domainSources, odbcLabel, parseAccessFromBuffer, readQuery, type QueryRow } from '../../src/lib/accessParser';
+import { ddlTargets, sqlSources } from '../../src/lib/sql';
 import { buildGraph } from '../../src/lib/graph';
 import { isSupportedFile, parseFileFromBuffer } from '../../src/lib/importFile';
 import { parseWorkbookFromBuffer } from '../../src/lib/parser';

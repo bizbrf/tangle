@@ -152,3 +152,32 @@ for (const [name, width, height] of [['a phone', 390, 780], ['a wide window', 12
     expect(above).toBe(true)
   })
 }
+
+// E2E-132: Links cover much of a full canvas, so a drag that begins on one moves the canvas, and a click on it still opens it
+test('E2E-132: the canvas can be dragged by a link', async ({ page }) => {
+  await load(page)
+  const viewport = page.locator('.react-flow__viewport')
+  const place = () => viewport.evaluate((el) => { const { e, f } = new DOMMatrix(getComputedStyle(el).transform); return { x: e, y: f } })
+  // A spot where a link is on top, clear of the header and of the sheets
+  const on = await page.evaluate(() => {
+    for (let y = 300; y < 640; y += 5) for (let x = 60; x < 330; x += 5) {
+      const link = document.elementFromPoint(x, y)?.closest('.react-flow__edge')
+      if (link) return { x, y }
+    }
+    return null
+  })
+  expect(on).not.toBeNull()
+  const before = await place()
+  await page.mouse.move(on!.x, on!.y)
+  await page.mouse.down()
+  await page.mouse.move(on!.x, on!.y + 80, { steps: 4 })
+  await page.mouse.up()
+  await waitForStill(page, '.react-flow__viewport')
+  const after = await place()
+  expect(after.x).toBeCloseTo(before.x, 0)
+  expect(after.y).toBeCloseTo(before.y + 80, 0)
+  await expect(page.getByTestId('detail-panel')).toHaveCount(0)
+
+  await page.mouse.click(on!.x, on!.y + 80)
+  await expect(page.getByTestId('detail-panel')).toBeVisible()
+})

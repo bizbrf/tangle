@@ -13,6 +13,8 @@ export interface FileRead extends LinkTarget {
   kind: 'sheet' | 'table' | 'name' | 'file';
   /** The sheet, table or name; empty for a whole file. */
   item: string;
+  /** The sheet that a name of its own belongs to. */
+  sheet?: string;
 }
 
 export interface QueryReads {
@@ -123,150 +125,166 @@ function assignment(tokens: Token[]): [string, Token[]] | null {
   return tokens[0]?.kind === 'name' && isMark(tokens[1], '=') ? [tokens[0].text, tokens.slice(2)] : null;
 }
 
-interface Query {
-  tokens: Token[];
-  /** The steps of its let expressions, by name. */
-  steps: Map<string, Token[]>;
-}
+/** The steps of a let expression, or the queries of the workbook, and what is around them. */
+interface Scope { steps: Map<string, Expression>; around: Scope | null }
 
-/** An expression and the query it stands in, whose steps its names mean first. */
-interface Expression { tokens: Token[]; query: Query }
+/** Code, and where its names are looked up. */
+interface Expression { tokens: Token[]; scope: Scope }
 
 /** How many names and brackets an expression is followed through. */
 const MAX_DEPTH = 32;
 /** How many joins of texts one text is followed through; code can name itself. */
 const MAX_JOINS = 100;
 
+function lookUp(name: string, scope: Scope | null): Expression | undefined {
+  for (let at = scope; at; at = at.around) {
+    const found = at.steps.get(name);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /** What each query of a section reads, itself and through the queries it uses. */
 export function queryReads(code: string): (name: string) => QueryReads | null {
-  const queries = new Map<string, Query>();
+  const queries: Scope = { steps: new Map(), around: null };
   for (const member of split(tokensOf(code), ';')) {
     const at = isMark(member[0], '[') ? after(member, 0) : 0; // a description
-    const pair = isWord(member[at], 'shared') ? assignment(member.slice(at + 1)) : assignment(member.slice(at));
-    if (pair) queries.set(pair[0], { tokens: pair[1], steps: stepsOf(pair[1]) });
+    const pair = assignment(member.slice(isWord(member[at], 'shared') ? at + 1 : at));
+    if (pair) queries.steps.set(pair[0], { tokens: pair[1], scope: queries });
   }
-  const own = new Map<string, ReturnType<typeof readsOf>>();
   return (name) => {
-    if (!queries.has(name)) return null;
-    const reached = new Set([name]);
-    const local = new Set<string>();
-    const files = new Map<string, FileRead>();
-    for (const each of reached) {
-      let reads = own.get(each);
-      if (!reads) own.set(each, (reads = readsOf(queries.get(each)!, queries)));
-      reads.local.forEach((item) => local.add(item));
-      for (const read of reads.files) files.set([read.file.toLowerCase(), read.kind, read.item.toLowerCase()].join('\u0000'), read);
-      reads.uses.forEach((used) => reached.add(used));
-    }
-    // The file itself only where no part of it is named
-    const inside = new Set([...files.values()].filter((r) => r.kind !== 'file').map((r) => r.file.toLowerCase()));
-    return { local: [...local], files: [...files.values()].filter((r) => r.kind !== 'file' || !inside.has(r.file.toLowerCase())) };
+    const query = queries.steps.get(name);
+    return query ? readsOf(query) : null;
   };
 }
 
-function stepsOf(tokens: Token[]): Map<string, Token[]> {
-  const steps = new Map<string, Token[]>();
-  tokens.forEach((token, i) => {
-    if (!isWord(token, 'let')) return;
-    for (const step of split(tokens.slice(i + 1, after(tokens, i) - 1), ',')) {
-      const pair = assignment(step);
-      if (pair && !steps.has(pair[0])) steps.set(...pair);
-    }
-  });
-  return steps;
-}
+function readsOf(query: Expression): QueryReads {
+  const local = new Set<string>();
+  const files = new Map<string, FileRead>();
+  const addFile = (read: FileRead) => files.set([read.file, read.kind, read.sheet ?? '', read.item].join('\u0000').toLowerCase(), read);
 
-function readsOf(query: Query, queries: Map<string, Query>): QueryReads & { uses: Set<string> } {
-  const { tokens, steps } = query;
-  const local: string[] = [], files: FileRead[] = [], uses = new Set<string>();
+  const lets = new Map<Token, Scope>();
+  /** The steps of the let expression that opens at `at`. */
+  function stepsAt({ tokens, scope }: Expression, at: number): Scope {
+    let inner = lets.get(tokens[at]);
+    if (!inner) {
+      lets.set(tokens[at], (inner = { steps: new Map(), around: scope }));
+      for (const step of split(tokens.slice(at + 1, after(tokens, at) - 1), ',')) {
+        const pair = assignment(step);
+        if (pair) inner.steps.set(pair[0], { tokens: pair[1], scope: inner });
+      }
+    }
+    return inner;
+  }
 
   /** Follows a name to what it stands for, and takes off brackets and `let ... in`. */
   function resolve(from: Expression): Expression {
-    let { tokens: at, query: of } = from;
+    let { tokens, scope } = from;
     for (let i = 0; i < MAX_DEPTH; i++) {
-      if (isWord(at[0], 'let')) at = at.slice(after(at, 0));
-      at = split(at, 'meta')[0];
-      if (isWord(at[0], 'let')) continue;
-      if (isMark(at[0], '(') && after(at, 0) === at.length) at = at.slice(1, -1);
-      else if (at.length === 1 && at[0].kind === 'name') {
-        const step = of.steps.get(at[0].text), other = queries.get(at[0].text);
-        if (step) at = step;
-        else if (other) [at, of] = [other.tokens, other];
-        else break;
-      } else break;
+      const named = tokens.length === 1 && tokens[0].kind === 'name' ? lookUp(tokens[0].text, scope) : undefined;
+      if (named) ({ tokens, scope } = named);
+      else if (isWord(tokens[0], 'let')) [scope, tokens] = [stepsAt({ tokens, scope }, 0), tokens.slice(after(tokens, 0))];
+      else if (isMark(tokens[0], '(') && after(tokens, 0) === tokens.length) tokens = tokens.slice(1, -1);
+      else {
+        const [plain, ...meta] = split(tokens, 'meta');
+        if (meta.length === 0) break;
+        tokens = plain;
+      }
     }
-    return { tokens: at, query: of };
+    return { tokens, scope };
   }
 
   /** The arguments, when the expression is one call of `name`. */
-  function call(at: Token[], name: string): Token[][] | null {
-    return isWord(at[0], name) && isMark(at[1], '(') && after(at, 1) === at.length ? split(at.slice(2, -1), ',') : null;
+  function call(tokens: Token[], name: string): Token[][] | null {
+    return isWord(tokens[0], name) && isMark(tokens[1], '(') && after(tokens, 1) === tokens.length ? split(tokens.slice(2, -1), ',') : null;
   }
 
   /** A text, typed or joined from others; null in place of each part that isn't known. `left` is how many more joins to follow. */
   function texts(from: Expression, left = { joins: MAX_JOINS }): (string | null)[] {
-    const { tokens: at, query: of } = resolve(from);
-    if (at.length === 1 && at[0].kind === 'text') return [at[0].text];
-    const terms = split(at, '&');
+    const { tokens, scope } = resolve(from);
+    if (tokens.length === 1 && tokens[0].kind === 'text') return [tokens[0].text];
+    const terms = split(tokens, '&');
     if (terms.length < 2 || left.joins-- <= 0) return [null];
-    return terms.flatMap((term) => texts({ tokens: term, query: of }, left));
+    return terms.flatMap((term) => texts({ tokens: term, scope }, left));
   }
 
   function fileOf(from: Expression, depth = 0): LinkTarget | null {
-    const { tokens: at, query: of } = resolve(from);
-    const buffered = call(at, 'Binary.Buffer');
-    if (buffered) return depth > MAX_DEPTH ? null : fileOf({ tokens: buffered[0], query: of }, depth + 1);
-    const path = call(at, 'File.Contents');
-    const address = path ? null : call(at, 'Web.Contents');
+    const { tokens, scope } = resolve(from);
+    const buffered = call(tokens, 'Binary.Buffer');
+    if (buffered) return depth > MAX_DEPTH ? null : fileOf({ tokens: buffered[0], scope }, depth + 1);
+    const path = call(tokens, 'File.Contents');
+    const address = path ? null : call(tokens, 'Web.Contents');
     const argument = (path ?? address)?.[0];
-    return argument ? fileName(texts({ tokens: argument, query: of }), address !== null) : null;
+    return argument ? fileName(texts({ tokens: argument, scope }), address !== null) : null;
   }
 
   /** The workbook or database an expression opens: a file, or 'this' for the one the query is in. */
   function bookOf(from: Expression): LinkTarget | 'this' | null {
-    const { tokens: at, query: of } = resolve(from);
-    if (call(at, 'Excel.CurrentWorkbook')) return 'this';
-    const argument = (call(at, 'Excel.Workbook') ?? call(at, 'Access.Database'))?.[0];
-    return argument ? fileOf({ tokens: argument, query: of }) : null;
+    const { tokens, scope } = resolve(from);
+    if (call(tokens, 'Excel.CurrentWorkbook')) return 'this';
+    const argument = (call(tokens, 'Excel.Workbook') ?? call(tokens, 'Access.Database'))?.[0];
+    return argument ? fileOf({ tokens: argument, scope }) : null;
   }
 
-  const openAt: number[] = [];
-  /** Where the call that ends at a closing bracket starts. */
-  const callAt = new Map<number, number>();
-  tokens.forEach((token, i) => {
-    if (isMark(token, '(')) openAt.push(i);
-    else if (isMark(token, ')')) callAt.set(i, Math.max((openAt.pop() ?? 0) - 1, 0));
+  /** Notes the part of a book that `[Item="Sheet1",Kind="Sheet"]` picks, and says whether it could. */
+  function pick(from: Expression, record: Token[]): boolean {
+    const book = bookOf(from);
+    if (!book) return false;
+    const fields = new Map(split(record, ',').flatMap((field) => {
+      const pair = assignment(field);
+      const value = pair ? texts({ tokens: pair[1], scope: from.scope }) : [];
+      return pair && !value.includes(null) ? [[pair[0], value.join('')] as const] : [];
+    }));
+    const item = fields.get('Item') ?? fields.get('Name');
+    if (!item) return false;
+    if (book === 'this') local.add(item);
+    else addFile({ ...book, ...partOf(book.file, item, fields.get('Kind')) });
+    return true;
+  }
 
-    // Source{[Item="Sheet1",Kind="Sheet"]}
-    if (isMark(token, '{') && isMark(tokens[i + 1], '[') && i > 0) {
-      const base = tokens.slice(callAt.get(i - 1) ?? i - 1, i);
-      const book = bookOf({ tokens: base, query });
-      if (book === null) return;
-      const fields = new Map(split(tokens.slice(i + 2, after(tokens, i + 1) - 1), ',').flatMap((field) => {
-        const pair = assignment(field);
-        const value = pair ? texts({ tokens: pair[1], query }) : [];
-        return pair && !value.includes(null) ? [[pair[0], value.join('')] as const] : [];
-      }));
-      const item = fields.get('Item') ?? fields.get('Name');
-      if (!item) return;
-      if (book === 'this') local.push(item);
-      else files.push({ ...book, ...partOf(book.file, item, fields.get('Kind')) });
+  // Only what the result is made from: M never works out a step that nothing uses
+  const reached = new Set([query]);
+  function walk({ tokens, scope }: Expression) {
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (token.kind !== 'name') continue;
+      if (token.text === 'let') {
+        const inner = stepsAt({ tokens, scope }, i);
+        const body = after(tokens, i);
+        // It runs to the comma or bracket that ends the expression it is in
+        let end = body;
+        while (end < tokens.length && !closes(tokens[end]) && !isMark(tokens[end], ',')) end = opens(tokens[end]) ? after(tokens, end) : end + 1;
+        walk({ tokens: tokens.slice(body, end), scope: inner });
+        i = end - 1;
+        continue;
+      }
+      // Sales in [Sales] is a column, and in [Sales = 1] a field
+      if (isMark(tokens[i - 1], '[') || isMark(tokens[i + 1], '=')) continue;
+      const end = isMark(tokens[i + 1], '(') ? after(tokens, i + 1) : i + 1;
+      const value = { tokens: tokens.slice(i, end), scope };
+      if (isMark(tokens[end], '{') && isMark(tokens[end + 1], '[') && pick(value, tokens.slice(end + 2, after(tokens, end + 1) - 1))) {
+        i = end - 1; // only that part of it is read
+        continue;
+      }
+      if (token.text === 'File.Contents' || token.text === 'Web.Contents') {
+        const file = fileOf(value);
+        if (file) addFile({ ...file, kind: 'file', item: '' });
+      }
+      const named = lookUp(token.text, scope);
+      if (named) reached.add(named);
     }
-    if (token.kind !== 'name') return;
-    if ((token.text === 'File.Contents' || token.text === 'Web.Contents') && isMark(tokens[i + 1], '(')) {
-      const file = fileOf({ tokens: tokens.slice(i, after(tokens, i + 1)), query });
-      if (file) files.push({ ...file, kind: 'file', item: '' });
-    }
-    // [Sales] is a column
-    if (queries.has(token.text) && !steps.has(token.text) && !isMark(tokens[i - 1], '[') && !isMark(tokens[i + 1], '=')) uses.add(token.text);
-  });
-  return { local, files, uses };
+  }
+  for (const each of reached) walk(each);
+  return { local: [...local], files: [...files.values()] };
 }
 
-function partOf(file: string, item: string, kind: string | undefined): Pick<FileRead, 'kind' | 'item'> {
+function partOf(file: string, item: string, kind: string | undefined): Pick<FileRead, 'kind' | 'item' | 'sheet'> {
   if (kind === 'Table') return { kind: 'table', item };
   // A sheet's own name comes as Sheet1!Rates
-  if (kind === 'DefinedName') return { kind: 'name', item: item.slice(item.lastIndexOf('!') + 1) };
+  if (kind === 'DefinedName') {
+    const bang = item.lastIndexOf('!');
+    return { kind: 'name', item: item.slice(bang + 1), ...(bang > 0 ? { sheet: item.slice(0, bang).replace(/^'(.*)'$/, '$1').replace(/''/g, "'") } : {}) };
+  }
   // In an .xls a sheet is called Sheet1$, or 'My Sheet$'
   const sheet = /\.xls$/i.test(file) ? item.replace(/^'(.*)'$/, '$1').replace(/\$$/, '') : item;
   return { kind: 'sheet', item: sheet };

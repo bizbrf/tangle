@@ -168,8 +168,11 @@ function remoteTargets(wb: WorkbookFile, name: string, ref: SheetReference): Map
   const found = new Map<string, string[]>();
   const add = (sheet: string, cells: string[]) => found.set(sheet, [...(found.get(sheet) ?? []), ...cells]);
   const lower = name.toLowerCase();
-  const nr = wb.namedRanges.find((n) => n.scope === 'workbook' && !n.targetWorkbook && n.targetSheet && n.name.toLowerCase() === lower);
-  const table = nr ? undefined : wb.tables.find((t) => t.name.toLowerCase() === lower);
+  // A sheet's own name (Jan!Rates), which only Power Query reads from another file, is no other sheet's
+  const owner = ref.namedRangeScopeSheet?.toLowerCase();
+  const nr = wb.namedRanges.find((n) => (owner === undefined ? n.scope === 'workbook' : n.scopeSheet?.toLowerCase() === owner)
+    && !n.targetWorkbook && n.targetSheet && n.name.toLowerCase() === lower);
+  const table = nr || owner !== undefined ? undefined : wb.tables.find((t) => t.name.toLowerCase() === lower);
   if (nr) {
     for (const target of nr.targets ?? [nr]) if (!target.targetWorkbook && target.targetSheet) add(target.targetSheet, areas([target.cells]));
   } else if (table) {

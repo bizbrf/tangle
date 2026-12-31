@@ -14,7 +14,7 @@ const parse = (book: Book) => {
   const bytes = bytesOf(book)
   return parseWorkbookFromBuffer(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer, book.file, book.file)
 }
-const files = (code: string, name = 'Q') => queryReads(code)(name)!.files.map((f) => [f.file, f.kind, f.item].filter(Boolean).join('|'))
+const files = (code: string, name = 'Q') => queryReads(code)(name)!.files.map((f) => [f.file, f.kind, f.sheet, f.item].filter(Boolean).join('|'))
 const query = (expression: string) => `section Section1; shared Q = ${expression};`
 
 describe('what M code reads', () => {
@@ -31,6 +31,22 @@ describe('what M code reads', () => {
     expect(files('section Section1; shared Book = let P = "b.xlsx" meta [A=1], S = Excel.Workbook(File.Contents(P)) in S; shared Q = Book{[Item="Jan",Kind="Sheet"]}[Data];')).toEqual(['b.xlsx|sheet|Jan'])
   })
 
+  it('keeps the steps of a let expression to itself', () => {
+    expect(files(query(`let Source = Excel.Workbook(File.Contents("Outer.xlsx")), Inner = let Source = Excel.Workbook(File.Contents("Inner.xlsx")) in Source{[Item="In",Kind="Sheet"]}[Data],
+      Out = Source{[Item="Out",Kind="Sheet"]}[Data] in Table.Combine({Inner, Out})`))).toEqual(['Inner.xlsx|sheet|In', 'Outer.xlsx|sheet|Out'])
+    expect(files(query('Table.Combine({let A = File.Contents("a.csv") in A, let A = File.Contents("b.csv") in A})'))).toEqual(['a.csv|file', 'b.csv|file'])
+  })
+
+  it('leaves out a step that nothing uses', () => {
+    expect(files(query('let Old = File.Contents("Old.xlsx"), Actual = File.Contents("Actual.xlsx") in Actual'))).toEqual(['Actual.xlsx|file'])
+  })
+
+  it('keeps a read of the whole file beside a read of one sheet', () => {
+    const code = `section Section1; shared All = Table.Combine(Excel.Workbook(File.Contents("B.xlsx"))[Data]);
+      shared Jan = Excel.Workbook(File.Contents("B.xlsx")){[Item="Jan",Kind="Sheet"]}[Data]; shared Q = Table.Combine({All, Jan});`
+    expect(files(code)).toEqual(['B.xlsx|file', 'B.xlsx|sheet|Jan'])
+  })
+
   it('reads a whole file where no sheet is named', () => {
     expect(files(query('Table.Combine(Excel.Workbook(File.Contents("C:\\a\\Pack.xlsx"))[Data])'))).toEqual(['Pack.xlsx|file'])
     expect(files(query('let S = Excel.Workbook(File.Contents("Pack.xlsx")), F = Table.SelectRows(S, each [Kind] = "Sheet") in F'))).toEqual(['Pack.xlsx|file'])
@@ -38,7 +54,7 @@ describe('what M code reads', () => {
 
   it('names a sheet of an old .xls, a sheet’s own name and an unmarked item', () => {
     expect(files(query('Excel.Workbook(File.Contents("Old.xls")){[Item="My Data$",Kind="Sheet"]}[Data]'))).toEqual(['Old.xls|sheet|My Data'])
-    expect(files(query('Excel.Workbook(File.Contents("B.xlsx")){[Item="Jan!Rates",Kind="DefinedName"]}[Data]'))).toEqual(['B.xlsx|name|Rates'])
+    expect(files(query('Excel.Workbook(File.Contents("B.xlsx")){[Item="Jan!Rates",Kind="DefinedName"]}[Data]'))).toEqual(['B.xlsx|name|Jan|Rates'])
     expect(files(query('Excel.Workbook(File.Contents("B.xlsx")){[Name="Jan"]}[Data]'))).toEqual(['B.xlsx|sheet|Jan'])
   })
 
@@ -103,6 +119,22 @@ describe('a workbook filled by Power Query', () => {
     const { edges, nodes } = connectSheets([parse(book), parse(ledgerBook())])
     expect(edges.map((e) => e.source)).toEqual(['[file]Ledger.xlsx'])
     expect(nodes.map((n) => n.id)).not.toContain('Ledger.xlsx::')
+  })
+
+  it('finds a sheet’s own name on that sheet', () => {
+    const rates = new Book('Rates.xlsx')
+    rates.sheet('Jan').row('A1', [1])
+    rates.sheet('Feb').row('A1', [2])
+    rates.name('Rate', 'Jan!$A$1', { scope: 'Jan' })
+    rates.name('Rate', 'Feb!$A$1')
+    const from = (item: string) => {
+      const book = new Book('Pack.xlsx')
+      book.sheet('All').table({ topLeft: 'A1', name: 'All', columns: ['A'], rows: [[1]] })
+      addQueries(book, query(`Excel.Workbook(File.Contents("C:\\Rates.xlsx")){[Item="${item}",Kind="DefinedName"]}[Data]`), ['Q'], { table1: 'Q' })
+      return connectSheets([parse(book), parse(rates)]).edges.map((e) => e.source)
+    }
+    expect(from('Jan!Rate')).toEqual(['Rates.xlsx::Jan'])
+    expect(from('Rate')).toEqual(['Rates.xlsx::Feb'])
   })
 
   it('says in Changes when a query reads another place', () => {

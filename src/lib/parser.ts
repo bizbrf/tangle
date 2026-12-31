@@ -913,12 +913,12 @@ function objectReferences(
 }
 
 /** What a Power Query reads in another file, as the reference a formula would make. */
-function fileReference({ file, kind, item }: FileRead, sourceCell: string): SheetReference {
+function fileReference({ file, kind, item, sheet }: FileRead, sourceCell: string): SheetReference {
   const base = { targetWorkbook: file, targetSheet: '', cells: item ? [item] : [], formula: '', sourceCell };
   switch (kind) {
     case 'sheet': return { ...base, targetSheet: item, cells: ACCESS_EXT_RE.test(file) ? [] : [WHOLE_SHEET] };
     case 'table': return { ...base, tableName: item, tableParts: ['[#Headers],[#Data]'], externalName: true };
-    case 'name': return { ...base, namedRangeName: item, externalName: true };
+    case 'name': return { ...base, namedRangeName: item, externalName: true, ...(sheet ? { namedRangeScopeSheet: sheet } : {}) };
     case 'file': return { ...base, externalName: true };
   }
 }

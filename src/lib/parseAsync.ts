@@ -17,6 +17,8 @@ export function workerLimit(cores: number | undefined): number {
 
 let active = 0;
 const waiting: (() => void)[] = [];
+/** Workers that have read a file and wait for the next one. Starting one loads the whole parser, which takes longer than most files do. */
+const idle: Worker[] = [];
 
 async function slot<T>(run: () => Promise<T>): Promise<T> {
   const limit = workerLimit(typeof navigator === 'undefined' ? undefined : navigator.hardwareConcurrency);
@@ -26,7 +28,10 @@ async function slot<T>(run: () => Promise<T>): Promise<T> {
     return await run();
   } finally {
     active--;
-    waiting.shift()?.();
+    const next = waiting.shift();
+    if (next) next();
+    // Each holds memory, so none outlives the files it was started for
+    else for (const worker of idle.splice(0)) worker.terminate();
   }
 }
 
@@ -46,13 +51,13 @@ function parseInWorker(request: ParseRequest): Promise<WorkbookFile> {
   return new Promise((resolve, reject) => {
     let worker: Worker;
     try {
-      worker = new Worker(new URL('./parseWorker.ts', import.meta.url), { type: 'module' });
+      worker = idle.pop() ?? new Worker(new URL('./parseWorker.ts', import.meta.url), { type: 'module' });
     } catch {
       resolve(parseHere(request));
       return;
     }
     worker.onmessage = (event: MessageEvent<ParseResponse>) => {
-      worker.terminate();
+      idle.push(worker);
       const response = event.data;
       if (response.ok) resolve(response.workbook);
       else reject(errorFrom(response));

@@ -59,8 +59,9 @@ const wholeFile = (path: string): FileRead => ({ file: baseName(path), path, kin
 function fileIn(path: string, main: string | undefined): string | null {
   if (isFile(path)) return path;
   const extension = /\.\w+$/.exec(main ?? '')?.[0];
-  if (!main || !extension || /[;=]/.test(path) || /\.\w{1,5}$/.test(path)) return null; // another kind of source
-  return `${baseName(path)}${extension}`.toLowerCase() === baseName(main).toLowerCase() ? main : path + extension;
+  if (!main || !extension) return null;
+  if (`${baseName(path)}${extension}`.toLowerCase() === baseName(main).toLowerCase()) return main;
+  return /[;=]|\.\w{1,5}$/.test(path) ? null : path + extension; // null: another kind of source
 }
 
 /** What a command reads through OLE DB (`Data Source`) or ODBC (`DBQ`), when that opens a file. */

@@ -54,6 +54,7 @@ describe('data connections', () => {
   it('keeps a table with the file its SQL names, not the one the connection opens', () => {
     const over = (sql: string) => reads(db('DSN=MS Access Database;DBQ=C:\\Data\\Main.accdb;', sql))
     expect(over('SELECT * FROM `C:\\Data\\Other`.Rates Rates, `C:\\Data\\main`.Lines Lines')).toEqual(['Other.accdb|Rates', 'Main.accdb|Lines'])
+    expect(reads(db('DBQ=C:\\Shop.v2.accdb;', 'SELECT * FROM `C:\\Shop.v2`.Orders Orders'))).toEqual(['Shop.v2.accdb|Orders'])
     expect(over('SELECT * FROM Lines, [Text;DATABASE=C:\\Data].[rates#csv]')).toEqual(['Main.accdb|Lines'])
   })
 

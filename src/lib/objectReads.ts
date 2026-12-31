@@ -1,8 +1,9 @@
 // What a sheet reads other than through its cells' formulas: its charts, PivotTables and
-// linked text boxes, its dropdown lists and other data validation, and its conditional
-// formats. SheetJS passes them over, so they come from the zip.
+// linked text boxes, the Power Query results it holds, its dropdown lists and other data
+// validation, and its conditional formats. SheetJS passes them over, so they come from the zip.
 
 import { colToIndex, indexToCol, parseAddress, rewriteReferences } from './shiftFormula';
+import type { FileRead, PowerQueries, QueryReads } from './powerQuery';
 import { attr, decodeUriSafe, decodeXml, isBinaryPart, type WorkbookParts } from './workbookParts';
 
 export interface ObjectRead {
@@ -12,6 +13,8 @@ export interface ObjectRead {
   reads: string[];
   /** The same as the workbook has it, where `reads` is widened to all the cells of a rule. */
   written?: string[];
+  /** What a Power Query behind it reads in other files. Set for every query: its names are the workbook's, never the sheet's own. */
+  files?: FileRead[];
 }
 
 const MAX_TITLE = 60;
@@ -21,16 +24,34 @@ const MAX_ROWS = 1_048_576;
 const ANCHOR_RE = /<(?:\w+:)?(twoCellAnchor|oneCellAnchor|absoluteAnchor)\b[\s\S]*?<\/(?:\w+:)?\1>/g;
 
 /** The objects on the sheet at `sheetPath`, a worksheet or a chart sheet, that read cells. */
-export function readObjects(parts: WorkbookParts, sheetPath: string): ObjectRead[] {
+export function readObjects(parts: WorkbookParts, sheetPath: string, queries: PowerQueries | null): ObjectRead[] {
   const out: ObjectRead[] = [];
   for (const { type, target } of parts.rels(sheetPath).values()) {
     if (type.endsWith('/drawing')) out.push(...drawingReads(parts, target));
-    else if (type.endsWith('/pivotTable') && !isBinaryPart(target)) out.push(...pivotReads(parts, target));
+    else if (type.endsWith('/pivotTable') && !isBinaryPart(target)) out.push(...pivotReads(parts, target, queries));
+    else if (queries && (type.endsWith('/table') || type.endsWith('/queryTable'))) out.push(...queryResults(parts, target, queries));
   }
   // An .xlsb keeps these in binary records, which aren't read
   if (!isBinaryPart(sheetPath)) out.push(...rules(parts.readAfterCells(sheetPath)));
-  return out.filter((object) => object.reads.length > 0);
+  return out.filter((object) => object.reads.length > 0 || object.files?.length);
 }
+
+/** The Power Query that fills a table, or a plain range in files of older versions. */
+function queryResults(parts: WorkbookParts, path: string, queries: PowerQueries): ObjectRead[] {
+  const results = /\/queryTable$/;
+  const table = [...parts.rels(path).values()].find(({ type }) => results.test(type))?.target;
+  const query = queries.byConnection(attr(startTag(parts.read(table ?? path), 'queryTable'), 'connectionId') ?? '');
+  if (!query) return [];
+  const at = table ? attr(startTag(parts.read(path), 'table'), 'ref')?.split(':')[0] : undefined;
+  return [{ label: `Power Query “${query.name}”${at ? ` at ${at}` : ''}`, ...queryRead(query.reads) }];
+}
+
+const queryRead = ({ local, files }: QueryReads) => ({ reads: local.map(tableOrName), files });
+
+/** A table, headers too, or a name, whichever the workbook has. */
+const tableOrName = (name: string) => `${name}[[#Headers],[#Data]]`;
+
+const startTag = (xml: string | null, tag: string) => new RegExp(`<(?:\\w+:)?${tag}\\b[^>]*>`).exec(xml ?? '')?.[0] ?? '';
 
 /** Text between the first `<tag>` and its end tag, whatever its namespace prefix. */
 function inside(xml: string, tag: string): string | null {
@@ -160,18 +181,28 @@ function chartTitle(xml: string): string {
   return text.length > MAX_TITLE ? `${text.slice(0, MAX_TITLE - 1).trimEnd()}…` : text;
 }
 
-/** A PivotTable reads the range, name or table its cache was filled from; one filled from a database or the data model reads no sheet. */
-function pivotReads(parts: WorkbookParts, path: string): ObjectRead[] {
+/**
+ * A PivotTable reads the range, name or table its cache was filled from, or what the Power Query
+ * behind it reads. One filled from a database or the data model reads no sheet.
+ */
+function pivotReads(parts: WorkbookParts, path: string, queries: PowerQueries | null): ObjectRead[] {
   const xml = parts.read(path);
   if (!xml) return [];
   const name = attr(/<(?:\w+:)?pivotTableDefinition\b[^>]*>/.exec(xml)?.[0] ?? '', 'name');
   const ref = attr(/<(?:\w+:)?location\b[^>]*>/.exec(xml)?.[0] ?? '', 'ref');
   const label = `PivotTable${name ? ` “${name}”` : ''}${ref ? ` at ${ref.split(':')[0]}` : ''}`;
   const reads: string[] = [];
+  let files: FileRead[] | undefined;
   for (const { type, target } of parts.rels(path).values()) {
     if (!type.endsWith('/pivotCacheDefinition')) continue;
     const cache = parts.read(target);
     if (!cache) continue;
+    const query = queries?.byConnection(attr(startTag(cache, 'cacheSource'), 'connectionId') ?? '');
+    if (query) {
+      const read = queryRead(query.reads);
+      reads.push(...read.reads);
+      files = [...(files ?? []), ...read.files];
+    }
     const rels = parts.rels(target);
     for (const [tag] of cache.matchAll(/<(?:\w+:)?(?:worksheetSource|rangeSet)\s[^>]*>/g)) {
       const link = rels.get(attr(tag, 'r:id') ?? '')?.target;
@@ -179,9 +210,9 @@ function pivotReads(parts: WorkbookParts, path: string): ObjectRead[] {
       const sheet = attr(tag, 'sheet'), cells = attr(tag, 'ref'), named = attr(tag, 'name');
       const onSheet = sheet ? sheet.replace(/'/g, "''") : '';
       if (sheet && cells) reads.push(`'${file ? `[${file}]` : ''}${onSheet}'!${cells}`);
-      // A name, perhaps one of that sheet's own, or a table: PivotTables read its headers too
-      else if (named) reads.push(`${file ? `'[${file}]'!` : sheet ? `'${onSheet}'!` : ''}${named}[[#Headers],[#Data]]`);
+      // A name, perhaps one of that sheet's own, or a table
+      else if (named) reads.push(`${file ? `'[${file}]'!` : sheet ? `'${onSheet}'!` : ''}${tableOrName(named)}`);
     }
   }
-  return [{ label, reads: distinct(reads) }];
+  return [{ label, reads: distinct(reads), ...(files ? { files } : {}) }];
 }

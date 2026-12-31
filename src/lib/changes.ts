@@ -2,9 +2,11 @@
 // concerned: its sheets, the links between them, its formulas and its names.
 // Values are not kept after parsing.
 
+import type { Edge } from '@xyflow/react';
 import type { ParsedSheet, SheetReference, WorkbookFile } from '../types';
 import { boxRange, rangeBox, type Box } from './cellGraph';
 import { compactBoxes, copyPattern, upperCase } from './formulaGroups';
+import type { EdgeData } from './graph';
 import { csvField } from './linksCsv';
 import { describeMoves, findMoves, moveLines } from './movedLines';
 import { compareOwn, ownFormulasAt } from './ownChanges';
@@ -24,6 +26,8 @@ export interface Change {
   /** Formulas (or a name's target), without the leading =. */
   before?: string;
   after?: string;
+  /** For a new link: which one of its sheet's it is (`linkKey`), and the cells that make it. */
+  link?: { key: string; cells: ReadonlySet<string> };
 }
 
 /** The changes in one replaced workbook. */
@@ -46,6 +50,53 @@ export function changedSheets(versions: readonly VersionChanges[]): Map<string, 
   return counts;
 }
 
+/** What the new version did to a link: it is new, or a formula behind it changed. */
+export type LinkMark = 'new' | 'changed';
+
+/** The new links on the graph, and the ones with a changed formula, by edge id. */
+export function changedLinks(versions: readonly VersionChanges[], edges: readonly Edge<EdgeData>[]): Map<string, LinkMark> {
+  const marks = new Map<string, LinkMark>();
+  const bySheet = new Map<string, { added: boolean; links: NonNullable<Change['link']>[]; formulas: Set<string> }>();
+  for (const { workbook, changes } of versions) {
+    for (const change of changes) {
+      if (!change.present || !['sheet', 'link-added', 'formula'].includes(change.kind)) continue;
+      const id = `${workbook}::${change.sheet}`;
+      let sheet = bySheet.get(id);
+      if (!sheet) bySheet.set(id, (sheet = { added: false, links: [], formulas: new Set() }));
+      if (change.kind === 'sheet') sheet.added ||= change.detail === ADDED;
+      else if (change.link) sheet.links.push(change.link);
+      else cellsIn(change.cell).forEach((cell) => sheet.formulas.add(cell));
+    }
+  }
+  if (bySheet.size === 0) return marks;
+  for (const { id, source, target, data } of edges) {
+    if (!data) continue;
+    const reader = data.edgeKind === 'writes' ? source : target;
+    let fresh = 0, changed = false;
+    for (const ref of data.references) {
+      // Through a drawn name, the reference says which sheet reads
+      const readerId = ref.sourceNode ?? reader;
+      const sheet = bySheet.get(readerId);
+      if (!sheet) continue;
+      const key = ref.written && linkKey(ref.written);
+      if (sheet.added || sheet.links.some((link) => link.key === key && link.cells.has(ref.sourceCell))) fresh++;
+      else changed ||= sheet.formulas.has('') || sheet.formulas.has(ref.sourceCell);
+    }
+    if (fresh > 0 && fresh === data.references.length) marks.set(id, 'new');
+    else if (fresh > 0 || changed) marks.set(id, 'changed');
+  }
+  return marks;
+}
+
+/** The cells of a range; an Access query, which has none, is ''. */
+function cellsIn(range: string): string[] {
+  const box = rangeBox(range);
+  if (!box) return [range];
+  const cells: string[] = [];
+  for (let c = box.c1; c <= box.c2; c++) for (let r = box.r1; r <= box.r2; r++) cells.push(`${indexToCol(c - 1)}${r}`);
+  return cells;
+}
+
 /** Each kind's heading and one-line explanation, in the order the list shows them. */
 export const CHANGE_KINDS: Record<ChangeKind, { label: string; about: string }> = {
   sheet: { label: 'Sheets', about: 'Added, removed, hidden or shown again. A renamed sheet counts as one removed and one added.' },
@@ -60,6 +111,7 @@ export const CHANGE_KINDS: Record<ChangeKind, { label: string; about: string }> 
 
 export const CHANGE_KIND_ORDER = Object.keys(CHANGE_KINDS) as ChangeKind[];
 
+const ADDED = 'Added';
 const TOO_MANY = 'Too many different formulas to compare';
 /** How long a list that stands for when two comparisons are weighed. */
 const TOO_MANY_COUNTS = 10_000;
@@ -74,6 +126,9 @@ function targetLabel(ref: SheetReference): string {
   return what ? `${what} in ${ref.targetWorkbook}` : ref.targetWorkbook;
 }
 
+/** Tells the links of one sheet apart. Letter case doesn't matter, as in Excel. */
+const linkKey = (ref: SheetReference) => `${ref.flow === 'writes'}\u0000${fold(targetLabel(ref))}`;
+
 interface Link { label: string; writes: boolean; cells: Set<string> }
 
 function linksOf(sheet: ParsedSheet): Map<string, Link> {
@@ -82,7 +137,7 @@ function linksOf(sheet: ParsedSheet): Map<string, Link> {
     const label = targetLabel(ref);
     if (!label || (!ref.targetWorkbook && fold(ref.targetSheet) === fold(sheet.sheetName))) continue;
     const writes = ref.flow === 'writes';
-    const key = `${writes}\u0000${fold(label)}`;
+    const key = linkKey(ref);
     let link = links.get(key);
     if (!link) links.set(key, (link = { label, writes, cells: new Set() }));
     link.cells.add(ref.sourceCell);
@@ -166,7 +221,7 @@ function compareAsIs(before: WorkbookFile, after: WorkbookFile): Change[] {
     const at = { sheet: sheet.sheetName, present: true, cell: '' };
     const was = old.get(fold(sheet.sheetName));
     if (!was) {
-      out.sheet.push({ kind: 'sheet', ...at, detail: 'Added' });
+      out.sheet.push({ kind: 'sheet', ...at, detail: ADDED });
       continue; // everything on it is new
     }
     if (was.hidden !== sheet.hidden) out.sheet.push({ kind: 'sheet', ...at, detail: `${hiddenWord(sheet)}, was ${hiddenWord(was).toLowerCase()}` });
@@ -174,7 +229,7 @@ function compareAsIs(before: WorkbookFile, after: WorkbookFile): Change[] {
     const oldLinks = linksOf(was), newLinks = linksOf(sheet);
     const cellCount = (link: Link) => (sheet.access ? '' : ` (${readers(link.cells)})`);
     for (const [key, link] of newLinks) {
-      if (!oldLinks.has(key)) out['link-added'].push({ kind: 'link-added', ...at, detail: `Now ${link.writes ? 'writes' : 'reads'} ${link.label}${cellCount(link)}` });
+      if (!oldLinks.has(key)) out['link-added'].push({ kind: 'link-added', ...at, detail: `Now ${link.writes ? 'writes' : 'reads'} ${link.label}${cellCount(link)}`, link: { key, cells: link.cells } });
     }
     for (const [key, link] of oldLinks) {
       if (!newLinks.has(key)) out['link-removed'].push({ kind: 'link-removed', ...at, detail: `No longer ${link.writes ? 'writes' : 'reads'} ${link.label}${cellCount(link)}` });

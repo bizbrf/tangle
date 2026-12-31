@@ -95,13 +95,13 @@ function registerWorkbookAlias(map: Map<string, WorkbookFile[]>, workbook: Workb
  * reached by a span and also named directly, or by two spans, gets one
  * reference with all of its ranges. Names and tables stay as they are.
  */
-function withSpanSheets(references: SheetReference[], loaded: Map<string, WorkbookFile[]>): Array<{ ref: SheetReference; only?: WorkbookFile }> {
+function withSpanSheets(references: SheetReference[], loaded: Map<string, WorkbookFile[]>): Array<{ ref: SheetReference; only?: WorkbookFile; written?: SheetReference }> {
   if (!references.some((r) => r.spanThrough)) return references.map((ref) => ({ ref }));
   // [Budget.xlsx] and [budget] are one workbook, as getMatchedWorkbooks reads them.
   const cellBook = (r: SheetReference) => `${r.sourceCell}|${r.targetWorkbook ? normWb(r.targetWorkbook) : ''}`;
   const spanned = new Set(references.filter((r) => r.spanThrough && r.targetWorkbook).map(cellBook));
-  const out: Array<{ ref: SheetReference; only?: WorkbookFile }> = [];
-  const pinned = new Map<string, { ref: SheetReference; only: WorkbookFile }>();
+  const out: Array<{ ref: SheetReference; only?: WorkbookFile; written?: SheetReference }> = [];
+  const pinned = new Map<string, { ref: SheetReference; only: WorkbookFile; written: SheetReference }>();
   const pin = (base: SheetReference, target: WorkbookFile, written: string, cells: string[]) => {
     // Node ids are case-sensitive: use the loaded workbook's own spelling of the sheet.
     const sheet = target.sheets.find((s) => s.sheetName.toLowerCase() === written.toLowerCase())?.sheetName ?? written;
@@ -110,7 +110,7 @@ function withSpanSheets(references: SheetReference[], loaded: Map<string, Workbo
     if (entry) {
       for (const c of cells) if (!entry.ref.cells.includes(c)) entry.ref.cells.push(c);
     } else {
-      pinned.set(key, { ref: { ...base, targetSheet: sheet, cells: [...cells], spanThrough: undefined }, only: target });
+      pinned.set(key, { ref: { ...base, targetSheet: sheet, cells: [...cells], spanThrough: undefined }, only: target, written: base });
     }
   };
   // Names and tables keep their own references: they route through their node, and an
@@ -273,7 +273,7 @@ export function connectSheets(
     for (const sheet of wb.sheets) {
       const consumerId = sheetNodeId(wb.name, sheet.sheetName);
 
-      for (const { ref, only } of withSpanSheets(sheet.references, visibleWorkbookAliases)) {
+      for (const { ref, only, written = ref } of withSpanSheets(sheet.references, visibleWorkbookAliases)) {
         const visibleTargets = only ? [only] : ref.targetWorkbook
           ? getMatchedWorkbooks(visibleWorkbookAliases, ref.targetWorkbook)
           : [wb];
@@ -287,6 +287,7 @@ export function connectSheets(
           ...(ref.outputCells ? { outputCells: ref.outputCells } : {}),
           targetCells: areas(ref.cells),
           formula: ref.formula,
+          written,
           ...((showNamedRanges && ref.namedRangeName) || (showTables && ref.tableName) ? { sourceNode: consumerId } : {}),
         };
 

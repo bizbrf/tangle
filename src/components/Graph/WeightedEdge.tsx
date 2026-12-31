@@ -99,6 +99,7 @@ function WeightedEdgeImpl({
       <path
         id={id}
         className="react-flow__edge-path"
+        data-mark={edgeData?.mark as string | undefined}
         data-bundled={bundled ? '' : undefined}
         d={lastStretch}
         style={drawnStyle}
@@ -290,6 +291,12 @@ function EdgeTooltip({
             {edgeData.refCount.toLocaleString()} ref{edgeData.refCount !== 1 ? 's' : ''}
           </span>
         </div>
+
+        {edgeData.mark !== undefined && (
+          <div style={{ fontSize: 11, fontWeight: 600, color: C.amber, marginBottom: 4 }}>
+            {edgeData.mark === 'new' ? 'New in this version' : 'A formula behind it changed'}
+          </div>
+        )}
 
         {/* Cell ranges */}
         {cellRanges.length > 0 && (

@@ -215,4 +215,6 @@ export interface EdgeReference {
   formula: string;
   /** The formula's sheet, by node id, on the links through a drawn name or table: the one into it gathers several sheets. */
   sourceNode?: string;
+  /** The reference as its sheet has it, before names and copies of a file were looked up. */
+  written?: SheetReference;
 }

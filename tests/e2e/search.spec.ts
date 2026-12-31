@@ -51,9 +51,9 @@ test('E2E-89: results can be picked with the arrows or the mouse', async ({ page
 })
 
 test('E2E-108: searching a cell lists the formulas that read it, on its own sheet and on others', async ({ page }) => {
-  const field = page.getByRole('combobox')
+  const field = page.getByRole('combobox', { name: /^Search/ })
   await field.fill('macro!c6')
-  await expect(page.getByRole('option')).toHaveText(/Macro!C6/)
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText(/Macro!C6/)
   await field.press('Enter')
   await expect(page.getByTestId('cell-lookup-input')).toHaveValue('C6')
   await expect(page.getByTestId('cell-read-by')).toContainText('C6 is read by')

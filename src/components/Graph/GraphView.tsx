@@ -260,7 +260,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   const [shownChanges, setShownChanges] = useState(changes);
   if (shownChanges !== changes) {
     setShownChanges(changes);
-    if (changes.some((v) => v.changes.length > 0 && !shownChanges.includes(v))) setPane('changes');
+    // Someone who asked for a comparison also hears that nothing differs
+    if (changes.some((v) => (v.changes.length > 0 || v.against !== undefined) && !shownChanges.includes(v))) setPane('changes');
   }
   const [layoutAlgorithm, setLayoutAlgorithm] = useState<LayoutAlgorithm>('islands');
   const { getViewport, setViewport, getInternalNode, getNodes, getNodesBounds } = useReactFlow();

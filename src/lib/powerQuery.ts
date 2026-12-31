@@ -80,7 +80,8 @@ function sectionCode(parts: WorkbookParts): string | null {
 /** A `word` is a name written plainly, so it can be one of the language's own: `#"in"` is always a name. */
 interface Token { kind: 'text' | 'name' | 'mark'; text: string; word?: boolean }
 
-const TOKEN_RE = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|(#?)"((?:[^"]|"")*)"|(#?[\p{L}_][\p{L}\p{M}\p{N}_.]*)|\d[\w.]*|\S/gu;
+// A dot joins names and numbers, but two make a list: {1..N}
+const TOKEN_RE = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|(#?)"((?:[^"]|"")*)"|(#?[\p{L}_][\p{L}\p{M}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{M}\p{N}_]*)*)|\d\w*(?:\.\d\w*)?|\S/gu;
 
 function tokensOf(code: string): Token[] {
   const out: Token[] = [];
@@ -132,10 +133,19 @@ function after(tokens: Token[], at: number): number {
   return tokens.length;
 }
 
-/** The index after an expression that begins at `at`: it runs to a comma, or to the end of the bracket it is in. */
+/** The words that end an expression, unless it has the word that calls for them. */
+const ENDS: Record<string, string> = { then: 'if', else: 'then', otherwise: 'try', catch: 'try' };
+
+/** The index after an expression that begins at `at`: it runs to a comma, to the end of the bracket it is in, or to the `else` of an `if` around it. */
 function expressionEnd(tokens: Token[], at: number): number {
+  const open: Record<string, number> = { if: 0, then: 0, try: 0 };
   let end = at;
-  while (end < tokens.length && !closes(tokens[end]) && !isMark(tokens[end], ',')) end = opens(tokens[end]) ? after(tokens, end) : end + 1;
+  while (end < tokens.length && !closes(tokens[end]) && !isMark(tokens[end], ',')) {
+    const { word, text } = tokens[end];
+    if (word && Object.hasOwn(ENDS, text) && open[ENDS[text]]-- === 0) break;
+    if (word && Object.hasOwn(open, text)) open[text]++;
+    end = opens(tokens[end]) ? after(tokens, end) : end + 1;
+  }
   return end;
 }
 
@@ -367,6 +377,6 @@ function fileName(path: (string | null)[], web: boolean): LinkTarget | null {
   // The rest of a name whose start isn't known is no name: Region & " sales.xlsx"
   if (unknown !== -1 && !/[\\/]/.test(end) && (unknown > 0 || !/^[\p{L}\p{N}]/u.test(end))) return null;
   // A web address is often no file at all
-  if (web && !EXCEL_EXT_RE.test(name) && !ACCESS_EXT_RE.test(name) && !/\.(?:csv|txt)$/i.test(name)) return null;
+  if (web && !EXCEL_EXT_RE.test(name) && !ACCESS_EXT_RE.test(name) && !/\.(?:csv|txt|json|xml)$/i.test(name)) return null;
   return name ? { file: name, path: unknown === -1 ? path.join('') : name } : null;
 }

@@ -121,12 +121,32 @@ function after(tokens: Token[], at: number): number {
   return tokens.length;
 }
 
+/** The index after an expression that begins at `at`: it runs to a comma, or to the end of the bracket it is in. */
+function expressionEnd(tokens: Token[], at: number): number {
+  let end = at;
+  while (end < tokens.length && !closes(tokens[end]) && !isMark(tokens[end], ',')) end = opens(tokens[end]) ? after(tokens, end) : end + 1;
+  return end;
+}
+
+/** The function `(a, optional b as text) as table => body` that opens at `at`: its parameters, and where the body begins. */
+function functionAt(tokens: Token[], at: number): { parameters: string[]; body: number } | null {
+  if (!isMark(tokens[at], '(')) return null;
+  const close = after(tokens, at);
+  let arrow = close;
+  if (isWord(tokens[arrow], 'as')) while (tokens[++arrow]?.kind === 'name');
+  if (!isMark(tokens[arrow], '=') || !isMark(tokens[arrow + 1], '>')) return null;
+  const parameters = split(tokens.slice(at + 1, close - 1), ',')
+    .map((each) => (isWord(each[0], 'optional') && each[1]?.kind === 'name' ? each[1] : each[0])?.text)
+    .filter((name) => name !== undefined);
+  return { parameters, body: arrow + 2 };
+}
+
 /** `name = value` as a pair, or null. */
 function assignment(tokens: Token[]): [string, Token[]] | null {
   return tokens[0]?.kind === 'name' && isMark(tokens[1], '=') ? [tokens[0].text, tokens.slice(2)] : null;
 }
 
-/** The steps of a let expression, or the queries of the workbook, and what is around them. */
+/** The steps of a let expression, the parameters of a function or the queries of the workbook, and what is around them. */
 interface Scope { steps: Map<string, Expression>; around: Scope | null }
 
 /** Code, and where its names are looked up. */
@@ -262,6 +282,15 @@ function readsOf(query: Expression): QueryReads {
     const inside: string[] = []; // the brackets around the token
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
+      const made = functionAt(tokens, i);
+      if (made) {
+        // What it is called with isn't followed, but hides a step of the same name
+        const nothing = { tokens: [], scope };
+        const end = expressionEnd(tokens, made.body);
+        walk({ tokens: tokens.slice(made.body, end), scope: { steps: new Map(made.parameters.map((name) => [name, nothing])), around: scope } });
+        i = end - 1;
+        continue;
+      }
       if (token.kind === 'mark') {
         if (opens(token)) inside.push(token.text);
         else if (closes(token)) inside.pop();
@@ -270,9 +299,7 @@ function readsOf(query: Expression): QueryReads {
       if (isWord(token, 'let')) {
         const inner = stepsAt({ tokens, scope }, i);
         const body = after(tokens, i);
-        // It runs to the comma or bracket that ends the expression it is in
-        let end = body;
-        while (end < tokens.length && !closes(tokens[end]) && !isMark(tokens[end], ',')) end = opens(tokens[end]) ? after(tokens, end) : end + 1;
+        const end = expressionEnd(tokens, body);
         walk({ tokens: tokens.slice(body, end), scope: inner });
         i = end - 1;
         continue;

@@ -57,6 +57,14 @@ describe('what M code reads', () => {
     expect(files(query(`let S = Excel.Workbook(File.Contents(S${pick} & "\\\\Book.xlsx")) in S${pick}`))).toEqual(['Book.xlsx|sheet|Jan'])
   })
 
+  it('takes a function’s parameter for itself, not for a step of the same name', () => {
+    const steps = 'Source = File.Contents("A.csv"), Other = File.Contents("B.csv")';
+    expect(files(query(`let ${steps} in Table.AddColumn(#table({"V"}, {{1}}), "Copy", (Source) => Source[V], type any)`))).toEqual([])
+    expect(files(query(`let ${steps} in List.Transform({1}, (Source as number, optional #"b" as nullable text) as any => {Source, Other})`))).toEqual(['B.csv|file'])
+    // Only inside the function
+    expect(files(query(`let ${steps} in {(Source) => 1, Source, (Other)}`))).toEqual(['A.csv|file', 'B.csv|file'])
+  })
+
   it('tells a comparison from a field of a record', () => {
     const steps = 'A = File.Contents("A.csv"), B = File.Contents("B.csv")';
     expect(files(query(`let ${steps} in {A = null, B = null}`))).toEqual(['A.csv|file', 'B.csv|file'])

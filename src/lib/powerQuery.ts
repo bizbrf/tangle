@@ -226,11 +226,13 @@ function readsOf(query: Expression): QueryReads {
   }
 
   /** The workbook or database an expression opens: a file, or 'this' for the one the query is in. */
-  function bookOf(from: Expression): ReturnType<typeof fileOf> | 'this' {
+  function bookOf(from: Expression): (NonNullable<ReturnType<typeof fileOf>> & { options: Expression[] }) | 'this' | null {
     const { tokens, scope } = resolve(from);
     if (call(tokens, 'Excel.CurrentWorkbook')) return 'this';
-    const argument = (call(tokens, 'Excel.Workbook') ?? call(tokens, 'Access.Database'))?.[0];
-    return argument ? fileOf({ tokens: argument, scope }) : null;
+    const given = call(tokens, 'Excel.Workbook') ?? call(tokens, 'Access.Database');
+    const [file, ...options] = (given ?? []).map((argument) => ({ tokens: argument, scope }));
+    const opened = file && fileOf(file);
+    return opened ? { ...opened, options } : null;
   }
 
   /** Notes the part of a book that `[Item="Sheet1",Kind="Sheet"]` picks, and says whether it could. */
@@ -247,11 +249,12 @@ function readsOf(query: Expression): QueryReads {
     if (book === 'this') local.add(item);
     else {
       addFile({ ...book.target, ...partOf(book.target.file, item, fields.get('Kind')) });
-      // The path can come from a cell or a file of its own. Once each: code can name itself.
-      const [first] = book.path.tokens;
-      if (!paths.has(first)) {
+      // The path and the options can come from a cell or a file of their own. Once each: code can name itself.
+      for (const each of [book.path, ...book.options]) {
+        const [first] = each.tokens;
+        if (!first || paths.has(first)) continue;
         paths.add(first);
-        reached.add(book.path);
+        reached.add(each);
       }
     }
     return true;

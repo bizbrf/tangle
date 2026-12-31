@@ -207,7 +207,7 @@ export function lanePath(source: Rect, target: Rect, shift: number, lanes: LinkL
 const PATH_STEPS = 40;
 
 /** The points along a link drawn as cubic curves end to end, `M x y C x y x y x y C ...`; null for any other shape. */
-function pointsAlong(path: string): ((t: number) => Point) | null {
+export function pointsAlong(path: string): ((t: number) => Point) | null {
   const n = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)?.map(Number) ?? [];
   if (n.length < 8 || n.length % 6 !== 2 || path.includes('L')) return null;
   const curves = (n.length - 2) / 6;

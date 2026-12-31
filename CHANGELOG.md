@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Power Query makes links.** A table filled by Power Query has no formulas, so its sheet stood on the graph as if it read nothing. Tangle now links it to what its query reads: tables and names in the same workbook, sheets and tables in other workbooks and Access databases, and text files, also through other queries and path parameters. A PivotTable filled straight from a query is followed too, and a link's details name the query and its place, such as `Power Query “Sales” at A1`. For `.xlsx` and `.xlsm` files.
 - **Problems checks charts and dropdown lists.** A chart, PivotTable, dropdown list or conditional format that reads deleted cells (`#REF!`), or fills itself through an INDIRECT that can't be followed, is listed under **Problems** with its name and place.
 - **Dropdown lists make links.** A sheet also links to the sheets its dropdown lists, other data validation and conditional formats read, so a list of departments no longer looks unused. A link's details name each with its cells, such as `Dropdown list at B2:B9`.
 - **Charts and PivotTables make links.** A dashboard of charts and PivotTables has no formulas, so it stood on the graph unconnected. Tangle now links it to the sheets and files its charts, PivotTables and linked text boxes read, and a link's details name each one and its place, such as `Chart “Revenue” at F2`. Looking up a cell lists the charts that read it too. For `.xlsx` and `.xlsm` files; charts and text boxes for `.xlsb` too.

@@ -45,6 +45,18 @@ export class WorkbookParts {
     return decodeEntry(this.entry(path));
   }
 
+  /** The paths of the parts that match, without a leading slash. */
+  paths(pattern: RegExp): string[] {
+    return Object.keys(this.files).map((path) => path.replace(/^\//, '')).filter((path) => pattern.test(path));
+  }
+
+  /** The bytes of the part at `path`, for one that isn't UTF-8 text. */
+  bytes(path: string): Uint8Array | null {
+    const entry = this.entry(path);
+    const content = entry instanceof Uint8Array ? entry : (entry as CfbEntry | undefined)?.content;
+    return content && typeof content !== 'string' ? Uint8Array.from(content as ArrayLike<number>) : null;
+  }
+
   private entry(path: string): unknown {
     const direct = this.files[path] ?? this.files[`/${path}`];
     if (direct) return direct;

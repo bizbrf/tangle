@@ -54,6 +54,8 @@ describe('what M code reads', () => {
     expect(files(query(`let F = Text.FromBinary(File.Contents("folder.txt")), S = Excel.Workbook(File.Contents(F & "\\\\Book.xlsx")) in S${pick}`)).sort()).toEqual(['Book.xlsx|sheet|Jan', 'folder.txt|file'])
     const cell = query(`let F = Excel.CurrentWorkbook(){[Name="Folder"]}[Content]{0}[Column1], S = Excel.Workbook(File.Contents(F & "\\\\Book.xlsx")) in S${pick}`)
     expect(queryReads(cell)('Q')?.local).toEqual(['Folder'])
+    const option = query(`Excel.Workbook(File.Contents("Book.xlsx"), Excel.CurrentWorkbook(){[Name="Promote"]}[Content]{0}[Column1], true)${pick}`)
+    expect(queryReads(option)('Q')).toMatchObject({ local: ['Promote'], files: [{ file: 'Book.xlsx', item: 'Jan' }] })
     expect(files(query(`let S = Excel.Workbook(File.Contents(S${pick} & "\\\\Book.xlsx")) in S${pick}`))).toEqual(['Book.xlsx|sheet|Jan'])
   })
 

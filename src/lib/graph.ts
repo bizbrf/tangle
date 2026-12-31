@@ -1,7 +1,7 @@
 import Dagre from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { AccessObject, WorkbookFile, EdgeReference, SheetReference, SheetWorkload, NamedRange } from '../types';
-import { structuredRanges } from './cellGraph';
+import { WHOLE_SHEET, structuredRanges } from './cellGraph';
 import { EXCEL_EXT_RE } from './fileKinds';
 import { islandsLayout } from './islands';
 import { distinguishingNames } from './names';
@@ -168,6 +168,8 @@ function remoteTargets(wb: WorkbookFile, name: string, ref: SheetReference): Map
   const found = new Map<string, string[]>();
   const add = (sheet: string, cells: string[]) => found.set(sheet, [...(found.get(sheet) ?? []), ...cells]);
   const lower = name.toLowerCase();
+  const sheet = ref.orSheet && wb.sheets.find((s) => s.sheetName.toLowerCase() === lower);
+  if (sheet) return found.set(sheet.sheetName, [WHOLE_SHEET]);
   // A sheet's own name (Jan!Rates), which only Power Query reads from another file, is no other sheet's
   const owner = ref.namedRangeScopeSheet?.toLowerCase();
   const nr = wb.namedRanges.find((n) => (owner === undefined ? n.scope === 'workbook' : n.scopeSheet?.toLowerCase() === owner)

@@ -66,6 +66,17 @@ describe('what M code reads', () => {
     expect(files(query(`let ${steps} in {(Source) => 1, Source, (Other)}`))).toEqual(['A.csv|file', 'B.csv|file'])
   })
 
+  it('takes a column of several words for a column', () => {
+    const steps = 'Amount = File.Contents("A.csv"), B = File.Contents("B.csv")';
+    expect(files(query(`let ${steps} in Table.SelectRows(#table({"Sales Amount"}, {{1}}), each [Sales Amount] > 0 and _[[Amount], [Net Amount]] <> B)`))).toEqual(['B.csv|file'])
+    // The fields of a record know each other
+    expect(files(query(`let ${steps} in [Amount = 1, Net Amount = Amount, Total Sales = B]`))).toEqual(['B.csv|file'])
+  })
+
+  it('reads escapes in texts and names', () => {
+    expect(files(query('let #"a#(0020)b" = File.Contents("Budget#(0020)2026#(#).csv") in #"a b"'))).toEqual(['Budget 2026#.csv|file'])
+  })
+
   it('tells a comparison from a field of a record', () => {
     const steps = 'A = File.Contents("A.csv"), B = File.Contents("B.csv")';
     expect(files(query(`let ${steps} in {A = null, B = null}`))).toEqual(['A.csv|file', 'B.csv|file'])
@@ -86,7 +97,7 @@ describe('what M code reads', () => {
   it('names a sheet of an old .xls, a sheet’s own name and an unmarked item', () => {
     expect(files(query('Excel.Workbook(File.Contents("Old.xls")){[Item="My Data$",Kind="Sheet"]}[Data]'))).toEqual(['Old.xls|sheet|My Data'])
     expect(files(query('Excel.Workbook(File.Contents("B.xlsx")){[Item="Jan!Rates",Kind="DefinedName"]}[Data]'))).toEqual(['B.xlsx|name|Jan|Rates'])
-    expect(files(query('Excel.Workbook(File.Contents("B.xlsx")){[Name="Jan"]}[Data]'))).toEqual(['B.xlsx|sheet|Jan'])
+    expect(files(query('Excel.Workbook(File.Contents("B.xlsx")){[Name="Jan"]}[Data]'))).toEqual(['B.xlsx|any|Jan'])
   })
 
   it('knows a file whose folder comes from a cell, never one whose name does', () => {
@@ -166,6 +177,29 @@ describe('a workbook filled by Power Query', () => {
     }
     expect(from('Jan!Rate')).toEqual(['Rates.xlsx::Jan'])
     expect(from('Rate')).toEqual(['Rates.xlsx::Feb'])
+  })
+
+  it('looks up a sheet, a table or a name when the code doesn’t say which it is', () => {
+    const from = (item: string) => {
+      const book = new Book('Pack.xlsx')
+      book.sheet('All').table({ topLeft: 'A1', name: 'All', columns: ['A'], rows: [[1]] })
+      addQueries(book, query(`Excel.Workbook(File.Contents("C:\\Budget 2026.xlsx")){[Name="${item}"]}[Data]`), ['Q'], { table1: 'Q' })
+      return connectSheets([parse(book), parse(budgetBook())]).edges.map((e) => e.source)
+    }
+    expect(from('Plan')).toEqual(['Budget 2026.xlsx::Plan 2026'])
+    expect(from('Plan 2026')).toEqual(['Budget 2026.xlsx::Plan 2026'])
+    expect(from('Gone')).toEqual(['[file]Budget 2026.xlsx'])
+  })
+
+  it('reads the workbook’s name, not one of the sheet it fills', () => {
+    const book = new Book('Pack.xlsx')
+    book.sheet('Result').table({ topLeft: 'A1', name: 'Out', columns: ['A'], rows: [[1]] })
+    book.sheet('Global').row('A1', [1])
+    book.sheet('Local').row('A1', [2])
+    book.name('Rate', 'Local!$A$1', { scope: 'Result' })
+    book.name('Rate', 'Global!$A$1')
+    addQueries(book, query('Excel.CurrentWorkbook(){[Name="Rate"]}[Content]'), ['Q'], { table1: 'Q' })
+    expect(connectSheets([parse(book)]).edges.map((e) => e.source)).toEqual(['Pack.xlsx::Global'])
   })
 
   it('says in Changes when a query reads another place', () => {

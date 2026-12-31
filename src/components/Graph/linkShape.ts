@@ -1,6 +1,7 @@
 import { getBezierPath, useStore, type InternalNode, type ReactFlowState } from '@xyflow/react';
 import { CARD_H, CARD_W, cardScaleAt, type SheetCardContextValue } from './sheetCard';
 import { bundlePath, type Trunk } from '../../lib/bundles';
+import { detourPath } from './detours';
 import type { EdgeData } from '../../lib/graph';
 import { FOCUS_CARD_H, FOCUS_CARD_W, type LinkLanes } from '../../lib/focus';
 import { columnPath, countWidth, lanePath, getNodeIntersection, getEdgePosition, labelOutside, placeCounts, type Rect } from './edge-helpers';
@@ -79,14 +80,20 @@ export function linkShape(source: InternalNode, target: InternalNode, data: Edge
   const labelAt = source.id === focusNodeId ? 0.65 : target.id === focusNodeId ? 0.35 : 0.5;
   const through = shift !== undefined && data?.lanes ? lanePath(inColumn(source), inColumn(target), shift, data.lanes as LinkLanes, countWidth(data.refCount.toLocaleString())) : null;
   const column = through ?? (shift !== undefined ? columnPath(inColumn(source), inColumn(target), shift, labelAt) : null);
-  const arc = !bundled && !through ? skipArc(source, target, shift, !!data?.lanes) : null;
-  const [path, midX, midY] = (bundled && [bundled.path, bundled.label.x, bundled.label.y] as const) || arc || (column && [column.path, column.label.x, column.label.y] as const) || floatingPath(source, target);
+  const around = !bundled && data?.detour !== undefined ? detourPath(rectOf(source), rectOf(target), data.detour as number) : null;
+  const arc = !bundled && !through && !around ? skipArc(source, target, shift, !!data?.lanes) : null;
+  const [path, midX, midY] = (bundled && [bundled.path, bundled.label.x, bundled.label.y] as const) || (around && [around.path, around.label.x, around.label.y] as const) || arc || (column && [column.path, column.label.x, column.label.y] as const) || floatingPath(source, target);
 
   // The open card of a sheet at either end covers part of the link; its count moves onto the rest.
   const card = cardNode && { ...cardNode.internals.positionAbsolute, width: CARD_W * cardScale, height: CARD_H * cardScale };
   const inTheClear = column && !arc && card && (midX > card.x + card.width + LABEL_ROOM || midX < card.x - LABEL_ROOM);
   const clear = card && !inTheClear ? labelOutside(path, card) : null;
   return { path, ends: bundled?.ends ?? through?.ends, shared: through?.shared, at: clear ?? { x: midX, y: midY } };
+}
+
+/** A link between two sheets, drawn by itself, with nothing in its way: [path, labelX, labelY, ...]. */
+export function plainPath(source: InternalNode, target: InternalNode) {
+  return skipArc(source, target) ?? floatingPath(source, target);
 }
 
 /** A curve between the points where the line from one sheet's middle to the other's leaves each. */

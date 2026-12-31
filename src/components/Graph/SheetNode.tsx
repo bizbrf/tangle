@@ -165,6 +165,7 @@ function SheetNodeImpl({ id, data, selected }: NodeProps<Node<NodeData>>) {
   return (
     <div
       data-testid="sheet-node"
+      className="nopan"
       data-kind={kind}
       onMouseMove={onMove}
       onMouseLeave={() => setHovered(false)}

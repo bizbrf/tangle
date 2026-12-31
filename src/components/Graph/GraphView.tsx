@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import {
   ReactFlow,
@@ -58,9 +58,12 @@ import { searchModel, type SearchResult } from '../../lib/search';
 import { changedSheets, changesToCsv, type VersionChanges } from '../../lib/changes';
 import { findProblems, problemsToCsv } from '../../lib/problems';
 import { EDGE_KINDS } from './edge-helpers';
+import { findDetours } from './detours';
 import { viewportForBounds } from './fitViewport';
 
 const nodeTypes = { sheet: SheetNode };
+/** React Flow keeps the canvas still under a drag that begins on an element of this class, and puts the class on every link too. Links cover much of the canvas, so a drag that begins on one moves it. Sheets carry a plain `nopan` for this. */
+const NO_PAN = 'nopan:not(.react-flow__edge)';
 
 /** Download `csv` as `<prefix>-<time>.csv`, with a byte order mark so Excel reads it as UTF-8. */
 function downloadCsv(prefix: string, csv: string) {
@@ -964,6 +967,10 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     [islands, nodes, edges, edgeKindFilter],
   );
 
+  // A link drawn by itself goes around the sheets in its way. While a sheet is dragged this can lag a frame behind
+  const placedNodes = useDeferredValue(nodes);
+  const detours = useMemo(() => (islandsShown ? findDetours(placedNodes, edges) : null), [islandsShown, placedNodes, edges]);
+
   // Apply edge filter + styles
   const styledEdges = useMemo(() => {
     const hasSelection = selectedNodeIds.size > 0 || selectedEdge !== null;
@@ -1029,7 +1036,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         // A selected sheet's links stay solid; only a path or a cycle being traced moves.
         animated: inCycle || inPath,
         // A lit link leaves its bundle, so it can be followed from sheet to sheet
-        data: { ...edgeData, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized ? undefined : trunks?.get(edge.id), faded: dimmed || dimmedBySelection, ...(focus ? { column: column(edge), lanes, sharedStroke } : {}) } as EdgeData,
+        data: { ...edgeData, highlighted: highlight || inCycle || inPath, trunk: highlight || inCycle || inPath || emphasized ? undefined : trunks?.get(edge.id), detour: detours?.get(edge.id), faded: dimmed || dimmedBySelection, ...(focus ? { column: column(edge), lanes, sharedStroke } : {}) } as EdgeData,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: inCycle ? C.amber : lanes && !lanes.target && !inPath ? sharedStroke ?? strokeColor : strokeColor,
@@ -1038,7 +1045,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         },
       };
     });
-  }, [edges, selectedNodeIds, selectedEdge, edgeKindFilter, emphasis, softEmphasis, cycleLinks, pathResult, focus, searchMatchIds, hoveredNodeId, hubs, trunks]);
+  }, [edges, selectedNodeIds, selectedEdge, edgeKindFilter, emphasis, softEmphasis, cycleLinks, pathResult, focus, searchMatchIds, hoveredNodeId, hubs, trunks, detours]);
 
   // Dim nodes outside the active emphasis
   const styledNodes = useMemo((): Node<NodeData>[] => {
@@ -1204,6 +1211,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         onNodeMouseMove={onNodeMouseMove}
         onNodeMouseLeave={onNodeMouseLeave}
         multiSelectionKeyCode="Shift"
+        noPanClassName={NO_PAN}
         minZoom={0.15}
         maxZoom={2.5}
         style={{ width: '100%', height: '100%', background: C.bg }}

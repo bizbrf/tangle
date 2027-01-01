@@ -154,6 +154,12 @@ function assignment(tokens: Token[]): [string, Token[]] | null {
   return tokens[0]?.kind === 'name' && isMark(tokens[1], '=') ? [tokens[0].text, tokens.slice(2)] : null;
 }
 
+/** `Folder Path = value` in a record, where a name can have several words, as a pair, or null. */
+function field(tokens: Token[]): [string, Token[]] | null {
+  const at = tokens.findIndex((token) => isMark(token, '='));
+  return at > 0 ? [tokens.slice(0, at).map(({ text }) => text).join(' '), tokens.slice(at + 1)] : null;
+}
+
 /** The steps of a let expression, the parameters of a function or the queries of the workbook, and what is around them. */
 interface Scope { steps: Map<string, Expression>; around: Scope | null }
 
@@ -170,7 +176,7 @@ const THIS_BOOK = { book: 'this' };
 type Value = typeof THIS_BOOK | { entry: string } | CellTable | { row: Map<string, string | null> } | { column: (string | null)[] } | string;
 
 /** Functions that give back the cells they are given. */
-const SAME_CELLS = ['Table.Buffer', 'Text.From'];
+const SAME_CELLS = ['Table.Buffer'];
 /** Types that leave a text as it is, and those that leave a whole number so. */
 const KEEPS_TEXT = new Set(['type text', 'type nullable text', 'Text.Type', 'type any', 'Any.Type']);
 const WHOLE_NUMBERS = new Set(['Int64.Type', 'type number', 'type nullable number', 'Number.Type']);
@@ -254,6 +260,8 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
   /** A text, typed, read from a cell or joined from others; null in place of each part that isn't known. `left` is how many more steps to follow. */
   function texts(from: Expression, left = { steps: MAX_STEPS }): (string | null)[] {
     const { tokens, scope } = resolve(from);
+    const [same] = call(tokens, 'Text.From') ?? [];
+    if (same) return left.steps-- <= 0 ? [null] : texts({ tokens: same, scope }, left);
     const terms = split(tokens, '&');
     if (terms.length < 2) {
       const value = valueOf({ tokens, scope }, left);
@@ -299,8 +307,9 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
       }
       // Without the value of every field it could be another row
       if (!('rows' in source) || fields.size !== split(record, ',').length) return null;
-      const row = source.rows.find((each) => [...fields].every(([column, text]) => each[source.columns.indexOf(column)] === text));
-      return row ? rowOf(source, row) : null;
+      const rows = source.rows.filter((each) => [...fields].every(([column, text]) => each[source.columns.indexOf(column)] === text));
+      // M takes exactly one; two that read the same can be a number and a text
+      return rows.length === 1 ? rowOf(source, rows[0]) : null;
     }
     const index = after(tokens, at) === at + 3 && tokens[at + 1].kind === 'mark' && /^\d+$/.test(tokens[at + 1].text) ? Number(tokens[at + 1].text) : -1;
     if (index < 0) return null;
@@ -332,8 +341,8 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
 
   /** The fields of `[Item="Sheet1", Kind="Sheet"]` whose text is known. */
   function fieldsOf(record: Token[], scope: Scope, left?: { steps: number }): Map<string, string> {
-    return new Map(split(record, ',').flatMap((field) => {
-      const pair = assignment(field);
+    return new Map(split(record, ',').flatMap((each) => {
+      const pair = field(each);
       const value = pair ? texts({ tokens: pair[1], scope }, left) : [];
       return pair && !value.includes(null) ? [[pair[0], value.join('')] as const] : [];
     }));
@@ -361,7 +370,10 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     const { tokens, scope } = resolve(from);
     const at = pickers(tokens, 0);
     // A folder in a folder: Source{[Name="Packs"]}[Content]
-    if (at.length) return depth > MAX_DEPTH ? null : folderOf({ tokens: tokens.slice(0, at[0]), scope }, depth + 1);
+    if (at.length) {
+      const given = depth > MAX_DEPTH ? null : folderOf({ tokens: tokens.slice(0, at[0]), scope }, depth + 1);
+      return given && [...given, { tokens: tokens.slice(at[0]), scope }];
+    }
     for (const name of FOLDERS) {
       const given = call(tokens, name);
       if (given) return given.map((argument) => ({ tokens: argument, scope }));
@@ -375,7 +387,7 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     const name = fields.get('Name');
     const given = name && isDataFile(name) ? folderOf(folder) : null;
     // The name can come from a cell too
-    const named = split(record, ',').flatMap((field) => { const pair = assignment(field); return pair ? [{ tokens: pair[1], scope }] : []; });
+    const named = split(record, ',').flatMap((each) => { const pair = field(each); return pair ? [{ tokens: pair[1], scope }] : []; });
     return name && given ? { target: { file: name, path: (fields.get('Folder Path') ?? '') + name }, given: [...given, ...named] } : null;
   }
 

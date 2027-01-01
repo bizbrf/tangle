@@ -158,6 +158,8 @@ describe('what M code reads', () => {
       expect(opened('T{0}[The value] & T{1}[The value]')).toEqual(feb)
       expect(opened('T[The value]{0} & Text.From(T[The value]{1})')).toEqual(feb)
       expect(opened('T{[Setting="Folder"]}[The value] & T{[Setting="File"]}[The value]')).toEqual(feb)
+      expect(opened('Text.From(T{0}[The value] & T{1}[The value])')).toEqual(feb)
+      expect(opened('"C:\\Packs\\" & T{[The value="Feb.xlsx"]}[Setting] & ".csv"')).toEqual(['C:\\Packs\\File.csv'])
       expect(opened('let Row = T{0} in Row[The value] & "Plan " & T{[Setting="Year"]}[The value] & ".xlsx"')).toEqual(['C:\\Packs\\Plan 2026.xlsx'])
     })
 
@@ -179,6 +181,16 @@ describe('what M code reads', () => {
       const path: CellTables = () => ({ columns: ['Column1'], rows: [['Jan.xlsx']] })
       expect(queryReads(query(`${code} in B{[Item="Data",Kind="Sheet"]}[Data]`), path)('Q')).toMatchObject({ local: ['Path'], files: [{ file: 'Jan.xlsx', item: 'Data' }] })
       expect(queryReads(query(`${code} in B`), path)('Q')).toMatchObject({ local: ['Path'], files: [{ file: 'Jan.xlsx', kind: 'file' }] })
+    })
+
+    it('takes no row when two have the key', () => {
+      const code = query('File.Contents(Excel.CurrentWorkbook(){[Name="T"]}[Content]{[Year="2026"]}[File])')
+      expect(queryReads(code, () => ({ columns: ['Year', 'File'], rows: [['2026', 'Jan.xlsx'], ['2026', 'Feb.xlsx']] }))('Q')!.files).toEqual([])
+    })
+
+    it('links the cell that names a folder on the way', () => {
+      const code = 'let D = Excel.CurrentWorkbook(){[Name="Path"]}[Content]{0}[Column1] in Excel.Workbook(SharePoint.Contents("https://x.example"){[Name=D]}[Content]{[Name="Jan.xlsx"]}[Content]){[Item="Data",Kind="Sheet"]}[Data]'
+      expect(read(code)).toMatchObject({ local: ['Path'], files: [{ file: 'Jan.xlsx', item: 'Data' }] })
     })
 
     it('names no file where the cell isn’t there or is empty', () => {
@@ -312,6 +324,7 @@ describe('a workbook filled by Power Query', () => {
     }
     const both = ['Ledger.xlsx::Lines', 'Pack.xlsx::Settings']
     expect(from('T{0}[Column1]', (sheet, book) => { sheet.row('B2', ['C:\\Finance\\Ledger.xlsx']); book.name('Where', 'Settings!$B$2') })).toEqual(both)
+    expect(from('T{0}[Column1]', (sheet, book) => { sheet.row('B2', ['C:\\Finance\\Ledger.xlsx']); book.name('Where', 'settings!$B$2') })).toContain('Ledger.xlsx::Lines')
     expect(from('T{1}[Value]', (sheet) => sheet.table({ topLeft: 'B3', name: 'Where', columns: ['Name', 'Value'], rows: [['Year', 2026], ['File', 'C:\\Finance\\Ledger.xlsx']] }))).toEqual(both)
     // A cell that isn't filled in, and a whole column
     expect(from('T{0}[Column1]', (sheet, book) => { sheet.row('B2', ['Nothing here']); book.name('Where', 'Settings!$C$2') })).toEqual(['Pack.xlsx::Settings'])

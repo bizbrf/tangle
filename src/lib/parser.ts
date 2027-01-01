@@ -924,7 +924,8 @@ const SETTINGS = { rows: 1000, columns: 50 };
 /** The cells of one of the workbook's tables, or of a name, whose columns Power Query calls Column1, Column2. */
 function cellTable(wb: XLSX.WorkBook, source: ExcelTable | NamedRange | undefined): CellTable | null {
   if (!source || ('scope' in source && (source.formula || source.targetWorkbook))) return null;
-  const sheet = wb.Sheets[source.targetSheet];
+  // A name can spell the sheet in another case
+  const sheet = wb.Sheets[wb.SheetNames.find((name) => name.toLowerCase() === source.targetSheet.toLowerCase()) ?? ''];
   const box = rangeBox(source.cells);
   if (!sheet || !box) return null;
   const text = (row: number, column: number) => {

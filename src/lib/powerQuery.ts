@@ -393,7 +393,8 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     if (depth > MAX_DEPTH || !isColumn(tokens, at[at.length - 1], 'Content') || !isRecordPick(tokens, record)) return null;
     const outer = folderPath({ tokens: tokens.slice(0, record), scope }, depth + 1);
     const name = fieldsOf(tokens.slice(record + 2, after(tokens, record + 1) - 1), scope).get('Name');
-    if (!outer || !name) return null;
+    // `Notes.docx` is a file: what is known is the folder it is in
+    if (!outer || !name || /\.[a-z]\w{1,4}$/i.test(name)) return null;
     const last = outer[outer.length - 1];
     return [...outer.slice(0, -1), last === null ? null : last.replace(/[\\/]+$/, ''), isWeb(outer[0]) ? '/' : '\\', name];
   }
@@ -544,7 +545,7 @@ function partOf(file: string, item: string, kind: string | undefined): Pick<File
 }
 
 /** Names of files that queries read, told from those of pages and folders. */
-const isDataFile = (name: string) => EXCEL_EXT_RE.test(name) || ACCESS_EXT_RE.test(name) || /\.(?:csv|txt|json|xml)$/i.test(name);
+const isDataFile = (name: string) => EXCEL_EXT_RE.test(name) || ACCESS_EXT_RE.test(name) || /\.(?:csv|tsv|txt|json|xml|pdf|parquet)$/i.test(name);
 
 const isWeb = (path: string | null) => /^https?:/i.test(path ?? '');
 

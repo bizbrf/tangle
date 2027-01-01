@@ -245,6 +245,8 @@ describe('what M code reads', () => {
     // Not where one file of it is picked, whatever its kind, or where its name isn't known
     expect(files(query('Folder.Files("C:\\Packs"){[Name="Sales.parquet"]}[Content]'))).toEqual(['Sales.parquet|file'])
     expect(files(query('Folder.Files(Region & "Packs")'))).toEqual([])
+    expect(files(query('Pdf.Tables(Folder.Contents("C:\\Reports"){[Name="Annual.pdf"]}[Content])'))).toEqual(['Annual.pdf|file'])
+    expect(files(query('Folder.Contents("C:\\Reports"){[Name="Notes.docx"]}[Content]'))).toEqual(['C:\\Reports\\|file'])
     expect(files(query('Folder.Files("C:\\Packs"){[Name="Jan.csv"]}[Content]'))).toEqual(['Jan.csv|file'])
     expect(files(query('Folder.Files(Excel.CurrentWorkbook(){[Name="Root"]}[Content]{0}[Column1])'))).toEqual([])
   })
@@ -309,6 +311,13 @@ describe('a workbook filled by Power Query', () => {
     book.sheet('All').table({ topLeft: 'A1', name: 'All', columns: ['A'], rows: [[1]] })
     addQueries(book, query('Table.Combine({Folder.Files("C:\\North\\Data"), Folder.Files("C:\\South\\Data")})'), ['Q'], { table1: 'Q' })
     expect(connectSheets([parse(book)]).nodes.flatMap(({ data }) => (data.folder ? [`${data.label} ${data.folder}`] : []))).toEqual(['Data C:\\North\\Data', 'Data C:\\South\\Data'])
+  })
+
+  it('takes a folder with a workbook’s name in brackets for no workbook', () => {
+    const book = new Book('Group.xlsx')
+    book.sheet('All').table({ topLeft: 'A1', name: 'All', columns: ['A'], rows: [[1]] })
+    addQueries(book, query('Folder.Files("C:\\[Ledger]\\Data")'), ['Q'], { table1: 'Q' })
+    expect(connectSheets([parse(book), parse(ledgerBook())]).edges.filter((e) => e.target === 'Group.xlsx::All').map((e) => e.source)).toEqual(['[file]C:\\[Ledger]\\Data\\'])
   })
 
   it('draws a folder on its own, and as no file that is missing', () => {

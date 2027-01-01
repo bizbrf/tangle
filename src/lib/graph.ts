@@ -74,6 +74,8 @@ const NODE_H = 88;
 // - Lowercase for case-insensitive comparison
 export function normWb(name: string): string {
   let n = name.normalize('NFC');
+  // C:\[Budget]\Packs\ is no workbook called Budget
+  if (isFolder(n)) return n.toLowerCase();
   // Extract from bracket notation if present
   const bracketMatch = n.match(/\[([^\]]+)\]/);
   if (bracketMatch) n = bracketMatch[1];

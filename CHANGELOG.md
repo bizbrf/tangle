@@ -24,7 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Links go around other sheets.** On a model of some size half the links ran behind a sheet on their way, and looked like a link into that sheet and another one out of it. A link now takes a way around where there is one, so in a column of sheets you can see where each of them leads. Links that run together between two workbooks do the same on the way to their own sheets.
+- **A large window is put to use.** A small model stayed close to its actual size in the middle of a big monitor, with most of the window empty. It now grows with the window, so names are easier to read from a distance.
+- **Links go around other sheets.** On a model of some size half the links ran behind a sheet on their way, and looked like a link into that sheet and another one out of it. A link now takes a way around where there is one, so in a column of sheets you can see where each of them leads.
 - **Many files load faster.** Tangle loaded its reader again for every file. It now does so once for a batch, so 14 small files take about a quarter of the time.
 - **Big files respond sooner.** Every time files were added or hidden, or named ranges or tables switched on, Tangle also worked out an older layout nobody was looking at. A 300-query database or a 40-sheet workbook with 100,000 links now takes well under half the time. Arranging the sheets themselves is four times faster on such a database.
 - **Tangle works on a phone.** In a narrow window the header, search and Statistics lay on top of each other. The header now takes two rows, the link filters scroll sideways, and Statistics, Problems and a sheet's details open as a sheet along the bottom, with the graph moved clear of it. Workbooks stack below each other there, so sheets are up to twice as big. The file list opens over the graph, and a tap beside it closes it.
@@ -36,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Nothing covers the sheets in Focus.** The longest-chain strip is lower, and sheets further down fade out above it instead of showing cut off around it. **Not connected** says how many sheets there are.
 - **Messages keep off the graph.** After an import, a message such as `Replaced Budget.xlsx` stood over the lowest sheets. It now takes the legend's place in the corner while it shows.
 - **Problems lists a copied formula once.** An INDIRECT or `#REF!` filled down a column took a row for every cell. It is now one row with the cells it fills, and so is a circular reference that repeats in every month's column; the CSV still has a line for each.
+- **Links go around other sheets.** On a model of some size half the links ran behind a sheet on their way, and looked like a link into that sheet and another one out of it. A link now takes a way around where there is one, so in a column of sheets you can see where each of them leads. Links that run together between two workbooks do the same on the way to their own sheets.
 
 ### Fixed
 

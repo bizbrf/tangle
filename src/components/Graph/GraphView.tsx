@@ -36,6 +36,7 @@ import { C, alpha, displayName } from './constants';
 import { edgeStrokeWidth, edgeAccentColor, kindRecord } from './edge-helpers';
 import { WeightedEdge } from './WeightedEdge';
 import { SheetNode } from './SheetNode';
+import { spokenLabel } from './describeNode';
 import { DetailPanel } from './DetailPanel';
 import { Toolbar, ViewTabs, type LoopEntry, type ViewMode } from './Toolbar';
 import { statsWords } from './statsWords';
@@ -62,6 +63,9 @@ import { findDetours } from './detours';
 import { viewportForBounds } from './fitViewport';
 
 const nodeTypes = { sheet: SheetNode };
+/** What a screen reader says of a sheet after its name. */
+const SHEET_KEYS = 'Press Enter to open its details, and Escape to close them. The arrow keys then move it on the graph.';
+const ARIA_LABELS = { 'node.a11yDescription.default': SHEET_KEYS, 'node.a11yDescription.keyboardDisabled': SHEET_KEYS };
 /** React Flow keeps the canvas still under a drag that begins on an element of this class, and puts the class on every link too. Links cover much of the canvas, so a drag that begins on one moves it. Sheets carry a plain `nopan` for this. */
 const NO_PAN = 'nopan:not(.react-flow__edge)';
 
@@ -386,7 +390,10 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
 
   // The graph for the current inputs, before any layout.
   const base = useMemo(
-    () => connectSheets(workbooks, hiddenFiles, showNamedRanges, showTables),
+    () => {
+      const { nodes, edges } = connectSheets(workbooks, hiddenFiles, showNamedRanges, showTables);
+      return { nodes: nodes.map((node) => ({ ...node, ariaLabel: spokenLabel(node.data) })), edges };
+    },
     [workbooks, hiddenFiles, showNamedRanges, showTables],
   );
 
@@ -1210,77 +1217,6 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   return (
     <SheetCardContext.Provider value={sheetCard}>
     <div ref={canvasRef} style={{ flex: 1, position: 'relative', width: '100%', height: '100%', minWidth: 0, minHeight: 0 }}>
-      <ReactFlow
-        // Under the matrix the canvas is out of reach: no tabbing into hidden nodes.
-        inert={viewMode === 'matrix'}
-        aria-hidden={viewMode === 'matrix' || undefined}
-        nodes={styledNodes}
-        edges={styledEdges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        nodesConnectable={false}
-        onSelectionChange={onSelectionChange}
-        onPaneClick={onPaneClick}
-        onMove={onMove}
-        onNodeMouseMove={onNodeMouseMove}
-        onNodeMouseLeave={onNodeMouseLeave}
-        multiSelectionKeyCode="Shift"
-        noPanClassName={NO_PAN}
-        minZoom={0.15}
-        maxZoom={2.5}
-        style={{ width: '100%', height: '100%', background: C.bg }}
-        defaultEdgeOptions={defaultEdgeOptions}
-      >
-        <Background variant={BackgroundVariant.Dots} color={'var(--tg-canvas-pattern)'} gap={22} size={1} />
-        {islandsShown && <IslandLayer islands={islands} dimmed={dimmedIslands} />}
-        {focus && <FocusLabels labels={focus.labels} parked={focus.parked.size} />}
-        {/* Sheets further down than the strip at the bottom fade out, instead of showing cut off around it. Under the zoom buttons. */}
-        {focus && !(compact && paneOpen) && (
-          <div aria-hidden="true" data-testid="strip-fade" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: STRIP_FADE, zIndex: 4, pointerEvents: 'none', background: C.bg, maskImage: 'linear-gradient(to top, black 80%, transparent)', WebkitMaskImage: 'linear-gradient(to top, black 80%, transparent)' }} />
-        )}
-        {/* Over a phone's open sheet they would sit on the selected card; fingers pan and zoom there */}
-        {!(compact && paneOpen) && <Controls
-          position="bottom-right"
-          showInteractive={false}
-          showFitView={false}
-          onZoomIn={forgetFit}
-          onZoomOut={forgetFit}
-          style={{ right: paneRight ? paneRight + 12 : compact ? -4 : 4, bottom: compact ? -4 : 4, transition: 'right 0.3s' }}
-        >
-          <ControlButton
-            className="react-flow__controls-fitview"
-            onClick={() => fitView({ padding: viewPadding, maxZoom: FIT_MAX_ZOOM, duration: 300 })}
-            title="Fit view"
-            aria-label="Fit view"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" aria-hidden="true">
-              <path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" />
-            </svg>
-          </ControlButton>
-        </Controls>}
-      </ReactFlow>
-      {viewMode === 'matrix' && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 5, background: C.bg }}>
-          <MatrixView
-            nodes={base.nodes}
-            edges={styledEdges}
-            selectedEdgeId={selectedEdge?.id ?? null}
-            onSelectEdge={selectEdgeById}
-            emphasis={emphasis}
-            words={fileWords}
-            compact={compact}
-            pinHeading={!compact && !short}
-            style={{
-              position: 'absolute', top: Math.max(headerBottom, filterRowBottom + 8), bottom: compact ? paneBottom + 8 : noticeShown ? Math.max(LEGEND_ROOM, noticeHeight + NOTICE_MARGIN) : 16, left: canvasLeft,
-              right: paneRight ? paneRight + 32 : compact ? 8 : 16, transition: slide,
-            }}
-          />
-        </div>
-      )}
-
-
       {/* Sheets moved up under the header fade out, so the title stays readable */}
       {viewMode === 'graph' && (
         <div aria-hidden="true" data-testid="header-fade" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: headerBottom + 8, zIndex: 6, pointerEvents: 'none', background: C.bg, maskImage: 'linear-gradient(to bottom, black 60%, transparent)', WebkitMaskImage: 'linear-gradient(to bottom, black 60%, transparent)' }} />
@@ -1484,6 +1420,80 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
             />
           )}
         </aside>
+      )}
+
+      {/* Last, so Tab reaches the tools and the pane without passing every sheet first */}
+      <ReactFlow
+        // Under the matrix the canvas is out of reach: no tabbing into hidden nodes.
+        inert={viewMode === 'matrix'}
+        aria-hidden={viewMode === 'matrix' || undefined}
+        nodes={styledNodes}
+        edges={styledEdges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        nodesConnectable={false}
+        edgesFocusable={false} // a graph has hundreds; a sheet's details list its links
+        deleteKeyCode={null} // the graph shows what the files hold
+        ariaLabelConfig={ARIA_LABELS}
+        onSelectionChange={onSelectionChange}
+        onPaneClick={onPaneClick}
+        onMove={onMove}
+        onNodeMouseMove={onNodeMouseMove}
+        onNodeMouseLeave={onNodeMouseLeave}
+        multiSelectionKeyCode="Shift"
+        noPanClassName={NO_PAN}
+        minZoom={0.15}
+        maxZoom={2.5}
+        style={{ width: '100%', height: '100%', background: C.bg }}
+        defaultEdgeOptions={defaultEdgeOptions}
+      >
+        <Background variant={BackgroundVariant.Dots} color={'var(--tg-canvas-pattern)'} gap={22} size={1} />
+        {islandsShown && <IslandLayer islands={islands} dimmed={dimmedIslands} />}
+        {focus && <FocusLabels labels={focus.labels} parked={focus.parked.size} />}
+        {/* Sheets further down than the strip at the bottom fade out, instead of showing cut off around it. Under the zoom buttons. */}
+        {focus && !(compact && paneOpen) && (
+          <div aria-hidden="true" data-testid="strip-fade" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: STRIP_FADE, zIndex: 4, pointerEvents: 'none', background: C.bg, maskImage: 'linear-gradient(to top, black 80%, transparent)', WebkitMaskImage: 'linear-gradient(to top, black 80%, transparent)' }} />
+        )}
+        {/* Over a phone's open sheet they would sit on the selected card; fingers pan and zoom there */}
+        {!(compact && paneOpen) && <Controls
+          position="bottom-right"
+          showInteractive={false}
+          showFitView={false}
+          onZoomIn={forgetFit}
+          onZoomOut={forgetFit}
+          style={{ right: paneRight ? paneRight + 12 : compact ? -4 : 4, bottom: compact ? -4 : 4, transition: 'right 0.3s' }}
+        >
+          <ControlButton
+            className="react-flow__controls-fitview"
+            onClick={() => fitView({ padding: viewPadding, maxZoom: FIT_MAX_ZOOM, duration: 300 })}
+            title="Fit view"
+            aria-label="Fit view"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" aria-hidden="true">
+              <path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" />
+            </svg>
+          </ControlButton>
+        </Controls>}
+      </ReactFlow>
+      {viewMode === 'matrix' && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 5, background: C.bg }}>
+          <MatrixView
+            nodes={base.nodes}
+            edges={styledEdges}
+            selectedEdgeId={selectedEdge?.id ?? null}
+            onSelectEdge={selectEdgeById}
+            emphasis={emphasis}
+            words={fileWords}
+            compact={compact}
+            pinHeading={!compact && !short}
+            style={{
+              position: 'absolute', top: Math.max(headerBottom, filterRowBottom + 8), bottom: compact ? paneBottom + 8 : noticeShown ? Math.max(LEGEND_ROOM, noticeHeight + NOTICE_MARGIN) : 16, left: canvasLeft,
+              right: paneRight ? paneRight + 32 : compact ? 8 : 16, transition: slide,
+            }}
+          />
+        </div>
       )}
     </div>
     </SheetCardContext.Provider>

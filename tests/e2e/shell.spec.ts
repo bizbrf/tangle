@@ -88,3 +88,37 @@ test('E2E-125: an import message covers no sheet', async ({ page }) => {
   await toast.getByRole('button', { name: 'Dismiss' }).click()
   await expect(page.getByTestId('legend')).toBeVisible()
 })
+
+// E2E-134: The keyboard reaches the tools first, then the sheets, never the links; no key takes a sheet off the graph.
+test('E2E-134: the graph works with the keyboard', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('input[type="file"]').setInputFiles(fixturePath('finance-model.xlsx'))
+  await waitForNodes(page)
+  const sheets = await page.getByTestId('sheet-node').count()
+  const sheetFocused = () => page.evaluate(() => document.activeElement?.closest('.react-flow__node')?.getAttribute('aria-label') ?? '')
+  await page.getByTestId('search-bar').locator('input').focus()
+  for (let i = 0; i < 20 && !(await sheetFocused()); i++) {
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => document.activeElement?.closest('.react-flow__edge') !== null)).toBe(false)
+  }
+  const label = await sheetFocused()
+  expect(label).toMatch(/^.+, finance-model\.xlsx, (No formulas|[\d,]+ formulas?), reads \d+, feeds \d+$/)
+  await expect(page.locator('.react-flow__node:focus-visible [data-testid="sheet-node"]')).toHaveCSS('outline-style', 'solid')
+
+  // Also on a sheet that a search has faded
+  await page.keyboard.press('/')
+  await page.keyboard.type('Summary')
+  const other = page.locator('.react-flow__node').filter({ hasNotText: 'Summary' }).first()
+  await expect(other).not.toHaveCSS('opacity', '1')
+  await other.focus()
+  await expect(other).toHaveCSS('opacity', '1')
+  await page.getByTestId('search-bar').locator('input').fill('')
+  await page.locator('.react-flow__node').first().focus()
+
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('detail-panel')).toContainText(label.split(',')[0])
+  for (const key of ['Backspace', 'Delete']) await page.keyboard.press(key)
+  await expect(page.getByTestId('sheet-node')).toHaveCount(sheets)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('detail-panel')).toHaveCount(0)
+})

@@ -7,7 +7,7 @@ const node = (workbookName: string, name: string, x: number, y: number) =>
   ({ id: `${workbookName}::${name}`, position: { x, y }, measured: { width: 100, height: 40 }, data: { workbookName } }) as unknown as Node<NodeData>
 const edge = (source: string, target: string) =>
   ({ id: `${source}>${target}`, source, target, data: { edgeKind: 'cross-file', refCount: 1, references: [] } }) as Edge<EdgeData>
-const island = (workbookName: string, x: number, y: number, width = 400, height = 200) => ({ workbookName, x, y, width, height })
+const island = (id: string, x: number, y: number, width = 400, height = 200) => ({ id, x, y, width, height })
 
 /** Three sheets of workbook `from` each read by the same-numbered sheet of `to`. */
 const links = (from: string, to: string, count = 3) => Array.from({ length: count }, (_, i) => edge(`${from}::${i}`, `${to}::${i}`))

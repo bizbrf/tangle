@@ -3,7 +3,7 @@ import type { Node, Edge } from '@xyflow/react';
 import type { AccessObject, WorkbookFile, EdgeReference, SheetReference, SheetWorkload, NamedRange } from '../types';
 import { WHOLE_SHEET, structuredRanges } from './cellGraph';
 import { EXCEL_EXT_RE } from './fileKinds';
-import { islandsLayout } from './islands';
+import { islandsLayout, pushTo } from './islands';
 import { distinguishingNames } from './names';
 
 /** Strip any known Excel extension from a filename */
@@ -39,6 +39,8 @@ export type NodeData = {
    * its workbook's name that tells it apart (`DE01` for `TB_DE01_Q3.xlsx`).
    */
   nameHint?: string;
+  /** Set on a file that isn't loaded when it shares an island with others that the same workbooks use. */
+  shelf?: string;
   [key: string]: unknown;
 };
 
@@ -404,7 +406,29 @@ export function connectSheets(
   }
 
   addNameHints(nodesMap.values());
+  addShelves(nodesMap, edgesMap.values());
   return finalize(nodesMap, edgesMap);
+}
+
+/** Fewer files than this keep an island each. */
+const MIN_SHELF = 3;
+
+/** Puts the files that aren't loaded and that the same workbooks use together, so they don't each take the room of a workbook. */
+function addShelves(nodes: Map<string, Node<NodeData>>, edges: Iterable<Pick<Edge, 'source' | 'target'>>) {
+  const inFile = new Map<string, number>();
+  for (const { data } of nodes.values()) inFile.set(data.workbookName, (inFile.get(data.workbookName) ?? 0) + 1);
+  // A file with names or tables of its own on the graph keeps its island for them
+  const users = new Map<string, Set<string>>();
+  for (const [id, { data }] of nodes) if (data.isFileNode && data.isExternal && inFile.get(data.workbookName) === 1) users.set(id, new Set());
+  for (const { source, target } of edges) {
+    users.get(source)?.add(nodes.get(target)!.data.workbookName);
+    users.get(target)?.add(nodes.get(source)!.data.workbookName);
+  }
+  const shelves = new Map<string, string[]>();
+  for (const [id, books] of users) pushTo(shelves, [...books].sort().join('\u0000'), id);
+  for (const [books, ids] of shelves) {
+    if (ids.length >= MIN_SHELF) for (const id of ids) nodes.get(id)!.data.shelf = `\u0000files of ${books}`;
+  }
 }
 
 /** Gives each sheet, name or table whose name another workbook also uses its `nameHint`. */

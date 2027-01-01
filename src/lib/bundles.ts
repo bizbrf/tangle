@@ -1,6 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
 import type { EdgeData, NodeData } from './graph';
-import { CAPSULE_H, CAPSULE_W } from './islands';
+import { CAPSULE_H, CAPSULE_W, islandOf, pushTo } from './islands';
 
 type Point = { x: number; y: number };
 type Rect = Point & { width: number; height: number };
@@ -158,24 +158,25 @@ function laneBeside(trunk: Trunk, ends: [Rect, Rect], others: Span[], lanes: Lan
 export function bundleLinks(
   nodes: Node<NodeData>[],
   edges: Edge<EdgeData>[],
-  islands: (Rect & { workbookName: string })[],
+  islands: (Rect & { id: string })[],
 ): Map<string, Trunk> {
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
-  const islandOf = new Map(islands.map((i) => [i.workbookName, i]));
+  const islandById = new Map(islands.map((i) => [i.id, i]));
   const rects = new Map(nodes.map((n): [string, Rect] => [n.id, { ...n.position, width: n.measured?.width ?? CAPSULE_W, height: n.measured?.height ?? CAPSULE_H }]));
   const centre = (id: string): Point => middle(rects.get(id)!);
   const sheetsIn = new Map<string, string[]>();
-  for (const n of nodes) sheetsIn.set(n.data.workbookName, [...(sheetsIn.get(n.data.workbookName) ?? []), n.id]);
+  for (const n of nodes) pushTo(sheetsIn, islandOf(n), n.id);
   // Inside its two islands a link keeps clear of the other sheets
   const fanned = (id: string, end: Point, axis: 'x' | 'y') => clearestFan(rects.get(id)!, end, axis,
-    sheetsIn.get(nodeById.get(id)!.data.workbookName)!.filter((other) => other !== id).map((other) => rects.get(other)!));
+    sheetsIn.get(islandOf(nodeById.get(id)!))!.filter((other) => other !== id).map((other) => rects.get(other)!));
   const fansOut = edges.length * nodes.length <= MAX_PAIRS;
   const groups = new Map<string, { a: Rect; b: Rect; edges: Edge<EdgeData>[] }>();
   for (const e of edges) {
-    const from = nodeById.get(e.source)?.data.workbookName;
-    const to = nodeById.get(e.target)?.data.workbookName;
-    if (from === undefined || to === undefined || from === to) continue;
-    const a = islandOf.get(from), b = islandOf.get(to);
+    const source = nodeById.get(e.source), target = nodeById.get(e.target);
+    if (!source || !target) continue;
+    const from = islandOf(source), to = islandOf(target);
+    if (from === to) continue;
+    const a = islandById.get(from), b = islandById.get(to);
     if (!a || !b) continue;
     const key = `${from}\u0000${to}`;
     const group = groups.get(key);

@@ -42,11 +42,11 @@ describe('islandsLayout', () => {
   it('ISL-01: draws one island per workbook, external files included', () => {
     const { nodes, edges } = laidOut()
     const islands = islandBounds(nodes, edges, size)
-    expect(islands.map((i) => i.workbookName)).toEqual(['Drivers.xlsx', 'Market.xlsx', 'Model.xlsx', 'Report.xlsx'])
-    expect(islands.find((i) => i.workbookName === 'Market.xlsx')!.external).toBe(true)
-    expect(islands.find((i) => i.workbookName === 'Model.xlsx')!.external).toBe(false)
-    expect(islands.find((i) => i.workbookName === 'Model.xlsx')!.note).toBe('4 sheets')
-    expect(islands.find((i) => i.workbookName === 'Market.xlsx')!.note).toBe('not loaded')
+    expect(islands.map((i) => i.title)).toEqual(['Drivers.xlsx', 'Market.xlsx', 'Model.xlsx', 'Report.xlsx'])
+    expect(islands.find((i) => i.title === 'Market.xlsx')!.external).toBe(true)
+    expect(islands.find((i) => i.title === 'Model.xlsx')!.external).toBe(false)
+    expect(islands.find((i) => i.title === 'Model.xlsx')!.note).toBe('4 sheets')
+    expect(islands.find((i) => i.title === 'Market.xlsx')!.note).toBe('not loaded')
   })
 
   it('ISL-02: islands never overlap', () => {
@@ -56,7 +56,7 @@ describe('islandsLayout', () => {
       for (const b of islands) {
         if (a === b) continue
         const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
-        expect(apart, `${a.workbookName} overlaps ${b.workbookName}`).toBe(true)
+        expect(apart, `${a.title} overlaps ${b.title}`).toBe(true)
       }
     }
   })
@@ -79,7 +79,7 @@ describe('islandsLayout', () => {
   it('ISL-05: leaves room above an island for links that arc over its sheets', () => {
     // Summary reads Inputs two columns away in the same row, so that link arcs.
     const { nodes, edges } = laidOut()
-    const island = islandBounds(nodes, edges, size).find((i) => i.workbookName === 'Model.xlsx')!
+    const island = islandBounds(nodes, edges, size).find((i) => i.title === 'Model.xlsx')!
     const top = Math.min(...nodes.filter((n) => n.data.workbookName === 'Model.xlsx').map((n) => n.position.y))
     expect(top - island.y).toBe(ISLAND_PAD.top + ARC_ROOM)
   })
@@ -116,9 +116,9 @@ describe('islandsLayout', () => {
       workbook('m-reader.xlsx', { Sheet1: [ref('Ext.xlsx', 'Data')] }),
     ])
     const islands = islandBounds(islandsLayout(nodes, edges), edges, size)
-    const at = (name: string) => islands.find((i) => i.workbookName === name)!
+    const at = (name: string) => islands.find((i) => i.title === name)!
     // Reading order: left to right along a row, rows top to bottom.
-    const order = [...islands].sort((p, q) => p.y - q.y || p.x - q.x).map((i) => i.workbookName)
+    const order = [...islands].sort((p, q) => p.y - q.y || p.x - q.x).map((i) => i.title)
     expect(order[0]).toBe('z-main.xlsx')
     expect(order.indexOf('Ext.xlsx')).toBe(order.indexOf('m-reader.xlsx') - 1)
     expect(at('Ext.xlsx').external).toBe(true)
@@ -235,7 +235,7 @@ describe('island titles', () => {
   it('ISL-27: a one-sheet island is wide enough for its file name, and still overlaps nothing', () => {
     const names = ['CashValue-Assumptions-FY2026.xlsx', 'CashValue-Economic-Scenarios.xlsx', 'B.xlsx']
     const islands = lay(names.map((n) => workbook(n, { Sheet1: [] })))
-    const width = (n: string) => islands.find((i) => i.workbookName === n)!.width
+    const width = (n: string) => islands.find((i) => i.title === n)!.width
     expect(width(names[0])).toBeGreaterThan(280)
     expect(width('B.xlsx')).toBe(CAPSULE_W + ISLAND_PAD.x * 2)
     for (const a of islands) for (const b of islands) {
@@ -448,10 +448,10 @@ describe('titleBox', () => {
   const long = `${'Quarterly consolidation '.repeat(4)}.xlsx`;
 
   it('covers the whole of a long name on an island wide enough to show it', () => {
-    expect(titleBox({ ...island, workbookName: long, width: 1200 }).width).toBeGreaterThan(600);
+    expect(titleBox({ ...island, title: long, width: 1200 }).width).toBeGreaterThan(600);
   });
   it('ends with the island where the name is cut short', () => {
-    const box = titleBox({ ...island, workbookName: long, width: 300 });
+    const box = titleBox({ ...island, title: long, width: 300 });
     expect(box.x + box.width).toBeLessThanOrEqual(300);
   });
 });

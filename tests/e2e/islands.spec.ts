@@ -15,6 +15,20 @@ test('E2E-50: each workbook gets an island', async ({ page }) => {
   await expect(page.getByTestId('island').filter({ hasText: 'not loaded' })).toHaveCount(1)
 })
 
+// E2E-135: Many files that aren't loaded share an island, so the workbook's own sheets stay readable.
+test('E2E-135: files not loaded share one island', async ({ page }) => {
+  await uploadFiles(page, ['many-externals.xlsx'])
+  await waitForNodes(page)
+  await expect(page.getByTestId('island')).toHaveCount(2)
+  await expect(page.getByTestId('island').filter({ hasText: 'Files not loaded' })).toContainText('25 files')
+  await waitForStill(page, '[data-testid="sheet-node"]')
+  expect((await page.getByTestId('sheet-node').filter({ hasText: 'Dashboard' }).boundingBox())!.width).toBeGreaterThan(100)
+
+  await page.getByTestId('sheet-node').filter({ hasText: 'External25' }).click()
+  await expect(page.getByTestId('sheet-card')).toContainText('External25.xlsx')
+  await expect(page.getByTestId('detail-panel')).toContainText('File not loaded')
+})
+
 // E2E-51: Hover peeks at a sheet; clicking opens its card, and Close shuts it.
 test('E2E-51: hover peeks, click opens the card, Close closes it', async ({ page }) => {
   await uploadFiles(page, ['cross-sheet.xlsx'])

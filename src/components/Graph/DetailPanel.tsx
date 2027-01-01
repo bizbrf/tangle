@@ -138,7 +138,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
       {/* Header: what is selected, and Close to go back to Statistics */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 16px 4px 20px' }}>
         <span data-testid="detail-panel-title" style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary }}>
-          {isMulti ? `${selectedNodes.length} selected` : node ? (node.data.access ? accessLabel(node.data.access) : node.data.isTable ? 'Table' : node.data.isNamedRange ? 'Named range' : node.data.isExternal ? 'Sheet in an external file' : 'Sheet') : 'Selected link'}
+          {isMulti ? `${selectedNodes.length} selected` : node ? nodeTitle(node.data) : 'Selected link'}
         </span>
         <button
           type="button"
@@ -460,7 +460,9 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
                 <NeighbourList
                   title={`Reads from (${neighbours.reads.length})`}
                   items={neighbours.reads}
-                  empty={node.data.isExternal
+                  empty={node.data.isExternal && !node.data.isFileNode
+                    ? 'Formulas name this sheet, but the loaded file has none like it.'
+                    : node.data.isExternal
                     ? 'Not loaded, so Tangle cannot see inside it.'
                     : node.data.workload?.totalFormulas ? 'No other sheet found in its formulas.' : 'Nothing. This sheet is an input.'}
                   onPick={onNavigateToNode}
@@ -502,21 +504,6 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
                 );
               })()}
             </div>
-
-            {node.data.isExternal && (
-              <div style={{
-                display: 'flex', alignItems: 'center', gap: 7,
-                background: alpha(C.amber, 8),
-                border: `1px solid ${alpha(C.amber, 20)}`,
-                borderRadius: 8, padding: '8px 10px',
-                fontSize: 11, color: C.amber,
-              }}>
-                <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                External file — not uploaded
-              </div>
-            )}
           </div>
         )}
 
@@ -575,6 +562,14 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
       </div>
     </div>
   );
+}
+
+/** What the selected node is. */
+function nodeTitle(data: NodeData): string {
+  if (data.access) return accessLabel(data.access);
+  if (data.isTable || data.isNamedRange) return `${data.isTable ? 'Table' : 'Named range'}${data.isExternal ? ' in a file not loaded' : ''}`;
+  if (data.isFileNode) return data.isExternal ? 'File not loaded' : 'Workbook';
+  return data.isExternal ? 'Sheet not in the file' : 'Sheet';
 }
 
 /** A worksheet, rather than a name, a table, a file that isn't loaded or an Access object. */

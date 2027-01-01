@@ -23,7 +23,7 @@ import '@xyflow/react/dist/style.css';
 import { toPng } from 'html-to-image';
 
 import type { SheetReference, WorkbookFile } from '../../types';
-import { ARC_ROOM, CANVAS_ASPECT, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, PHONE_ASPECT, islandBounds, titleBox, type Island } from '../../lib/islands';
+import { ARC_ROOM, CANVAS_ASPECT, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, PHONE_ASPECT, islandBounds, islandOf, titleBox, type Island } from '../../lib/islands';
 import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { pointerMoved } from './pointer';
 import { focusLayout, lanesOnTheWay, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
@@ -169,14 +169,14 @@ function exportArea(viewport: HTMLElement, zoom: number): { x: number; y: number
 
 /** Workbook islands drawn under the nodes, in canvas coordinates. */
 function IslandLayer({ islands, dimmed }: { islands: Island[]; dimmed: Set<string> | null }) {
-  const fade = (workbookName: string): CSSProperties => ({ opacity: dimmed?.has(workbookName) ? 0.45 : 1, transition: 'opacity 0.25s' });
+  const fade = (id: string): CSSProperties => ({ opacity: dimmed?.has(id) ? 0.45 : 1, transition: 'opacity 0.25s' });
   return (
     <ViewportPortal>
       {islands.map((island) => (
         <section
-          key={island.workbookName}
+          key={island.id}
           data-testid="island"
-          aria-label={island.workbookName}
+          aria-label={island.title}
           style={{ position: 'absolute', left: island.x, top: island.y, width: island.width, height: island.height, pointerEvents: 'none' }}
         >
           {/* The island lies under the links and its title over them, so each fades on its own */}
@@ -187,14 +187,14 @@ function IslandLayer({ islands, dimmed }: { islands: Island[]; dimmed: Set<strin
               background: 'var(--tg-island)',
               border: island.external ? `1.5px dashed ${alpha(C.amber, 50)}` : `1px solid ${C.border}`,
               boxShadow: '0 20px 50px rgba(0,0,0,0.05)',
-              ...fade(island.workbookName),
+              ...fade(island.id),
             }}
           />
-          <div style={{ position: 'absolute', left: ISLAND_TITLE.left - 5, maxWidth: island.width - ISLAND_TITLE.left - 4, boxSizing: 'border-box', padding: '1px 5px', borderRadius: 6, top: 14, background: 'linear-gradient(var(--tg-island), var(--tg-island)), var(--tg-bg)', ...fade(island.workbookName), display: 'flex', alignItems: 'center', gap: ISLAND_TITLE.gap, fontSize: ISLAND_TITLE.fontSize, fontWeight: 600, color: C.textSecondary, whiteSpace: 'nowrap' }}>
+          <div style={{ position: 'absolute', left: ISLAND_TITLE.left - 5, maxWidth: island.width - ISLAND_TITLE.left - 4, boxSizing: 'border-box', padding: '1px 5px', borderRadius: 6, top: 14, background: 'linear-gradient(var(--tg-island), var(--tg-island)), var(--tg-bg)', ...fade(island.id), display: 'flex', alignItems: 'center', gap: ISLAND_TITLE.gap, fontSize: ISLAND_TITLE.fontSize, fontWeight: 600, color: C.textSecondary, whiteSpace: 'nowrap' }}>
             <svg width={ISLAND_TITLE.icon} height={ISLAND_TITLE.icon} viewBox="0 0 24 24" style={{ flexShrink: 0 }} fill="none" stroke={island.external ? C.amber : C.accent} strokeWidth={1.7} strokeLinejoin="round" aria-hidden="true">
               <path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5" />
             </svg>
-            <span data-testid="island-name" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{island.workbookName}</span>
+            <span data-testid="island-name" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{island.title}</span>
             <span data-testid="island-note" style={{ flexShrink: 0, fontWeight: 400, color: C.textMuted }}>{island.note}</span>
           </div>
         </section>
@@ -1185,8 +1185,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   // Islands whose sheets are all dimmed fade with them.
   const dimmedIslands = useMemo(() => {
     if (!emphasis) return null;
-    const lit = new Set(nodes.filter((n) => emphasis.nodeIds.has(n.id)).map((n) => n.data.workbookName));
-    return new Set(nodes.map((n) => n.data.workbookName).filter((name) => !lit.has(name)));
+    const lit = new Set(nodes.filter((n) => emphasis.nodeIds.has(n.id)).map(islandOf));
+    return new Set(nodes.map(islandOf).filter((name) => !lit.has(name)));
   }, [nodes, emphasis]);
 
   if (workbooks.length === 0) return <EmptyState />;

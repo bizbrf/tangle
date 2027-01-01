@@ -220,6 +220,37 @@ describe('what M code reads', () => {
     expect(files(query('let T = Table.FromRows({}) in T{[Name="Jan.xlsx"]}[Content]'))).toEqual([])
   })
 
+  it('names a folder whose files are combined', () => {
+    const read = (code: string) => queryReads(query(code))('Q')!.files
+    const packs = { file: 'C:\\Finance\\Packs\\', path: 'C:\\Finance\\Packs', kind: 'file', item: '' }
+    expect(read('let Source = Folder.Files("C:\\Finance\\Packs\\"), T = Table.SelectRows(Source, each [Extension] = ".xlsx") in T')).toEqual([{ ...packs }])
+    expect(read('SharePoint.Files("https://contoso.sharepoint.com/sites/Group%20Finance/", [ApiVersion = 15])'))
+      .toEqual([{ file: 'https://contoso.sharepoint.com/sites/Group Finance/', path: 'https://contoso.sharepoint.com/sites/Group Finance', kind: 'file', item: '' }])
+    expect(files(query('Folder.Files(Excel.CurrentWorkbook(){[Name="Root"]}[Content]{0}[Column1] & "\\Packs")'))).toEqual(['Packs\\|file'])
+    // What Excel writes when it combines files: a sample file beside the function that opens each
+    const code = `section Section1; shared #"Sample File" = let Source = Folder.Files("C:\\Packs"), N = Source{0}[Content] in N;
+      shared #"Transform File" = (Parameter1) => let Source = Excel.Workbook(Parameter1, null, true), S = Source{[Item="TB",Kind="Sheet"]}[Data] in S;
+      shared Q = let Source = Folder.Files("C:\\Packs"), A = Table.AddColumn(Source, "Transform File", each #"Transform File"([Content])), E = Table.ExpandTableColumn(A, "Transform File", Table.ColumnNames(#"Transform File"(#"Sample File"))) in E;`
+    expect(files(code)).toEqual(['C:\\Packs\\|file'])
+    // Folder by folder, as SharePoint is browsed, in steps or at once
+    const site = 'SharePoint.Contents("https://contoso.sharepoint.com/sites/Finance/", [ApiVersion = 15])'
+    for (const code of [`let S = ${site}, D = S{[Name="Shared Documents"]}[Content], P = D{[Name="Packs"]}[Content], T = Table.Combine(P[Content]) in T`, `${site}{[Name="Shared Documents"]}[Content]{[Name="Packs"]}[Content]`]) {
+      expect(files(query(code)), code).toEqual(['https://contoso.sharepoint.com/sites/Finance/Shared Documents/Packs/|file'])
+    }
+    expect(queryReads(query('let S = Folder.Contents(Excel.CurrentWorkbook(){[Name="Root"]}[Content]{0}[Column1]), P = S{[Name="Packs"]}[Content] in P'))('Q'))
+      .toEqual({ local: ['Root'], files: [{ file: 'Packs\\', path: 'Packs', kind: 'file', item: '' }] })
+    expect(files(query('let S = Folder.Contents("C:\\Data"), P = S{0}[Content] in P'))).toEqual(['C:\\Data\\|file'])
+    expect(files(query('List.Transform(Folder.Files("C:\\Packs")[Content], each Csv.Document(_))'))).toEqual(['C:\\Packs\\|file'])
+    expect(files(query('Folder.Contents("C:\\Data"){[Name="Packs"]}[Content][Name]'))).toEqual(['C:\\Data\\Packs\\|file'])
+    // Not where one file of it is picked, whatever its kind, or where its name isn't known
+    expect(files(query('Folder.Files("C:\\Packs"){[Name="Sales.parquet"]}[Content]'))).toEqual(['Sales.parquet|file'])
+    expect(files(query('Folder.Files(Region & "Packs")'))).toEqual([])
+    expect(files(query('Pdf.Tables(Folder.Contents("C:\\Reports"){[Name="Annual.pdf"]}[Content])'))).toEqual(['Annual.pdf|file'])
+    expect(files(query('Folder.Contents("C:\\Reports"){[Name="Notes.docx"]}[Content]'))).toEqual(['C:\\Reports\\|file'])
+    expect(files(query('Folder.Files("C:\\Packs"){[Name="Jan.csv"]}[Content]'))).toEqual(['Jan.csv|file'])
+    expect(files(query('Folder.Files(Excel.CurrentWorkbook(){[Name="Root"]}[Content]{0}[Column1])'))).toEqual([])
+  })
+
   it('leaves out web pages, comments, texts and columns named like a query', () => {
     expect(files(query('Web.Page(Web.Contents("https://example.com/rates"))'))).toEqual([])
     expect(files(query('Json.Document(Web.Contents("https://example.com/rates.json?day=1"))'))).toEqual(['rates.json|file'])
@@ -273,6 +304,33 @@ describe('a workbook filled by Power Query', () => {
     const { edges, nodes } = connectSheets([parse(book), parse(ledgerBook())])
     expect(edges.map((e) => e.source)).toEqual(['[file]Ledger.xlsx'])
     expect(nodes.map((n) => n.id)).not.toContain('Ledger.xlsx::')
+  })
+
+  it('keeps folders of the same name in two places apart', () => {
+    const book = new Book('Group.xlsx')
+    book.sheet('All').table({ topLeft: 'A1', name: 'All', columns: ['A'], rows: [[1]] })
+    addQueries(book, query('Table.Combine({Folder.Files("C:\\North\\Data"), Folder.Files("C:\\South\\Data")})'), ['Q'], { table1: 'Q' })
+    expect(connectSheets([parse(book)]).nodes.flatMap(({ data }) => (data.folder ? [`${data.label} ${data.folder}`] : []))).toEqual(['Data C:\\North\\Data', 'Data C:\\South\\Data'])
+  })
+
+  it('takes a folder with a workbook’s name in brackets for no workbook', () => {
+    const book = new Book('Group.xlsx')
+    book.sheet('All').table({ topLeft: 'A1', name: 'All', columns: ['A'], rows: [[1]] })
+    addQueries(book, query('Folder.Files("C:\\[Ledger]\\Data")'), ['Q'], { table1: 'Q' })
+    expect(connectSheets([parse(book), parse(ledgerBook())]).edges.filter((e) => e.target === 'Group.xlsx::All').map((e) => e.source)).toEqual(['[file]C:\\[Ledger]\\Data\\'])
+  })
+
+  it('draws a folder on its own, and as no file that is missing', () => {
+    const book = new Book('Group.xlsx')
+    book.sheet('All').table({ topLeft: 'A1', name: 'All', columns: ['A'], rows: [[1]] })
+    addQueries(book, query('Table.Combine({Folder.Files("C:\\Finance\\Packs"), File.Contents("a.csv"), File.Contents("b.csv"), File.Contents("c.csv")})'), ['Q'], { table1: 'Q' })
+    const { nodes, edges } = connectSheets([parse(book)])
+    const folder = nodes.find((n) => n.data.folder !== undefined)!
+    expect(folder.data).toMatchObject({ label: 'Packs', folder: 'C:\\Finance\\Packs', isExternal: true })
+    expect(folder.data.shelf).toBeUndefined()
+    expect(nodes.filter((n) => n.data.shelf).map((n) => n.data.label)).toEqual(['a.csv', 'b.csv', 'c.csv'])
+    expect(edges.map((e) => e.source)).toContain(folder.id)
+    expect(findProblems([parse(book)], { circular: [], unchecked: [] } as never).map((p) => p.detail).join()).not.toContain('Packs')
   })
 
   it('finds a sheet’s own name on that sheet', () => {

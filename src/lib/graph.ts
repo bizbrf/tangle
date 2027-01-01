@@ -2,7 +2,7 @@ import Dagre from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { AccessObject, WorkbookFile, EdgeReference, SheetReference, SheetWorkload, NamedRange } from '../types';
 import { WHOLE_SHEET, structuredRanges } from './cellGraph';
-import { EXCEL_EXT_RE } from './fileKinds';
+import { EXCEL_EXT_RE, baseName, isFolder } from './fileKinds';
 import { islandsLayout, pushTo } from './islands';
 import { distinguishingNames } from './names';
 
@@ -41,6 +41,8 @@ export type NodeData = {
   nameHint?: string;
   /** Set on a file that isn't loaded when it shares an island with others that the same workbooks use. */
   shelf?: string;
+  /** For a folder that a query reads: where it is. */
+  folder?: string;
   [key: string]: unknown;
 };
 
@@ -72,6 +74,8 @@ const NODE_H = 88;
 // - Lowercase for case-insensitive comparison
 export function normWb(name: string): string {
   let n = name.normalize('NFC');
+  // C:\[Budget]\Packs\ is no workbook called Budget
+  if (isFolder(n)) return n.toLowerCase();
   // Extract from bracket notation if present
   const bracketMatch = n.match(/\[([^\]]+)\]/);
   if (bracketMatch) n = bracketMatch[1];
@@ -419,7 +423,7 @@ function addShelves(nodes: Map<string, Node<NodeData>>, edges: Iterable<Pick<Edg
   for (const { data } of nodes.values()) inFile.set(data.workbookName, (inFile.get(data.workbookName) ?? 0) + 1);
   // A file with names or tables of its own on the graph keeps its island for them
   const users = new Map<string, Set<string>>();
-  for (const [id, { data }] of nodes) if (data.isFileNode && data.isExternal && inFile.get(data.workbookName) === 1) users.set(id, new Set());
+  for (const [id, { data }] of nodes) if (data.isFileNode && data.isExternal && data.folder === undefined && inFile.get(data.workbookName) === 1) users.set(id, new Set());
   for (const { source, target } of edges) {
     users.get(source)?.add(nodes.get(target)!.data.workbookName);
     users.get(target)?.add(nodes.get(source)!.data.workbookName);
@@ -684,12 +688,13 @@ function makeSheetNode(id: string, workbookName: string, sheetName: string, work
 }
 
 function makeFileNode(id: string, workbookName: string, isExternal = true, sheetCount?: number): Node<NodeData> {
-  const displayName = stripExcelExt(workbookName);
+  const folder = isFolder(workbookName);
+  const displayName = folder ? baseName(workbookName) : stripExcelExt(workbookName);
   return {
     id,
     type: 'sheet',
     position: { x: 0, y: 0 },
-    data: { label: displayName, workbookName, sheetName: displayName, sheetCount, isExternal, isFileNode: true, isNamedRange: false, isTable: false, outgoingCount: 0, incomingCount: 0, workload: null },
+    data: { label: displayName, workbookName, sheetName: displayName, sheetCount, isExternal, isFileNode: true, isNamedRange: false, isTable: false, outgoingCount: 0, incomingCount: 0, workload: null, ...(folder ? { folder: workbookName.slice(0, -1) } : {}) },
   };
 }
 

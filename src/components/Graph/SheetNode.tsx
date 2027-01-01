@@ -4,42 +4,9 @@ import type { NodeData } from '../../lib/graph';
 import { CAPSULE_H, CAPSULE_W } from '../../lib/islands';
 import { hubLabel } from '../../lib/hubs';
 import { C, accessColor, accessLabel, compactCount, nodeAccent, nodeKind } from './constants';
+import { describe, plural } from './describeNode';
 import { CARD_W, SheetCardContext, useCardScale, usePeekToLeft, usePeekLift } from './sheetCard';
 import { pointerMoved } from './pointer';
-
-
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
-/** Title, the number shown at the right of the capsule, and the lines under it when it opens. */
-function describe(data: NodeData) {
-  const kind = nodeKind(data);
-  const links = `reads ${data.incomingCount} · feeds ${data.outgoingCount}`;
-  switch (kind) {
-    case 'table':
-      return { title: data.tableName ?? data.label, badge: '', where: `Table in ${data.workbookName}`, meta: `${data.tableRef ?? ''} · ${links}` };
-    case 'named-range':
-      return { title: data.namedRangeName ?? data.label, badge: '', where: `Named range in ${data.workbookName}`, meta: `${data.namedRangeRef ?? ''} · ${links}` };
-    case 'file':
-      return { title: data.label, badge: '', where: data.workbookName, meta: ['Not loaded', ...(data.outgoingCount > 0 ? [`feeds ${data.outgoingCount}`] : []), ...(data.incomingCount > 0 ? [`written by ${data.incomingCount}`] : [])].join(' · ') };
-    case 'workbook':
-      return { title: data.label, badge: String(data.sheetCount ?? ''), where: data.workbookName, meta: `${plural(data.sheetCount ?? 0, 'sheet')} · ${links}` };
-    default: {
-      if (data.access) {
-        // A query can also write, so counted the way its details count them, not as reads and feeds
-        return { title: data.sheetName, badge: '', where: data.workbookName, meta: `${plural(data.incomingCount, 'link')} in · ${data.outgoingCount} out` };
-      }
-      const formulas = data.workload?.totalFormulas ?? 0;
-      return {
-        title: data.sheetName,
-        badge: formulas > 0 ? compactCount(formulas) : '',
-        where: data.workbookName,
-        meta: `${data.isExternal ? 'Not loaded' : formulas > 0 ? `${formulas.toLocaleString()} formula${formulas === 1 ? '' : 's'}` : 'No formulas'} · ${links}`,
-      };
-    }
-  }
-}
 
 /** Stands on a hub's side for its fan of faded links: "38 →" for a sheet 38 others read. */
 function HubChip({ side, count, access }: { side: 'feeds' | 'reads'; count: number; access: boolean }) {

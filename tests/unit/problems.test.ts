@@ -145,16 +145,18 @@ describe('problemRows for files not loaded', () => {
     const model = new Book('Model.xlsx');
     for (const name of ['P', 'Q', 'R', 'S', 'T']) model.sheet(name).set('B2', '=[Rates.xlsx]R!C3').set('B3', name < 'R' ? '=[Costs.xlsx]C!A1' : 1);
     const report = new Book('Report.xlsx');
-    report.sheet('All').set('A1', '=[costs.xlsx]C!A1');
+    report.sheet('All').set('A1', '=[costs.xlsx]C!A1').set('A2', '=[Übersicht.xlsx]C!A1');
+    report.sheet('More').set('A1', `=[${'Übersicht'.normalize('NFD')}.xlsx]C!A1`);
     const books = [parse(model), parse(report)];
     books[0].linkTargets = [{ file: 'Rates.xlsx', path: 'C:\\Group\\Rates.xlsx' }];
     const list = problems(...books).filter((p) => p.kind === 'missing-file');
     expect(problemRows(list).map(({ problem: p, count }) => `${p.missing!.file} ${p.sheet}!${p.cell} ${count}: ${p.note}`)).toEqual([
       'Rates.xlsx P!B2 5: Read by P, Q, R and 2 more in Model.xlsx (5 references). It was at C:\\Group\\Rates.xlsx',
       'Costs.xlsx P!B3 3: Read by Model.xlsx › P, Model.xlsx › Q and Report.xlsx › All (3 references)',
+      'Übersicht.xlsx All!A2 2: Read by All and More in Report.xlsx (2 references)',
     ]);
     // The CSV keeps a line for each sheet
-    expect(problemsToCsv(list).trimEnd().split('\r\n')).toHaveLength(9);
+    expect(problemsToCsv(list).trimEnd().split('\r\n')).toHaveLength(11);
     expect(problemRows(list.slice(0, 1))[0].problem.note).toMatch(/^Read by P in Model.xlsx \(1 reference\)/);
   });
 });

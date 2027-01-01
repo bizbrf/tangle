@@ -6,7 +6,7 @@ import type { WorkbookFile } from '../types';
 import { boxRange, rangeBox, type Box } from './cellGraph';
 import { circularLabel, type CircularCell, type CircularResult } from './circular';
 import { compactBoxes, groupFormulas } from './formulaGroups';
-import { workbooksNamed } from './graph';
+import { normWb, workbooksNamed } from './graph';
 import { pushTo } from './islands';
 import { csvField } from './linksCsv';
 import { maskStringLiterals } from './formulaText';
@@ -188,7 +188,8 @@ const READERS = 3;
 /** The rows for files that aren't loaded: each once, with the sheets that read it, since it is the file that has to be found. */
 function missingRows(problems: readonly Problem[]): ProblemRow[] {
   const files = new Map<string, Problem[]>();
-  for (const p of problems) pushTo(files, p.missing!.file.toLowerCase(), p);
+  // Spellings that one loaded file would answer to are one file
+  for (const p of problems) pushTo(files, normWb(p.missing!.file), p);
   return [...files.values()].map((readers) => {
     const [first] = readers;
     const inOne = readers.every(({ workbook }) => workbook === first.workbook);

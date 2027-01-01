@@ -10,7 +10,7 @@ For a security problem, don't open a public issue; see [SECURITY.md](SECURITY.md
 
 ## Setting up
 
-You need Node.js 20.19 or later (CI uses 24).
+You need Node.js 22.22.1 or later (CI uses 24).
 
 ```bash
 git clone https://github.com/bizbrf/tangle.git

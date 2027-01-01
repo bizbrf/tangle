@@ -101,7 +101,7 @@ npm ci
 npm run dev     # http://localhost:5173
 ```
 
-You need Node.js 20.19 or later. To build the Windows app you also need [Rust](https://rustup.rs/); then run `npm run tauri:build`.
+You need Node.js 22.22.1 or later. To build the Windows app you also need [Rust](https://rustup.rs/); then run `npm run tauri:build`.
 
 - [How Tangle works](docs/how-it-works.md): the code layout and how a file becomes a graph.
 - [CONTRIBUTING.md](CONTRIBUTING.md): checks to run, pull requests and releases.

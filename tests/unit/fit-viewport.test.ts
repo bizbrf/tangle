@@ -78,8 +78,10 @@ describe('viewportForBounds', () => {
 
 describe('fitMaxZoom', () => {
   it('stays near actual size in an ordinary window and grows with a large one, up to a limit', () => {
-    expect([400, 720, 900].map(fitMaxZoom)).toEqual([1.25, 1.25, 1.25])
-    expect(fitMaxZoom(1080)).toBeCloseTo(1.5)
-    expect([1440, 2160].map(fitMaxZoom)).toEqual([1.8, 1.8])
+    for (const [width, height] of [[1280, 720], [1440, 900], [2560, 800]]) expect(fitMaxZoom(width, height)).toBe(1.25)
+    // A phone held upright is tall, not large
+    expect(fitMaxZoom(430, 932)).toBe(1.25)
+    expect(fitMaxZoom(1920, 1080)).toBeCloseTo(1.5)
+    expect(fitMaxZoom(2560, 1440)).toBe(1.8)
   })
 })

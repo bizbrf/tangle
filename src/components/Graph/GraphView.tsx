@@ -367,7 +367,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       height,
       { top, right, bottom, left },
       minZoom,
-      Math.min(request.maxZoom ?? fitMaxZoom(height), maxZoom),
+      Math.min(request.maxZoom ?? fitMaxZoom(width, height), maxZoom),
       request.showToY,
     );
     setViewport(viewport, { duration: request.duration });

@@ -429,12 +429,11 @@ function addShelves(nodes: Map<string, Node<NodeData>>, edges: Iterable<Pick<Edg
   for (const [books, ids] of shelves) {
     if (ids.length < MIN_SHELF) continue;
     const files = ids.map((id) => nodes.get(id)!.data);
-    const named = new Map<string, number>();
-    for (const { label } of files) named.set(label.toLowerCase(), (named.get(label.toLowerCase()) ?? 0) + 1);
+    // No title above each tells `Rates.xlsx` from `Rates.xlsm` here
+    const alike = new Set(files.map(({ label }) => label.toLowerCase())).size < files.length;
     for (const data of files) {
       data.shelf = `\u0000files of ${books}`;
-      // No title above it tells `Rates.xlsx` from `Rates.xlsm` here
-      if (named.get(data.label.toLowerCase())! > 1) data.label = data.workbookName;
+      if (alike) data.label = data.workbookName;
     }
   }
 }

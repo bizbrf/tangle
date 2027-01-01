@@ -194,7 +194,7 @@ function IslandLayer({ islands, dimmed }: { islands: Island[]; dimmed: Set<strin
           />
           <div style={{ position: 'absolute', left: ISLAND_TITLE.left - 5, maxWidth: island.width - ISLAND_TITLE.left - 4, boxSizing: 'border-box', padding: '1px 5px', borderRadius: 6, top: 14, background: 'linear-gradient(var(--tg-island), var(--tg-island)), var(--tg-bg)', ...fade(island.id), display: 'flex', alignItems: 'center', gap: ISLAND_TITLE.gap, fontSize: ISLAND_TITLE.fontSize, fontWeight: 600, color: C.textSecondary, whiteSpace: 'nowrap' }}>
             <svg width={ISLAND_TITLE.icon} height={ISLAND_TITLE.icon} viewBox="0 0 24 24" style={{ flexShrink: 0 }} fill="none" stroke={island.external ? C.amber : C.accent} strokeWidth={1.7} strokeLinejoin="round" aria-hidden="true">
-              <path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5" />
+              {island.folder ? <path d="M4 5h5l2 3h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /> : <><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5" /></>}
             </svg>
             <span data-testid="island-name" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{island.title}</span>
             <span data-testid="island-note" style={{ flexShrink: 0, fontWeight: 400, color: C.textMuted }}>{island.note}</span>

@@ -57,12 +57,13 @@ function fullTitleWidth(workbookName: string, note: string): number {
 export const islandOf = (node: Node<NodeData>): string => node.data.shelf ?? node.data.workbookName;
 
 const SHELF_TITLE = 'Files not loaded';
-/** An island's title: the file's name, except where several files share the island. */
-const titleOf = (members: Node<NodeData>[]) => (members[0].data.shelf === undefined ? members[0].data.workbookName : SHELF_TITLE);
+/** An island's title: the name of the file or folder, except where several files share the island. */
+const titleOf = ([{ data }]: Node<NodeData>[]) => (data.shelf !== undefined ? SHELF_TITLE : data.folder !== undefined ? data.label : data.workbookName);
 
 /** What an island's title says after the file name: how much is in it, in the file's own words. */
 function titleNote(members: Node<NodeData>[]): string {
   if (members[0].data.shelf !== undefined) return `${members.length} files`;
+  if (members[0].data.folder !== undefined) return 'folder';
   if (members.every((n) => n.data.isExternal)) return 'not loaded';
   const count = members.filter(isSheet).length;
   return `${count} ${members.some((n) => n.data.access) ? 'object' : 'sheet'}${count === 1 ? '' : 's'}`;
@@ -76,7 +77,9 @@ export interface Island {
   title: string;
   /** A workbook Tangle only knows from formulas that point at it. */
   external: boolean;
-  /** After the name in the title: `4 sheets`, `28 objects` for Access, or `not loaded`. */
+  /** A folder that a query reads, rather than a file. */
+  folder?: boolean;
+  /** After the name in the title: `4 sheets`, `28 objects` for Access, `folder` or `not loaded`. */
   note: string;
   x: number;
   y: number;
@@ -734,6 +737,7 @@ export function islandBounds(
         id,
         title,
         external: members.every((n) => n.data.isExternal),
+        folder: members[0].data.folder !== undefined,
         note,
         x: x0 - ISLAND_PAD.x,
         y: y0 - ISLAND_PAD.top - room,

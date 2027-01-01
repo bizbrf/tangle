@@ -223,7 +223,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
                 <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: nodeAccent(node.data).color }} />
                 <span style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em', color: C.textPrimary, overflowWrap: 'anywhere' }}>{node.data.sheetName}</span>
               </div>
-              <div style={{ fontSize: 12, color: C.textSecondary, marginTop: 2, paddingLeft: 16, overflowWrap: 'anywhere' }}>{node.data.workbookName}</div>
+              <div style={{ fontSize: 12, color: C.textSecondary, marginTop: 2, paddingLeft: 16, overflowWrap: 'anywhere' }}>{node.data.folder ?? node.data.workbookName}</div>
             </div>
 
             {/* Named range details */}
@@ -460,7 +460,9 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
                 <NeighbourList
                   title={`Reads from (${neighbours.reads.length})`}
                   items={neighbours.reads}
-                  empty={node.data.isExternal && !node.data.isFileNode
+                  empty={node.data.folder !== undefined
+                    ? 'The query reads the files that are in this folder when it is refreshed. Tangle can’t tell which those are.'
+                    : node.data.isExternal && !node.data.isFileNode
                     ? 'Formulas name this sheet, but the loaded file has none like it.'
                     : node.data.isExternal
                     ? 'Not loaded, so Tangle cannot see inside it.'
@@ -480,7 +482,8 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
 
             {/* Quick actions */}
             <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
-              {onToggleHidden && (() => {
+              {/* There is nothing to hide of a file that isn't loaded */}
+              {onToggleHidden && (!(node.data.isExternal && node.data.isFileNode) || hiddenFiles?.has(node.data.workbookName)) && (() => {
                 const isHidden = !!hiddenFiles?.has(node.data.workbookName);
                 return (
                   <button
@@ -569,6 +572,7 @@ function nodeTitle(data: NodeData): string {
   if (data.access) return accessLabel(data.access);
   if (data.isTable) return 'Table';
   if (data.isNamedRange) return 'Named range';
+  if (data.folder !== undefined) return 'Folder that a query reads';
   if (data.isFileNode) return data.isExternal ? 'File not loaded' : 'Workbook';
   return data.isExternal ? 'Sheet not in the file' : 'Sheet';
 }

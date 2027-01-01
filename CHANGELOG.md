@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Folders that Power Query combines are on the graph.** A query that puts together every file of a folder, or of a SharePoint site, made no link, so its sheet seemed to read nothing. The folder is now drawn with a link to the sheet it fills, and its details say where it is. It isn't counted as a missing file.
 - **Tables filled from Access make links.** Excel can fill a table or PivotTable straight from a database, without Power Query. Tangle now links its sheet to the Access tables, the sheets of another workbook or the text file it comes from, also when the connection asks with SQL. A link's details name the connection, such as `Connection “Orders” at A1`. For `.xlsx` and `.xlsm` files; servers aren't files, so they make no link.
 - **Power Query makes links.** A table filled by Power Query has no formulas, so its sheet stood on the graph as if it read nothing. Tangle now links it to what its query reads: tables and names in the same workbook, sheets and tables in other workbooks and Access databases, and text files, also through other queries, path parameters and paths kept in a cell or a settings table. A PivotTable filled straight from a query is followed too, and a link's details name the query and its place, such as `Power Query “Sales” at A1`. For `.xlsx` and `.xlsm` files.
 - **Problems checks charts and dropdown lists.** A chart, PivotTable, dropdown list or conditional format that reads deleted cells (`#REF!`), or fills itself through an INDIRECT that can't be followed, is listed under **Problems** with its name and place.
@@ -39,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **No Hide button that does nothing.** The details of a file that isn't loaded offered **Hide workbook**, which had no effect.
 - **Backspace and Delete no longer take a sheet off the graph.** With a sheet picked, either key removed it and its links until the page was loaded again. The graph now always shows what the files hold.
 - **The keyboard gets around the graph.** Tab stopped at every link, hundreds on a big model, before it reached a sheet or a button, and a sheet showed no sign of being reached. Tab now goes to the tools and then from sheet to sheet, with a ring around the one you are on, and a screen reader says its name, its file and what it reads and feeds. Enter opens its details.
 - **The canvas moves wherever you drag it.** A drag that happened to begin on a link did nothing, and on a full graph links are nearly everywhere.

@@ -2,7 +2,7 @@ import Dagre from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { AccessObject, WorkbookFile, EdgeReference, SheetReference, SheetWorkload, NamedRange } from '../types';
 import { WHOLE_SHEET, structuredRanges } from './cellGraph';
-import { EXCEL_EXT_RE } from './fileKinds';
+import { EXCEL_EXT_RE, isFolder } from './fileKinds';
 import { islandsLayout, pushTo } from './islands';
 import { distinguishingNames } from './names';
 
@@ -41,6 +41,8 @@ export type NodeData = {
   nameHint?: string;
   /** Set on a file that isn't loaded when it shares an island with others that the same workbooks use. */
   shelf?: string;
+  /** For a folder that a query reads: where it is. */
+  folder?: string;
   [key: string]: unknown;
 };
 
@@ -328,7 +330,9 @@ export function connectSheets(
           const fallbackWorkbookName = uploadedTargets[0]?.originalName ?? ref.targetWorkbook ?? wb.originalName;
           const dataSourceId = fileNodeId(fallbackWorkbookName);
           if (!nodesMap.has(dataSourceId)) {
-            nodesMap.set(dataSourceId, makeFileNode(dataSourceId, fallbackWorkbookName));
+            const node = makeFileNode(dataSourceId, fallbackWorkbookName);
+            if (isFolder(fallbackWorkbookName)) node.data.folder = wb.linkTargets?.find(({ file }) => file === fallbackWorkbookName)?.path ?? fallbackWorkbookName;
+            nodesMap.set(dataSourceId, node);
           }
           if (dataSourceId !== consumerId) {
             dataSourceIds.push(dataSourceId);
@@ -419,7 +423,7 @@ function addShelves(nodes: Map<string, Node<NodeData>>, edges: Iterable<Pick<Edg
   for (const { data } of nodes.values()) inFile.set(data.workbookName, (inFile.get(data.workbookName) ?? 0) + 1);
   // A file with names or tables of its own on the graph keeps its island for them
   const users = new Map<string, Set<string>>();
-  for (const [id, { data }] of nodes) if (data.isFileNode && data.isExternal && inFile.get(data.workbookName) === 1) users.set(id, new Set());
+  for (const [id, { data }] of nodes) if (data.isFileNode && data.isExternal && data.folder === undefined && inFile.get(data.workbookName) === 1) users.set(id, new Set());
   for (const { source, target } of edges) {
     users.get(source)?.add(nodes.get(target)!.data.workbookName);
     users.get(target)?.add(nodes.get(source)!.data.workbookName);
@@ -685,7 +689,7 @@ function makeSheetNode(id: string, workbookName: string, sheetName: string, work
 }
 
 function makeFileNode(id: string, workbookName: string, isExternal = true, sheetCount?: number): Node<NodeData> {
-  const displayName = stripExcelExt(workbookName);
+  const displayName = stripExcelExt(workbookName).replace(/[\\/]$/, '');
   return {
     id,
     type: 'sheet',

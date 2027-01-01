@@ -482,6 +482,11 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
         const file = fileOf({ tokens: tokens.slice(i, end), scope });
         if (file) addFile({ ...file.target, kind: 'file', item: '' });
       }
+      if (token.word && FOLDERS.includes(token.text)) {
+        const [path] = folderOf({ tokens: tokens.slice(i, end), scope }) ?? [];
+        const folder = path && folderName(texts(path));
+        if (folder) addFile({ ...folder, kind: 'file', item: '' });
+      }
       const named = lookUp(token.text, scope);
       if (named) reached.add(named);
     }
@@ -507,6 +512,16 @@ function partOf(file: string, item: string, kind: string | undefined): Pick<File
 
 /** Names of files that queries read, told from those of pages and folders. */
 const isDataFile = (name: string) => EXCEL_EXT_RE.test(name) || ACCESS_EXT_RE.test(name) || /\.(?:csv|txt|json|xml)$/i.test(name);
+
+/** The folder or SharePoint site a path ends in, with a slash after its name. */
+function folderName(path: (string | null)[]): LinkTarget | null {
+  const known = path.lastIndexOf(null) + 1;
+  const end = path.slice(known).join('').replace(/[\\/]+$/, '');
+  const found = fileName([...path.slice(0, known), end], false);
+  if (!found) return null;
+  const web = /^https?:/i.test(found.path);
+  return { file: `${web ? decodeUriSafe(found.file) : found.file}${web ? '/' : '\\'}`, path: found.path };
+}
 
 /** The file a path or web address ends in. Its folder need not be known, so one unknown part may come first. */
 function fileName(path: (string | null)[], web: boolean): LinkTarget | null {

@@ -8,6 +8,7 @@ import { circularLabel, type CircularCell, type CircularResult } from './circula
 import { compactBoxes, groupFormulas } from './formulaGroups';
 import { workbooksNamed } from './graph';
 import { pushTo } from './islands';
+import { isFolder } from './fileKinds';
 import { csvField } from './linksCsv';
 import { maskStringLiterals } from './formulaText';
 import { parseAddress } from './shiftFormula';
@@ -109,7 +110,8 @@ export function findProblems(workbooks: readonly WorkbookFile[], circular: Circu
       // Links to files that aren't loaded: one row per file this sheet reads
       const missing = new Map<string, { file: string; count: number; cell: string; formula: string }>();
       for (const ref of sheet.references) {
-        if (!ref.targetWorkbook) continue;
+        // A folder is no file to load
+        if (!ref.targetWorkbook || isFolder(ref.targetWorkbook)) continue;
         const targets = workbooksNamed(workbooks, ref.targetWorkbook);
         if (targets.length > 0) {
           for (const t of targets) if (t !== wb) linked.get(wb)!.add(t);

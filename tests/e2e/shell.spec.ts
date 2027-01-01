@@ -105,6 +105,16 @@ test('E2E-134: the graph works with the keyboard', async ({ page }) => {
   expect(label).toMatch(/^.+, finance-model\.xlsx, (No formulas|[\d,]+ formulas?), reads \d+, feeds \d+$/)
   await expect(page.locator('.react-flow__node:focus-visible [data-testid="sheet-node"]')).toHaveCSS('outline-style', 'solid')
 
+  // Also on a sheet that a search has faded
+  await page.keyboard.press('/')
+  await page.keyboard.type('Summary')
+  const other = page.locator('.react-flow__node').filter({ hasNotText: 'Summary' }).first()
+  await expect(other).not.toHaveCSS('opacity', '1')
+  await other.focus()
+  await expect(other).toHaveCSS('opacity', '1')
+  await page.getByTestId('search-bar').locator('input').fill('')
+  await page.locator('.react-flow__node').first().focus()
+
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('detail-panel')).toContainText(label.split(',')[0])
   for (const key of ['Backspace', 'Delete']) await page.keyboard.press(key)

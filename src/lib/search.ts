@@ -118,8 +118,8 @@ export function searchModel(workbooks: readonly WorkbookFile[], nodes: readonly 
   const firstOf = (...lists: string[][]) => lists.find((ids) => ids.length > 0) ?? [];
 
   for (const { id, data } of sheetNodes) {
-    if (data.isFileNode) add({ key: id, kind: 'file', label: data.workbookName, detail: data.folder ?? 'Not loaded', nodeIds: [id] });
-    else add({ key: id, kind: 'sheet', label: data.sheetName, detail: data.isExternal ? `${data.workbookName} (not loaded)` : data.workbookName, nodeIds: [id] });
+    if (data.isFileNode) add({ key: id, kind: 'file', label: data.folder === undefined ? data.workbookName : data.label, detail: data.folder ?? 'Not loaded', nodeIds: [id] });
+    else add({ key: id, kind: 'sheet', label: data.sheetName, detail: data.isExternal ? `${data.workbookName} (not in the file)` : data.workbookName, nodeIds: [id] });
   }
   for (const wb of workbooks) {
     const count = wb.sheets.length;

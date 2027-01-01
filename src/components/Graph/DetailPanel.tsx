@@ -570,8 +570,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
 /** What the selected node is. */
 function nodeTitle(data: NodeData): string {
   if (data.access) return accessLabel(data.access);
-  if (data.isTable) return 'Table';
-  if (data.isNamedRange) return 'Named range';
+  if (data.isTable || data.isNamedRange) return `${data.isTable ? 'Table' : 'Named range'}${data.isExternal ? ' in a file not loaded' : ''}`;
   if (data.folder !== undefined) return 'Folder that a query reads';
   if (data.isFileNode) return data.isExternal ? 'File not loaded' : 'Workbook';
   return data.isExternal ? 'Sheet not in the file' : 'Sheet';

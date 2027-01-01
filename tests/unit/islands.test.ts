@@ -459,9 +459,9 @@ describe('files not loaded that the same workbooks use', () => {
     expect(named([workbook('Model.xlsx', { Inputs: uses('a.xlsx', 'b.xlsx') })]).map((i) => i.title)).toEqual(['a.xlsx', 'b.xlsx', 'Model.xlsx'])
   })
 
-  it('go by their whole name only where two would read the same', () => {
+  it('go by their whole names where two would read the same', () => {
     const { nodes } = buildGraph([workbook('Model.xlsx', { Inputs: uses('Rates.xlsx', 'rates.xlsm', 'Costs.xlsx') })])
-    expect(nodes.filter((n) => n.data.shelf).map((n) => n.data.label)).toEqual(['Rates.xlsx', 'rates.xlsm', 'Costs'])
+    expect(nodes.filter((n) => n.data.shelf).map((n) => n.data.label)).toEqual(['Rates.xlsx', 'rates.xlsm', 'Costs.xlsx'])
   })
 
   it('stand apart from those that other workbooks use', () => {

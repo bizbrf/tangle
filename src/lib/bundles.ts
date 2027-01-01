@@ -281,8 +281,8 @@ function fan(sheet: Rect, end: Point, axis: 'x' | 'y', way: number): Curve[] {
 
 /** The air a link keeps from a sheet it passes. */
 const AIR = 4;
-/** Points looked at along each curve. */
-const SAMPLES = 24;
+/** At most this far between the points looked at along a curve: less than the height of a sheet, so none is missed. */
+const FAN_STEP = 30;
 /** Links times sheets. In a bigger graph no link can be followed by eye anyway, and looking for its way takes too long. */
 const MAX_PAIRS = 20_000;
 
@@ -292,11 +292,18 @@ function pointOn([a, b, c, d]: Curve, t: number): Point {
   return { x: mix('x'), y: mix('y') };
 }
 
+/** Points along a curve, at most `FAN_STEP` apart. A curve never moves faster than three times its longest leg. */
+function pointsOn(c: Curve): Point[] {
+  const longest = Math.max(...[1, 2, 3].map((i) => Math.hypot(c[i].x - c[i - 1].x, c[i].y - c[i - 1].y)));
+  const steps = Math.max(8, Math.ceil((3 * longest) / FAN_STEP));
+  return Array.from({ length: steps + 1 }, (_, i) => pointOn(c, i / steps));
+}
+
 /** Straight there when nothing is in the way; else the one of the `FANS` that passes behind the fewest other sheets in the island, and the shortest of those. */
 function clearestFan(sheet: Rect, end: Point, axis: 'x' | 'y', others: Rect[]): number {
   let best = 0, fewest = Infinity, shortest = Infinity;
   for (let way = 0; way < FANS.length; way++) {
-    const points = fan(sheet, end, axis, way).flatMap((c) => Array.from({ length: SAMPLES + 1 }, (_, i) => pointOn(c, i / SAMPLES)));
+    const points = fan(sheet, end, axis, way).flatMap(pointsOn);
     const behind = others.filter((r) => points.some((p) => p.x > r.x - AIR && p.x < r.x + r.width + AIR && p.y > r.y - AIR && p.y < r.y + r.height + AIR)).length;
     if (way === 0 && behind === 0) return 0;
     const length = points.reduce((sum, p, i) => sum + (i ? Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) : 0), 0);

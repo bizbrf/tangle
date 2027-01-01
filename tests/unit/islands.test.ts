@@ -443,6 +443,32 @@ describe('layoutScore', () => {
   })
 })
 
+describe('files not loaded that the same workbooks use', () => {
+  /** A formula that reads a file, without naming a sheet of it. */
+  const uses = (...files: string[]) => files.map((file) => ref(file, ''))
+  const named = (books: WorkbookFile[]) => {
+    const { nodes, edges } = buildGraph(books)
+    return islandBounds(islandsLayout(nodes, edges), edges, size).map(({ title, note, external }) => ({ title, note, external }))
+  }
+
+  it('share an island from three on', () => {
+    expect(named([workbook('Model.xlsx', { Inputs: uses('a.xlsx', 'b.xlsx'), Costs: uses('c.xlsx') })])).toEqual([
+      { title: 'Files not loaded', note: '3 files', external: true },
+      { title: 'Model.xlsx', note: '2 sheets', external: false },
+    ])
+    expect(named([workbook('Model.xlsx', { Inputs: uses('a.xlsx', 'b.xlsx') })]).map((i) => i.title)).toEqual(['a.xlsx', 'b.xlsx', 'Model.xlsx'])
+  })
+
+  it('stand apart from those that other workbooks use', () => {
+    const islands = named([
+      workbook('Model.xlsx', { Inputs: uses('a.xlsx', 'b.xlsx', 'c.xlsx', 'both.xlsx') }),
+      workbook('Report.xlsx', { Summary: uses('d.xlsx', 'e.xlsx', 'f.xlsx', 'both.xlsx') }),
+    ])
+    expect(islands.filter((i) => i.title === 'Files not loaded').map((i) => i.note)).toEqual(['3 files', '3 files'])
+    expect(islands).toContainEqual({ title: 'both.xlsx', note: 'not loaded', external: true })
+  })
+})
+
 describe('titleBox', () => {
   const island = { external: false, note: '3 sheets', x: 0, y: 0, height: 200 };
   const long = `${'Quarterly consolidation '.repeat(4)}.xlsx`;

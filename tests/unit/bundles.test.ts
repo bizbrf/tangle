@@ -162,8 +162,8 @@ describe('bundlePath', () => {
       const n = rest.trim().split(/\s+/).map(Number)
       const p = mark === 'C' ? [out.at(-1)!, ...[0, 2, 4].map((i) => ({ x: n[i], y: n[i + 1] }))] : null
       if (!p) { out.push({ x: n[0], y: n[1] }); continue }
-      for (let i = 1; i <= 40; i++) {
-        const t = i / 40, u = 1 - t
+      for (let i = 1; i <= 200; i++) {
+        const t = i / 200, u = 1 - t
         const mix = (axis: 'x' | 'y') => u ** 3 * p[0][axis] + 3 * u * u * t * p[1][axis] + 3 * u * t * t * p[2][axis] + t ** 3 * p[3][axis]
         out.push({ x: mix('x'), y: mix('y') })
       }
@@ -199,6 +199,14 @@ describe('bundlePath', () => {
       }
       expect([...trunks.values()].some((t) => t.fans), name).toBe(true)
     }
+  })
+
+  it('sees the sheets in the way on a long run to the edge', () => {
+    // From the top of a tall island down to its edge, past a sheet at either end of the way
+    const nodes = [node('A', '0', 50, 50), node('A', 'near', 50, 112), node('A', 'far', 50, 1942), node('A', '1', 200, 50), node('A', '2', 350, 50), ...sheets('B', 0, 2300)]
+    const trunk = bundleLinks(nodes, links('A', 'B'), [island('A', 0, 0, 500, 2000), island('B', 0, 2300)]).get('A::0>B::0')!
+    const { ends } = bundlePath({ ...nodes[0].position, ...size }, { ...nodes[5].position, ...size }, trunk)
+    for (const other of [nodes[1], nodes[2]]) expect(behind(ends, other), other.id).toBe(false)
   })
 
   it('goes straight where no sheet is in the way, and in a graph too big to follow', () => {

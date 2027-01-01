@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Backspace and Delete no longer take a sheet off the graph.** With a sheet picked, either key removed it and its links until the page was loaded again. The graph now always shows what the files hold.
+- **The keyboard gets around the graph.** Tab stopped at every link, hundreds on a big model, before it reached a sheet or a button, and a sheet showed no sign of being reached. Tab now goes to the tools and then from sheet to sheet, with a ring around the one you are on, and a screen reader says its name, its file and what it reads and feeds. Enter opens its details.
 - **The canvas moves wherever you drag it.** A drag that happened to begin on a link did nothing, and on a full graph links are nearly everywhere.
 - **Old .xls files with a name for a number open.** A name set to a whole number or TRUE, such as `Months` = 12 or the ones the Solver leaves behind, made the whole file fail to open.
 - **Links go beside a workbook, not through it.** A link to a file further away ran straight through the workbooks in between, as if it read their sheets. On a busy graph it now takes the gap beside them, and the links of one workbook share that line and branch off to each file, so a consolidation of 25 files reads like a tree.

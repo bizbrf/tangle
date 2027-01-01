@@ -27,6 +27,8 @@ export interface Problem {
   /** What the pane's row says in place of `detail`, where the heading above it already says the rest. */
   note?: string;
   formula?: string;
+  /** The file that isn't loaded, the references to it on the sheet, and where it was when the workbook was saved. */
+  missing?: { file: string; count: number; path?: string };
   /** The cells of a circular reference, each reading the next. */
   loop?: CircularCell[];
 }
@@ -120,10 +122,12 @@ export function findProblems(workbooks: readonly WorkbookFile[], circular: Circu
         else missing.set(ref.targetWorkbook.toLowerCase(), { file: ref.targetWorkbook, count: 1, cell: ref.sourceCell, formula: ref.formula });
       }
       for (const { file, count, cell, formula } of missing.values()) {
-        const path = storedPath(wb, file);
+        const stored = storedPath(wb, file);
+        const path = stored === file ? undefined : stored;
         out['missing-file'].push({
           kind: 'missing-file', workbook: wb.name, sheet: sheet.sheetName, cell, formula,
-          detail: `Reads ${file} (${plural(count, 'reference')})${path && path !== file ? `, stored as ${path}` : ''}`,
+          detail: `Reads ${file} (${plural(count, 'reference')})${path ? `, stored as ${path}` : ''}`,
+          missing: { file, count, ...(path ? { path } : {}) },
         });
       }
     }
@@ -145,11 +149,11 @@ export function findProblems(workbooks: readonly WorkbookFile[], circular: Circu
   return PROBLEM_KIND_ORDER.flatMap((kind) => out[kind]);
 }
 
-/** A row of the pane: a problem, or a range of cells whose formula, one copied across them, has it. For circular references, a range where one loop repeats. */
+/** A row of the pane: a problem, or a range of cells whose formula, one copied across them, has it. For circular references, a range where one loop repeats; for a file that isn't loaded, all sheets that read it. */
 export interface ProblemRow {
   /** For a range, as its first cell has it, with the range as its `cell`. */
   problem: Problem;
-  /** How many cells, or loops, the row stands for. */
+  /** How many cells, loops or sheets the row stands for. */
   count: number;
 }
 
@@ -178,9 +182,30 @@ function loopRows(problems: readonly Problem[]): ProblemRow[] {
   }));
 }
 
+/** Sheets named in the row of a file that isn't loaded. */
+const READERS = 3;
+
+/** The rows for files that aren't loaded: each once, with the sheets that read it, since it is the file that has to be found. */
+function missingRows(problems: readonly Problem[]): ProblemRow[] {
+  const files = new Map<string, Problem[]>();
+  for (const p of problems) pushTo(files, p.missing!.file.toLowerCase(), p);
+  return [...files.values()].map((readers) => {
+    const [first] = readers;
+    const inOne = readers.every(({ workbook }) => workbook === first.workbook);
+    const names = readers.slice(0, READERS).map((p) => (inOne ? p.sheet : `${p.workbook} › ${p.sheet}`));
+    const more = readers.length - names.length;
+    const last = more > 0 ? `${more} more` : names.length > 1 ? names.pop()! : '';
+    const by = `Read by ${names.join(', ')}${last && ` and ${last}`}${inOne ? ` in ${first.workbook}` : ''}`;
+    const path = readers.find(({ missing }) => missing!.path)?.missing!.path;
+    const references = readers.reduce((sum, { missing }) => sum + missing!.count, 0);
+    return { problem: { ...first, note: `${by} (${plural(references, 'reference')})${path ? `. It was at ${path}` : ''}` }, count: readers.length };
+  });
+}
+
 /** The rows for problems of one kind. A formula filled down a column is one row; the CSV has one for each cell. */
 export function problemRows(problems: readonly Problem[]): ProblemRow[] {
   if (problems.length > 0 && problems.every((p) => p.loop)) return loopRows(problems);
+  if (problems.length > 0 && problems.every((p) => p.missing)) return missingRows(problems);
   const inCell = (p: Problem) => (p.kind === 'broken' || p.kind === 'indirect') && parseAddress(p.cell) !== null && p.formula !== undefined;
   const sheetOf = (p: Problem) => `${p.workbook}\u0000${p.sheet}`;
   const bySheet = new Map<string, Problem[]>();

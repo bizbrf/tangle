@@ -39,13 +39,13 @@ export function ProblemsPanel({ problems, hiddenCount = 0, onClose, onExport, on
           warn={ERRORS.has(kind)}
           count={problems.filter((p) => p.kind === kind).length}
           rows={problemRows(problems.filter((p) => p.kind === kind)).map(({ problem: p, count }) => ({
-            text: problemPlace(p),
+            text: p.missing?.file ?? problemPlace(p),
             title: p.formula ? `=${p.formula}` : undefined,
             onClick: p.sheet ? () => onOpenSheet(p.workbook, p.sheet, parseAddress(p.cell.split(':')[0]) ? p.cell : '') : undefined,
             note: kind !== 'unchecked' && (
               <div style={{ ...noteStyle, ...(p.note?.startsWith('=') ? formulaStyle : {}) }}>{p.note ?? p.detail}</div>
             ),
-            aside: count > 1 ? `${count.toLocaleString()} ${kind === 'circular' ? 'loops' : 'cells'}` : undefined,
+            aside: count > 1 && !p.missing ? `${count.toLocaleString()} ${kind === 'circular' ? 'loops' : 'cells'}` : undefined,
           }))}
         />
       ))}

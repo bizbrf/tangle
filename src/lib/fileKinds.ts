@@ -48,7 +48,7 @@ export const lockedFile = (fileName: string) => new UnreadableFileError(
   `needs a password to open. Save a copy without one in ${isAccessFile(fileName) ? 'Access' : 'Excel'} and add that.`,
 );
 
-/** Whether a query reads a whole folder, named with a slash at its end as no file is: `Packs\`. */
+/** Whether a query reads a whole folder, named with a slash at its end as no file is: `C:\Packs\`. */
 export const isFolder = (name: string): boolean => /[\\/]$/.test(name);
 
 /** The file name at the end of a Windows or Unix path. */

@@ -2,7 +2,7 @@ import Dagre from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { AccessObject, WorkbookFile, EdgeReference, SheetReference, SheetWorkload, NamedRange } from '../types';
 import { WHOLE_SHEET, structuredRanges } from './cellGraph';
-import { EXCEL_EXT_RE, isFolder } from './fileKinds';
+import { EXCEL_EXT_RE, baseName, isFolder } from './fileKinds';
 import { islandsLayout, pushTo } from './islands';
 import { distinguishingNames } from './names';
 
@@ -330,9 +330,7 @@ export function connectSheets(
           const fallbackWorkbookName = uploadedTargets[0]?.originalName ?? ref.targetWorkbook ?? wb.originalName;
           const dataSourceId = fileNodeId(fallbackWorkbookName);
           if (!nodesMap.has(dataSourceId)) {
-            const node = makeFileNode(dataSourceId, fallbackWorkbookName);
-            if (isFolder(fallbackWorkbookName)) node.data.folder = wb.linkTargets?.find(({ file }) => file === fallbackWorkbookName)?.path ?? fallbackWorkbookName;
-            nodesMap.set(dataSourceId, node);
+            nodesMap.set(dataSourceId, makeFileNode(dataSourceId, fallbackWorkbookName));
           }
           if (dataSourceId !== consumerId) {
             dataSourceIds.push(dataSourceId);
@@ -688,12 +686,13 @@ function makeSheetNode(id: string, workbookName: string, sheetName: string, work
 }
 
 function makeFileNode(id: string, workbookName: string, isExternal = true, sheetCount?: number): Node<NodeData> {
-  const displayName = stripExcelExt(workbookName).replace(/[\\/]$/, '');
+  const folder = isFolder(workbookName);
+  const displayName = folder ? baseName(workbookName) : stripExcelExt(workbookName);
   return {
     id,
     type: 'sheet',
     position: { x: 0, y: 0 },
-    data: { label: displayName, workbookName, sheetName: displayName, sheetCount, isExternal, isFileNode: true, isNamedRange: false, isTable: false, outgoingCount: 0, incomingCount: 0, workload: null },
+    data: { label: displayName, workbookName, sheetName: displayName, sheetCount, isExternal, isFileNode: true, isNamedRange: false, isTable: false, outgoingCount: 0, incomingCount: 0, workload: null, ...(folder ? { folder: workbookName.slice(0, -1) } : {}) },
   };
 }
 

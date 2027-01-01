@@ -222,16 +222,16 @@ describe('what M code reads', () => {
 
   it('names a folder whose files are combined', () => {
     const read = (code: string) => queryReads(query(code))('Q')!.files
-    const packs = { file: 'Packs\\', path: 'C:\\Finance\\Packs', kind: 'file', item: '' }
+    const packs = { file: 'C:\\Finance\\Packs\\', path: 'C:\\Finance\\Packs', kind: 'file', item: '' }
     expect(read('let Source = Folder.Files("C:\\Finance\\Packs\\"), T = Table.SelectRows(Source, each [Extension] = ".xlsx") in T')).toEqual([{ ...packs }])
     expect(read('SharePoint.Files("https://contoso.sharepoint.com/sites/Group%20Finance/", [ApiVersion = 15])'))
-      .toEqual([{ file: 'Group Finance/', path: 'https://contoso.sharepoint.com/sites/Group%20Finance', kind: 'file', item: '' }])
+      .toEqual([{ file: 'https://contoso.sharepoint.com/sites/Group Finance/', path: 'https://contoso.sharepoint.com/sites/Group Finance', kind: 'file', item: '' }])
     expect(files(query('Folder.Files(Excel.CurrentWorkbook(){[Name="Root"]}[Content]{0}[Column1] & "\\Packs")'))).toEqual(['Packs\\|file'])
     // What Excel writes when it combines files: a sample file beside the function that opens each
     const code = `section Section1; shared #"Sample File" = let Source = Folder.Files("C:\\Packs"), N = Source{0}[Content] in N;
       shared #"Transform File" = (Parameter1) => let Source = Excel.Workbook(Parameter1, null, true), S = Source{[Item="TB",Kind="Sheet"]}[Data] in S;
       shared Q = let Source = Folder.Files("C:\\Packs"), A = Table.AddColumn(Source, "Transform File", each #"Transform File"([Content])), E = Table.ExpandTableColumn(A, "Transform File", Table.ColumnNames(#"Transform File"(#"Sample File"))) in E;`
-    expect(files(code)).toEqual(['Packs\\|file'])
+    expect(files(code)).toEqual(['C:\\Packs\\|file'])
     // Not where one file of it is picked, or where its name isn't known
     expect(files(query('Folder.Files("C:\\Packs"){[Name="Jan.csv"]}[Content]'))).toEqual(['Jan.csv|file'])
     expect(files(query('Folder.Files(Excel.CurrentWorkbook(){[Name="Root"]}[Content]{0}[Column1])'))).toEqual([])
@@ -290,6 +290,13 @@ describe('a workbook filled by Power Query', () => {
     const { edges, nodes } = connectSheets([parse(book), parse(ledgerBook())])
     expect(edges.map((e) => e.source)).toEqual(['[file]Ledger.xlsx'])
     expect(nodes.map((n) => n.id)).not.toContain('Ledger.xlsx::')
+  })
+
+  it('keeps folders of the same name in two places apart', () => {
+    const book = new Book('Group.xlsx')
+    book.sheet('All').table({ topLeft: 'A1', name: 'All', columns: ['A'], rows: [[1]] })
+    addQueries(book, query('Table.Combine({Folder.Files("C:\\North\\Data"), Folder.Files("C:\\South\\Data")})'), ['Q'], { table1: 'Q' })
+    expect(connectSheets([parse(book)]).nodes.flatMap(({ data }) => (data.folder ? [`${data.label} ${data.folder}`] : []))).toEqual(['Data C:\\North\\Data', 'Data C:\\South\\Data'])
   })
 
   it('draws a folder on its own, and as no file that is missing', () => {

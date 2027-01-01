@@ -513,14 +513,15 @@ function partOf(file: string, item: string, kind: string | undefined): Pick<File
 /** Names of files that queries read, told from those of pages and folders. */
 const isDataFile = (name: string) => EXCEL_EXT_RE.test(name) || ACCESS_EXT_RE.test(name) || /\.(?:csv|txt|json|xml)$/i.test(name);
 
-/** The folder or SharePoint site a path ends in, with a slash after its name. */
+/** The folder or SharePoint site a path names, with a slash at its end. By its whole path where that is known: two places can each have a `Data`. */
 function folderName(path: (string | null)[]): LinkTarget | null {
   const known = path.lastIndexOf(null) + 1;
   const end = path.slice(known).join('').replace(/[\\/]+$/, '');
   const found = fileName([...path.slice(0, known), end], false);
   if (!found) return null;
   const web = /^https?:/i.test(found.path);
-  return { file: `${web ? decodeUriSafe(found.file) : found.file}${web ? '/' : '\\'}`, path: found.path };
+  const place = web ? decodeUriSafe(found.path) : found.path;
+  return { file: `${place}${web ? '/' : '\\'}`, path: place };
 }
 
 /** The file a path or web address ends in. Its folder need not be known, so one unknown part may come first. */

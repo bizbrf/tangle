@@ -1,6 +1,6 @@
 // Power Query: which tables, sheets and files a workbook's queries read. Excel keeps the
-// queries as M code in a zip inside a customXml part (MS-QDEFF). Only what the code spells out is followed: a path typed
-// in, or built from texts and parameters, not one read from a cell.
+// queries as M code in a zip inside a customXml part (MS-QDEFF). Only what the code and the workbook spell out is followed:
+// a path typed in, read from a cell, or built from texts and parameters.
 
 import * as XLSX from 'xlsx';
 import type { LinkTarget } from '../types';
@@ -23,10 +23,14 @@ export interface QueryReads {
   files: FileRead[];
 }
 
+/** The cells of a table or name of the workbook, as a query sees them. A cell without a value is null. */
+export interface CellTable { columns: string[]; rows: (string | null)[][] }
+export type CellTables = (name: string) => CellTable | null;
+
 /** What each of the workbook's queries reads, by its name. Null for a workbook whose queries can't be read. */
-export function readPowerQueries(parts: WorkbookParts): ((name: string) => QueryReads | null) | null {
+export function readPowerQueries(parts: WorkbookParts, cells?: CellTables): ((name: string) => QueryReads | null) | null {
   const code = sectionCode(parts);
-  return code ? queryReads(code) : null;
+  return code ? queryReads(code, cells) : null;
 }
 
 /** The M code of all queries, from the part that holds them. */
@@ -125,6 +129,13 @@ function expressionEnd(tokens: Token[], at: number): number {
   return end;
 }
 
+/** Whether `{[Name="Jan"]}` begins at `at`. */
+const isRecordPick = (tokens: Token[], at: number | undefined) => at !== undefined && isMark(tokens[at], '{') && isMark(tokens[at + 1], '[');
+/** Whether `[name]` begins at `at`. */
+const isColumn = (tokens: Token[], at: number | undefined, name: string) => at !== undefined && isMark(tokens[at], '[') && columnAt(tokens, at) === name;
+/** The column that `[Sales Amount]` picks at `at`. */
+const columnAt = (tokens: Token[], at: number) => tokens.slice(at + 1, after(tokens, at) - 1).map(({ text }) => text).join(' ');
+
 /** The function `(a, optional b as text) as table => body` that opens at `at`: its parameters, and where the body begins. */
 function functionAt(tokens: Token[], at: number): { parameters: string[]; body: number } | null {
   if (!isMark(tokens[at], '(')) return null;
@@ -143,6 +154,12 @@ function assignment(tokens: Token[]): [string, Token[]] | null {
   return tokens[0]?.kind === 'name' && isMark(tokens[1], '=') ? [tokens[0].text, tokens.slice(2)] : null;
 }
 
+/** `Folder Path = value` in a record, where a name can have several words, as a pair, or null. */
+function field(tokens: Token[]): [string, Token[]] | null {
+  const at = tokens.findIndex((token) => isMark(token, '='));
+  return at > 0 ? [tokens.slice(0, at).map(({ text }) => text).join(' '), tokens.slice(at + 1)] : null;
+}
+
 /** The steps of a let expression, the parameters of a function or the queries of the workbook, and what is around them. */
 interface Scope { steps: Map<string, Expression>; around: Scope | null }
 
@@ -151,8 +168,31 @@ interface Expression { tokens: Token[]; scope: Scope }
 
 /** How many names and brackets an expression is followed through. */
 const MAX_DEPTH = 32;
-/** How many joins of texts one text is followed through; code can name itself. */
-const MAX_JOINS = 100;
+/** How many joins, cells and other steps one text is followed through; code can name itself. */
+const MAX_STEPS = 200;
+
+const THIS_BOOK = { book: 'this' };
+/** What an expression over the workbook's own cells gives: the workbook, one of its tables, a part of that, or a text. */
+type Value = typeof THIS_BOOK | { entry: string } | CellTable | { row: Map<string, string | null> } | { column: (string | null)[] } | string;
+
+/** Functions that give back the cells they are given. */
+const SAME_CELLS = ['Table.Buffer'];
+/** Types that leave a text as it is, and those that leave a whole number so. */
+const KEEPS_TEXT = new Set(['type text', 'type nullable text', 'Text.Type', 'type any', 'Any.Type']);
+const WHOLE_NUMBERS = new Set(['Int64.Type', 'type number', 'type nullable number', 'Number.Type']);
+/** Functions that list the files of a folder. */
+const FOLDERS = ['Folder.Files', 'Folder.Contents', 'SharePoint.Files', 'SharePoint.Contents'];
+
+/** The brackets that follow a name, a call or an expression in brackets at the start, `Source{0}[Path]`: where each begins. */
+function pickers(tokens: Token[], start: number): number[] {
+  const out: number[] = [];
+  let at = isMark(tokens[start], '(') ? after(tokens, start) : isMark(tokens[start + 1], '(') ? after(tokens, start + 1) : start + 1;
+  while (isMark(tokens[at], '{') || isMark(tokens[at], '[')) {
+    out.push(at);
+    at = after(tokens, at);
+  }
+  return out;
+}
 
 function lookUp(name: string, scope: Scope | null): Expression | undefined {
   for (let at = scope; at; at = at.around) {
@@ -163,7 +203,7 @@ function lookUp(name: string, scope: Scope | null): Expression | undefined {
 }
 
 /** What each query of a section reads, itself and through the queries it uses. */
-export function queryReads(code: string): (name: string) => QueryReads | null {
+export function queryReads(code: string, cells: CellTables = () => null): (name: string) => QueryReads | null {
   const queries: Scope = { steps: new Map(), around: null };
   for (const member of split(tokensOf(code), ';')) {
     const at = isMark(member[0], '[') ? after(member, 0) : 0; // a description
@@ -172,11 +212,11 @@ export function queryReads(code: string): (name: string) => QueryReads | null {
   }
   return (name) => {
     const query = queries.steps.get(name);
-    return query ? readsOf(query) : null;
+    return query ? readsOf(query, cells) : null;
   };
 }
 
-function readsOf(query: Expression): QueryReads {
+function readsOf(query: Expression, cells: CellTables): QueryReads {
   const local = new Set<string>();
   const files = new Map<string, FileRead>();
   const addFile = (read: FileRead) => files.set([read.file, read.kind, read.sheet ?? '', read.item].join('\u0000').toLowerCase(), read);
@@ -217,13 +257,95 @@ function readsOf(query: Expression): QueryReads {
     return isWord(tokens[0], name) && isMark(tokens[1], '(') && after(tokens, 1) === tokens.length ? split(tokens.slice(2, -1), ',') : null;
   }
 
-  /** A text, typed or joined from others; null in place of each part that isn't known. `left` is how many more joins to follow. */
-  function texts(from: Expression, left = { joins: MAX_JOINS }): (string | null)[] {
+  /** A text, typed, read from a cell or joined from others; null in place of each part that isn't known. `left` is how many more steps to follow. */
+  function texts(from: Expression, left = { steps: MAX_STEPS }): (string | null)[] {
     const { tokens, scope } = resolve(from);
-    if (tokens.length === 1 && tokens[0].kind === 'text') return [tokens[0].text];
+    const [same] = call(tokens, 'Text.From') ?? [];
+    if (same) return left.steps-- <= 0 ? [null] : texts({ tokens: same, scope }, left);
     const terms = split(tokens, '&');
-    if (terms.length < 2 || left.joins-- <= 0) return [null];
+    if (terms.length < 2) {
+      const value = valueOf({ tokens, scope }, left);
+      return [typeof value === 'string' ? value : null];
+    }
+    if (left.steps-- <= 0) return [null];
     return terms.flatMap((term) => texts({ tokens: term, scope }, left));
+  }
+
+  /** What an expression over the workbook's own cells gives, such as `Excel.CurrentWorkbook(){[Name="Settings"]}[Content]{0}[Path]`. */
+  function valueOf(from: Expression, left: { steps: number }): Value | null {
+    const { tokens, scope } = resolve(from);
+    if (tokens.length === 1) return tokens[0].kind === 'text' ? tokens[0].text : null;
+    if (left.steps-- <= 0) return null;
+    if (call(tokens, 'Excel.CurrentWorkbook')) return THIS_BOOK;
+    for (const name of SAME_CELLS) {
+      const [same] = call(tokens, name) ?? [];
+      if (same) return valueOf({ tokens: same, scope }, left);
+    }
+    const [table, types] = call(tokens, 'Table.TransformColumnTypes') ?? [];
+    if (types) {
+      const from = valueOf({ tokens: table, scope }, left);
+      return from !== null && typeof from !== 'string' && 'rows' in from ? converted(from, { tokens: types, scope }, left) : null;
+    }
+    const at = pickers(tokens, 0).pop();
+    if (at === undefined || after(tokens, at) !== tokens.length) return null;
+    const source = valueOf({ tokens: tokens.slice(0, at), scope }, left);
+    if (source === null || typeof source === 'string') return null;
+    if (isMark(tokens[at], '[')) {
+      const column = columnAt(tokens, at);
+      if ('entry' in source) return column === 'Content' ? cells(source.entry) : null;
+      if ('row' in source) return source.row.get(column) ?? null;
+      if (!('rows' in source)) return null;
+      const index = source.columns.indexOf(column);
+      return index < 0 ? null : { column: source.rows.map((row) => row[index]) };
+    }
+    if (isRecordPick(tokens, at)) {
+      const record = tokens.slice(at + 2, after(tokens, at + 1) - 1);
+      const fields = fieldsOf(record, scope, left);
+      if ('book' in source) {
+        const entry = fields.get('Name');
+        return entry ? { entry } : null;
+      }
+      // Without the value of every field it could be another row
+      if (!('rows' in source) || fields.size !== split(record, ',').length) return null;
+      const rows = source.rows.filter((each) => [...fields].every(([column, text]) => each[source.columns.indexOf(column)] === text));
+      // M takes exactly one; two that read the same can be a number and a text
+      return rows.length === 1 ? rowOf(source, rows[0]) : null;
+    }
+    const index = after(tokens, at) === at + 3 && tokens[at + 1].kind === 'mark' && /^\d+$/.test(tokens[at + 1].text) ? Number(tokens[at + 1].text) : -1;
+    if (index < 0) return null;
+    if ('column' in source) return source.column[index] ?? null;
+    return 'rows' in source && source.rows[index] ? rowOf(source, source.rows[index]) : null;
+  }
+
+  /** A table whose columns are given types, as `{{"Path", type text}, {"Year", Int64.Type}}`. Null when the code doesn't spell them out. */
+  function converted({ columns, rows }: CellTable, types: Expression, left: { steps: number }): CellTable | null {
+    const items = (from: Expression) => {
+      const { tokens, scope } = resolve(from);
+      return isMark(tokens[0], '{') && after(tokens, 0) === tokens.length ? split(tokens.slice(1, -1), ',').map((item) => ({ tokens: item, scope })) : null;
+    };
+    const list = items(types);
+    if (!list) return null;
+    const pairs = list.map(items);
+    const asText = new Map<number, (text: string) => boolean>();
+    // One column can stand without the outer braces
+    for (const pair of pairs.every((each) => each === null) && list.length === 2 ? [list] : pairs) {
+      const [name] = pair ? texts(pair[0], left) : [null];
+      if (!pair || name === null) return null;
+      const type = pair[1]?.tokens.map(({ text }) => text).join(' ');
+      if (KEEPS_TEXT.has(type)) continue;
+      // 001 becomes 1, and a date or an amount is written in another way
+      asText.set(columns.indexOf(name), WHOLE_NUMBERS.has(type) ? (text) => /^(?:0|-?[1-9]\d{0,14})$/.test(text) : () => false);
+    }
+    return { columns, rows: rows.map((row) => row.map((text, i) => (text === null || (asText.get(i)?.(text) ?? true) ? text : null))) };
+  }
+
+  /** The fields of `[Item="Sheet1", Kind="Sheet"]` whose text is known. */
+  function fieldsOf(record: Token[], scope: Scope, left?: { steps: number }): Map<string, string> {
+    return new Map(split(record, ',').flatMap((each) => {
+      const pair = field(each);
+      const value = pair ? texts({ tokens: pair[1], scope }, left) : [];
+      return pair && !value.includes(null) ? [[pair[0], value.join('')] as const] : [];
+    }));
   }
 
   /** The file an expression opens, and what it is given for that: a path or address, and options. */
@@ -231,11 +353,42 @@ function readsOf(query: Expression): QueryReads {
     const { tokens, scope } = resolve(from);
     const buffered = call(tokens, 'Binary.Buffer');
     if (buffered) return depth > MAX_DEPTH ? null : fileOf({ tokens: buffered[0], scope }, depth + 1);
+    const at = pickers(tokens, 0);
+    const record = at[at.length - 2];
+    if (isColumn(tokens, at[at.length - 1], 'Content') && isRecordPick(tokens, record)) {
+      return fileInFolder({ tokens: tokens.slice(0, record), scope }, tokens.slice(record + 2, after(tokens, record + 1) - 1), scope);
+    }
     const path = call(tokens, 'File.Contents');
     const address = path ? null : call(tokens, 'Web.Contents');
     const given = (path ?? address ?? []).map((argument) => ({ tokens: argument, scope }));
     const target = given.length > 0 ? fileName(texts(given[0]), address !== null) : null;
     return target && { target, given };
+  }
+
+  /** The files of a folder, or of a folder in it. What the function that lists them is given. */
+  function folderOf(from: Expression, depth = 0): Expression[] | null {
+    const { tokens, scope } = resolve(from);
+    const at = pickers(tokens, 0);
+    // A folder in a folder: Source{[Name="Packs"]}[Content]
+    if (at.length) {
+      const given = depth > MAX_DEPTH ? null : folderOf({ tokens: tokens.slice(0, at[0]), scope }, depth + 1);
+      return given && [...given, { tokens: tokens.slice(at[0]), scope }];
+    }
+    for (const name of FOLDERS) {
+      const given = call(tokens, name);
+      if (given) return given.map((argument) => ({ tokens: argument, scope }));
+    }
+    return null;
+  }
+
+  /** The file that `{[Name="Jan.xlsx"]}` picks from a folder. */
+  function fileInFolder(folder: Expression, record: Token[], scope: Scope): ReturnType<typeof fileOf> {
+    const fields = fieldsOf(record, scope);
+    const name = fields.get('Name');
+    const given = name && isDataFile(name) ? folderOf(folder) : null;
+    // The name can come from a cell too
+    const named = split(record, ',').flatMap((each) => { const pair = field(each); return pair ? [{ tokens: pair[1], scope }] : []; });
+    return name && given ? { target: { file: name, path: (fields.get('Folder Path') ?? '') + name }, given: [...given, ...named] } : null;
   }
 
   /** The workbook or database an expression opens: a file, or 'this' for the one the query is in. */
@@ -247,27 +400,33 @@ function readsOf(query: Expression): QueryReads {
     return opened ? { target: opened.target, given: [...opened.given, ...options] } : null;
   }
 
-  /** Notes the part of a book that `[Item="Sheet1",Kind="Sheet"]` picks, and says whether it could. */
+  /** Follows what a file is opened with: its path and options can come from a cell or a file of their own. Once each: code can name itself. */
+  function reach(expressions: Expression[]) {
+    for (const each of expressions) {
+      const [first] = each.tokens;
+      if (!first || given.has(first)) continue;
+      given.add(first);
+      reached.add(each);
+    }
+  }
+
+  /** Notes the part of a book, or the file of a folder, that `[Item="Sheet1",Kind="Sheet"]` picks, and says whether it could. */
   function pick(from: Expression, record: Token[]): boolean {
     const book = bookOf(from);
-    if (!book) return false;
-    const fields = new Map(split(record, ',').flatMap((field) => {
-      const pair = assignment(field);
-      const value = pair ? texts({ tokens: pair[1], scope: from.scope }) : [];
-      return pair && !value.includes(null) ? [[pair[0], value.join('')] as const] : [];
-    }));
+    if (!book) {
+      const file = fileInFolder(from, record, from.scope);
+      if (!file) return false;
+      addFile({ ...file.target, kind: 'file', item: '' });
+      reach(file.given);
+      return true;
+    }
+    const fields = fieldsOf(record, from.scope);
     const item = fields.get('Item') ?? fields.get('Name');
     if (!item) return false;
     if (book === 'this') local.add(item);
     else {
       addFile({ ...book.target, ...partOf(book.target.file, item, fields.get('Kind')) });
-      // The path and the options can come from a cell or a file of their own. Once each: code can name itself.
-      for (const each of book.given) {
-        const [first] = each.tokens;
-        if (!first || given.has(first)) continue;
-        given.add(first);
-        reached.add(each);
-      }
+      reach(book.given);
     }
     return true;
   }
@@ -275,9 +434,9 @@ function readsOf(query: Expression): QueryReads {
   // Only what the result is made from: M never works out a step that nothing uses
   const reached = new Set([query]);
   const given = new Set<Token>();
-  /** Whether `[Item="Sheet1"]` in braces follows at `end`, and picks a part of the book before it. */
-  const picked = (tokens: Token[], start: number, end: number, scope: Scope) => isMark(tokens[end], '{') && isMark(tokens[end + 1], '[')
-    && pick({ tokens: tokens.slice(start, end), scope }, tokens.slice(end + 2, after(tokens, end + 1) - 1));
+  /** Whether braces after the expression at `start`, `{[Item="Sheet1"]}`, pick a part of a book or a file of a folder. */
+  const picked = (tokens: Token[], start: number, scope: Scope) => pickers(tokens, start).some((at) => isRecordPick(tokens, at)
+    && pick({ tokens: tokens.slice(start, at), scope }, tokens.slice(at + 2, after(tokens, at + 1) - 1)));
   function walk({ tokens, scope }: Expression) {
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
@@ -301,7 +460,7 @@ function readsOf(query: Expression): QueryReads {
         continue;
       }
       // (Excel.CurrentWorkbook()){...}, but not the brackets of a call, which go with its name
-      if (isMark(token, '(') && !isCalled(tokens[i - 1]) && picked(tokens, i, after(tokens, i), scope)) {
+      if (isMark(token, '(') && !isCalled(tokens[i - 1]) && picked(tokens, i, scope)) {
         i = after(tokens, i) - 1;
         continue;
       }
@@ -315,7 +474,7 @@ function readsOf(query: Expression): QueryReads {
         continue;
       }
       const end = isMark(tokens[i + 1], '(') ? after(tokens, i + 1) : i + 1;
-      if (picked(tokens, i, end, scope)) {
+      if (picked(tokens, i, scope)) {
         i = end - 1; // only that part of it is read
         continue;
       }
@@ -331,6 +490,8 @@ function readsOf(query: Expression): QueryReads {
   return { local: [...local], files: [...files.values()] };
 }
 
+const rowOf = ({ columns }: CellTable, row: (string | null)[]) => ({ row: new Map(columns.map((column, i) => [column, row[i]])) });
+
 function partOf(file: string, item: string, kind: string | undefined): Pick<FileRead, 'kind' | 'item' | 'sheet'> {
   if (kind === 'Table') return { kind: 'table', item };
   // A sheet's own name comes as Sheet1!Rates
@@ -344,6 +505,9 @@ function partOf(file: string, item: string, kind: string | undefined): Pick<File
   return { kind: 'sheet', item: sheet };
 }
 
+/** Names of files that queries read, told from those of pages and folders. */
+const isDataFile = (name: string) => EXCEL_EXT_RE.test(name) || ACCESS_EXT_RE.test(name) || /\.(?:csv|txt|json|xml)$/i.test(name);
+
 /** The file a path or web address ends in. Its folder need not be known, so one unknown part may come first. */
 function fileName(path: (string | null)[], web: boolean): LinkTarget | null {
   const unknown = path.lastIndexOf(null);
@@ -353,6 +517,6 @@ function fileName(path: (string | null)[], web: boolean): LinkTarget | null {
   // The rest of a name whose start isn't known is no name: Region & " sales.xlsx"
   if (unknown !== -1 && !/[\\/]/.test(end) && (unknown > 0 || !/^[\p{L}\p{N}]/u.test(end))) return null;
   // A web address is often no file at all
-  if (web && !EXCEL_EXT_RE.test(name) && !ACCESS_EXT_RE.test(name) && !/\.(?:csv|txt|json|xml)$/i.test(name)) return null;
+  if (web && !isDataFile(name)) return null;
   return name ? { file: name, path: unknown === -1 ? path.join('') : name } : null;
 }

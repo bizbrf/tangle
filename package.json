@@ -47,7 +47,7 @@
   "dependencies": {
     "@dagrejs/dagre": "^2.0.4",
     "@tailwindcss/vite": "^4.3.5",
-    "@xyflow/react": "^12.10.1",
+    "@xyflow/react": "^13.1.0",
     "buffer": "^6.0.3",
     "html-to-image": "^1.11.13",
     "mdb-reader": "^3.2.2",

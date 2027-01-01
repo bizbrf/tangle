@@ -2,8 +2,8 @@ import Dagre from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { AccessObject, WorkbookFile, EdgeReference, SheetReference, SheetWorkload, NamedRange } from '../types';
 import { WHOLE_SHEET, structuredRanges } from './cellGraph';
-import { EXCEL_EXT_RE } from './fileKinds';
-import { islandsLayout } from './islands';
+import { EXCEL_EXT_RE, baseName, isFolder } from './fileKinds';
+import { islandsLayout, pushTo } from './islands';
 import { distinguishingNames } from './names';
 
 /** Strip any known Excel extension from a filename */
@@ -39,6 +39,10 @@ export type NodeData = {
    * its workbook's name that tells it apart (`DE01` for `TB_DE01_Q3.xlsx`).
    */
   nameHint?: string;
+  /** Set on a file that isn't loaded when it shares an island with others that the same workbooks use. */
+  shelf?: string;
+  /** For a folder that a query reads: where it is. */
+  folder?: string;
   [key: string]: unknown;
 };
 
@@ -70,6 +74,8 @@ const NODE_H = 88;
 // - Lowercase for case-insensitive comparison
 export function normWb(name: string): string {
   let n = name.normalize('NFC');
+  // C:\[Budget]\Packs\ is no workbook called Budget
+  if (isFolder(n)) return n.toLowerCase();
   // Extract from bracket notation if present
   const bracketMatch = n.match(/\[([^\]]+)\]/);
   if (bracketMatch) n = bracketMatch[1];
@@ -404,7 +410,36 @@ export function connectSheets(
   }
 
   addNameHints(nodesMap.values());
+  addShelves(nodesMap, edgesMap.values());
   return finalize(nodesMap, edgesMap);
+}
+
+/** Fewer files than this keep an island each. */
+const MIN_SHELF = 3;
+
+/** Puts the files that aren't loaded and that the same workbooks use together, so they don't each take the room of a workbook. */
+function addShelves(nodes: Map<string, Node<NodeData>>, edges: Iterable<Pick<Edge, 'source' | 'target'>>) {
+  const inFile = new Map<string, number>();
+  for (const { data } of nodes.values()) inFile.set(data.workbookName, (inFile.get(data.workbookName) ?? 0) + 1);
+  // A file with names or tables of its own on the graph keeps its island for them
+  const users = new Map<string, Set<string>>();
+  for (const [id, { data }] of nodes) if (data.isFileNode && data.isExternal && data.folder === undefined && inFile.get(data.workbookName) === 1) users.set(id, new Set());
+  for (const { source, target } of edges) {
+    users.get(source)?.add(nodes.get(target)!.data.workbookName);
+    users.get(target)?.add(nodes.get(source)!.data.workbookName);
+  }
+  const shelves = new Map<string, string[]>();
+  for (const [id, books] of users) pushTo(shelves, [...books].sort().join('\u0000'), id);
+  for (const [books, ids] of shelves) {
+    if (ids.length < MIN_SHELF) continue;
+    const files = ids.map((id) => nodes.get(id)!.data);
+    // No title above each tells `Rates.xlsx` from `Rates.xlsm` here
+    const alike = new Set(files.map(({ label }) => label.toLowerCase())).size < files.length;
+    for (const data of files) {
+      data.shelf = `\u0000files of ${books}`;
+      if (alike) data.label = data.workbookName;
+    }
+  }
 }
 
 /** Gives each sheet, name or table whose name another workbook also uses its `nameHint`. */
@@ -653,12 +688,13 @@ function makeSheetNode(id: string, workbookName: string, sheetName: string, work
 }
 
 function makeFileNode(id: string, workbookName: string, isExternal = true, sheetCount?: number): Node<NodeData> {
-  const displayName = stripExcelExt(workbookName);
+  const folder = isFolder(workbookName);
+  const displayName = folder ? baseName(workbookName) : stripExcelExt(workbookName);
   return {
     id,
     type: 'sheet',
     position: { x: 0, y: 0 },
-    data: { label: displayName, workbookName, sheetName: displayName, sheetCount, isExternal, isFileNode: true, isNamedRange: false, isTable: false, outgoingCount: 0, incomingCount: 0, workload: null },
+    data: { label: displayName, workbookName, sheetName: displayName, sheetCount, isExternal, isFileNode: true, isNamedRange: false, isTable: false, outgoingCount: 0, incomingCount: 0, workload: null, ...(folder ? { folder: workbookName.slice(0, -1) } : {}) },
   };
 }
 

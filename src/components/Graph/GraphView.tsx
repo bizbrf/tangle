@@ -23,7 +23,7 @@ import '@xyflow/react/dist/style.css';
 import { toPng } from 'html-to-image';
 
 import type { SheetReference, WorkbookFile } from '../../types';
-import { ARC_ROOM, CANVAS_ASPECT, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, PHONE_ASPECT, islandBounds, titleBox, type Island } from '../../lib/islands';
+import { ARC_ROOM, CANVAS_ASPECT, CAPSULE_H, CAPSULE_W, ISLAND_PAD, ISLAND_TITLE, PHONE_ASPECT, islandBounds, islandOf, titleBox, type Island } from '../../lib/islands';
 import { CARD_H, CARD_W, MIN_CARD_ZOOM, SheetCardContext, type SheetCardContextValue } from './sheetCard';
 import { pointerMoved } from './pointer';
 import { focusLayout, lanesOnTheWay, longestChainThrough, type FocusDepth, type FocusLayout } from '../../lib/focus';
@@ -36,6 +36,7 @@ import { C, alpha, displayName } from './constants';
 import { edgeStrokeWidth, edgeAccentColor, kindRecord } from './edge-helpers';
 import { WeightedEdge } from './WeightedEdge';
 import { SheetNode } from './SheetNode';
+import { spokenLabel } from './describeNode';
 import { DetailPanel } from './DetailPanel';
 import { Toolbar, ViewTabs, type LoopEntry, type ViewMode } from './Toolbar';
 import { statsWords } from './statsWords';
@@ -59,9 +60,12 @@ import { changedLinks, changedSheets, changesToCsv, type VersionChanges } from '
 import { findProblems, problemsToCsv } from '../../lib/problems';
 import { EDGE_KINDS } from './edge-helpers';
 import { findDetours } from './detours';
-import { viewportForBounds } from './fitViewport';
+import { fitMaxZoom, viewportForBounds } from './fitViewport';
 
 const nodeTypes = { sheet: SheetNode };
+/** What a screen reader says of a sheet after its name. */
+const SHEET_KEYS = 'Press Enter to open its details, and Escape to close them. The arrow keys then move it on the graph.';
+const ARIA_LABELS = { 'node.a11yDescription.default': SHEET_KEYS, 'node.a11yDescription.keyboardDisabled': SHEET_KEYS };
 /** React Flow keeps the canvas still under a drag that begins on an element of this class, and puts the class on every link too. Links cover much of the canvas, so a drag that begins on one moves it. Sheets carry a plain `nopan` for this. */
 const NO_PAN = 'nopan:not(.react-flow__edge)';
 
@@ -113,8 +117,6 @@ const HEADER_BOTTOM = 104;
 /** On a phone-sized window the header takes a second row, and the pane is a sheet over this share of the height. */
 const COMPACT_ROW = 40;
 const SHEET_SHARE = 0.44;
-/** Fitting a small graph stops at a little over actual size instead of filling the window. */
-const FIT_MAX_ZOOM = 1.25;
 /** Past this many links the graph counts as busy: links rest thin and light until a sheet is hovered or picked. */
 const BUSY_LINKS = 24;
 const BUSY_REST_WIDTH = 1.3;
@@ -167,14 +169,14 @@ function exportArea(viewport: HTMLElement, zoom: number): { x: number; y: number
 
 /** Workbook islands drawn under the nodes, in canvas coordinates. */
 function IslandLayer({ islands, dimmed }: { islands: Island[]; dimmed: Set<string> | null }) {
-  const fade = (workbookName: string): CSSProperties => ({ opacity: dimmed?.has(workbookName) ? 0.45 : 1, transition: 'opacity 0.25s' });
+  const fade = (id: string): CSSProperties => ({ opacity: dimmed?.has(id) ? 0.45 : 1, transition: 'opacity 0.25s' });
   return (
     <ViewportPortal>
       {islands.map((island) => (
         <section
-          key={island.workbookName}
+          key={island.id}
           data-testid="island"
-          aria-label={island.workbookName}
+          aria-label={island.title}
           style={{ position: 'absolute', left: island.x, top: island.y, width: island.width, height: island.height, pointerEvents: 'none' }}
         >
           {/* The island lies under the links and its title over them, so each fades on its own */}
@@ -185,14 +187,14 @@ function IslandLayer({ islands, dimmed }: { islands: Island[]; dimmed: Set<strin
               background: 'var(--tg-island)',
               border: island.external ? `1.5px dashed ${alpha(C.amber, 50)}` : `1px solid ${C.border}`,
               boxShadow: '0 20px 50px rgba(0,0,0,0.05)',
-              ...fade(island.workbookName),
+              ...fade(island.id),
             }}
           />
-          <div style={{ position: 'absolute', left: ISLAND_TITLE.left - 5, maxWidth: island.width - ISLAND_TITLE.left - 4, boxSizing: 'border-box', padding: '1px 5px', borderRadius: 6, top: 14, background: 'linear-gradient(var(--tg-island), var(--tg-island)), var(--tg-bg)', ...fade(island.workbookName), display: 'flex', alignItems: 'center', gap: ISLAND_TITLE.gap, fontSize: ISLAND_TITLE.fontSize, fontWeight: 600, color: C.textSecondary, whiteSpace: 'nowrap' }}>
+          <div style={{ position: 'absolute', left: ISLAND_TITLE.left - 5, maxWidth: island.width - ISLAND_TITLE.left - 4, boxSizing: 'border-box', padding: '1px 5px', borderRadius: 6, top: 14, background: 'linear-gradient(var(--tg-island), var(--tg-island)), var(--tg-bg)', ...fade(island.id), display: 'flex', alignItems: 'center', gap: ISLAND_TITLE.gap, fontSize: ISLAND_TITLE.fontSize, fontWeight: 600, color: C.textSecondary, whiteSpace: 'nowrap' }}>
             <svg width={ISLAND_TITLE.icon} height={ISLAND_TITLE.icon} viewBox="0 0 24 24" style={{ flexShrink: 0 }} fill="none" stroke={island.external ? C.amber : C.accent} strokeWidth={1.7} strokeLinejoin="round" aria-hidden="true">
-              <path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5" />
+              {island.folder ? <path d="M4 5h5l2 3h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /> : <><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5" /></>}
             </svg>
-            <span data-testid="island-name" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{island.workbookName}</span>
+            <span data-testid="island-name" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{island.title}</span>
             <span data-testid="island-note" style={{ flexShrink: 0, fontWeight: 400, color: C.textMuted }}>{island.note}</span>
           </div>
         </section>
@@ -369,7 +371,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       height,
       { top, right, bottom, left },
       minZoom,
-      Math.min(request.maxZoom ?? maxZoom, maxZoom),
+      Math.min(request.maxZoom ?? fitMaxZoom(width, height), maxZoom),
       request.showToY,
     );
     setViewport(viewport, { duration: request.duration });
@@ -386,7 +388,10 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
 
   // The graph for the current inputs, before any layout.
   const base = useMemo(
-    () => connectSheets(workbooks, hiddenFiles, showNamedRanges, showTables),
+    () => {
+      const { nodes, edges } = connectSheets(workbooks, hiddenFiles, showNamedRanges, showTables);
+      return { nodes: nodes.map((node) => ({ ...node, ariaLabel: spokenLabel(node.data) })), edges };
+    },
     [workbooks, hiddenFiles, showNamedRanges, showTables],
   );
 
@@ -635,7 +640,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     setEdges((current) => current.map((e) => (e.selected ? { ...e, selected: false } : e)));
     setViewMode('graph');
     requestAnimationFrame(() => {
-      fitView({ nodes: ids.map((id) => ({ id })), padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 400 });
+      fitView({ nodes: ids.map((id) => ({ id })), padding: paddingRef.current, duration: 400 });
     });
   }, [nodes, setNodes, setEdges, fitView]);
 
@@ -652,7 +657,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   const firstFitRef = useRef(false);
   useEffect(() => {
     fitEnabledRef.current = fitEnabled;
-    if (fitEnabled) fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 300 });
+    if (fitEnabled) fitView({ padding: paddingRef.current, duration: 300 });
   }, [fitEnabled, fitView]);
 
   // A message of several lines needs more room than a fit leaves
@@ -663,7 +668,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
 
   // Opening or closing the sidebar changes the free canvas; refit to it when auto-fit is on.
   useEffect(() => {
-    if (fitEnabledRef.current) fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 300 });
+    if (fitEnabledRef.current) fitView({ padding: paddingRef.current, duration: 300 });
   }, [canvasLeft, fitView]);
 
   // A resized window gets the same fit again, unless auto-fit is off or the user has moved the view since.
@@ -697,7 +702,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     const first = !firstFitRef.current;
     firstFitRef.current = base.nodes.length > 0;
     if (fitEnabledRef.current || first) {
-      fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: first ? 0 : 300 });
+      fitView({ padding: paddingRef.current, duration: first ? 0 : 300 });
     }
     // Reset selection & focus when graph data changes — intentional synchronization
     setSelectedNodes([]);
@@ -805,7 +810,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     });
     clearTimeout(reorganizeTimerRef.current);
     reorganizeTimerRef.current = setTimeout(() => {
-      fitView({ nodes: fitTo?.ids.map((id) => ({ id })), headingY: fitTo?.headingY, showToY: fitTo?.showToY, padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 350 });
+      fitView({ nodes: fitTo?.ids.map((id) => ({ id })), headingY: fitTo?.headingY, showToY: fitTo?.showToY, padding: paddingRef.current, duration: 350 });
       setNodes((current) =>
         current.map((n) => {
           const s = { ...(n.style ?? {}) } as Record<string, unknown>;
@@ -1180,8 +1185,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   // Islands whose sheets are all dimmed fade with them.
   const dimmedIslands = useMemo(() => {
     if (!emphasis) return null;
-    const lit = new Set(nodes.filter((n) => emphasis.nodeIds.has(n.id)).map((n) => n.data.workbookName));
-    return new Set(nodes.map((n) => n.data.workbookName).filter((name) => !lit.has(name)));
+    const lit = new Set(nodes.filter((n) => emphasis.nodeIds.has(n.id)).map(islandOf));
+    return new Set(nodes.map(islandOf).filter((name) => !lit.has(name)));
   }, [nodes, emphasis]);
 
   if (workbooks.length === 0) return <EmptyState />;
@@ -1210,77 +1215,6 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   return (
     <SheetCardContext.Provider value={sheetCard}>
     <div ref={canvasRef} style={{ flex: 1, position: 'relative', width: '100%', height: '100%', minWidth: 0, minHeight: 0 }}>
-      <ReactFlow
-        // Under the matrix the canvas is out of reach: no tabbing into hidden nodes.
-        inert={viewMode === 'matrix'}
-        aria-hidden={viewMode === 'matrix' || undefined}
-        nodes={styledNodes}
-        edges={styledEdges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        nodesConnectable={false}
-        onSelectionChange={onSelectionChange}
-        onPaneClick={onPaneClick}
-        onMove={onMove}
-        onNodeMouseMove={onNodeMouseMove}
-        onNodeMouseLeave={onNodeMouseLeave}
-        multiSelectionKeyCode="Shift"
-        noPanClassName={NO_PAN}
-        minZoom={0.15}
-        maxZoom={2.5}
-        style={{ width: '100%', height: '100%', background: C.bg }}
-        defaultEdgeOptions={defaultEdgeOptions}
-      >
-        <Background variant={BackgroundVariant.Dots} color={'var(--tg-canvas-pattern)'} gap={22} size={1} />
-        {islandsShown && <IslandLayer islands={islands} dimmed={dimmedIslands} />}
-        {focus && <FocusLabels labels={focus.labels} parked={focus.parked.size} />}
-        {/* Sheets further down than the strip at the bottom fade out, instead of showing cut off around it. Under the zoom buttons. */}
-        {focus && !(compact && paneOpen) && (
-          <div aria-hidden="true" data-testid="strip-fade" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: STRIP_FADE, zIndex: 4, pointerEvents: 'none', background: C.bg, maskImage: 'linear-gradient(to top, black 80%, transparent)', WebkitMaskImage: 'linear-gradient(to top, black 80%, transparent)' }} />
-        )}
-        {/* Over a phone's open sheet they would sit on the selected card; fingers pan and zoom there */}
-        {!(compact && paneOpen) && <Controls
-          position="bottom-right"
-          showInteractive={false}
-          showFitView={false}
-          onZoomIn={forgetFit}
-          onZoomOut={forgetFit}
-          style={{ right: paneRight ? paneRight + 12 : compact ? -4 : 4, bottom: compact ? -4 : 4, transition: 'right 0.3s' }}
-        >
-          <ControlButton
-            className="react-flow__controls-fitview"
-            onClick={() => fitView({ padding: viewPadding, maxZoom: FIT_MAX_ZOOM, duration: 300 })}
-            title="Fit view"
-            aria-label="Fit view"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" aria-hidden="true">
-              <path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" />
-            </svg>
-          </ControlButton>
-        </Controls>}
-      </ReactFlow>
-      {viewMode === 'matrix' && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 5, background: C.bg }}>
-          <MatrixView
-            nodes={base.nodes}
-            edges={styledEdges}
-            selectedEdgeId={selectedEdge?.id ?? null}
-            onSelectEdge={selectEdgeById}
-            emphasis={emphasis}
-            words={fileWords}
-            compact={compact}
-            pinHeading={!compact && !short}
-            style={{
-              position: 'absolute', top: Math.max(headerBottom, filterRowBottom + 8), bottom: compact ? paneBottom + 8 : noticeShown ? Math.max(LEGEND_ROOM, noticeHeight + NOTICE_MARGIN) : 16, left: canvasLeft,
-              right: paneRight ? paneRight + 32 : compact ? 8 : 16, transition: slide,
-            }}
-          />
-        </div>
-      )}
-
-
       {/* Sheets moved up under the header fade out, so the title stays readable */}
       {viewMode === 'graph' && (
         <div aria-hidden="true" data-testid="header-fade" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: headerBottom + 8, zIndex: 6, pointerEvents: 'none', background: C.bg, maskImage: 'linear-gradient(to bottom, black 60%, transparent)', WebkitMaskImage: 'linear-gradient(to bottom, black 60%, transparent)' }} />
@@ -1484,6 +1418,80 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
             />
           )}
         </aside>
+      )}
+
+      {/* Last, so Tab reaches the tools and the pane without passing every sheet first */}
+      <ReactFlow
+        // Under the matrix the canvas is out of reach: no tabbing into hidden nodes.
+        inert={viewMode === 'matrix'}
+        aria-hidden={viewMode === 'matrix' || undefined}
+        nodes={styledNodes}
+        edges={styledEdges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        nodesConnectable={false}
+        edgesFocusable={false} // a graph has hundreds; a sheet's details list its links
+        deleteKeyCode={null} // the graph shows what the files hold
+        ariaLabelConfig={ARIA_LABELS}
+        onSelectionChange={onSelectionChange}
+        onPaneClick={onPaneClick}
+        onMove={onMove}
+        onNodeMouseMove={onNodeMouseMove}
+        onNodeMouseLeave={onNodeMouseLeave}
+        multiSelectionKeyCode="Shift"
+        noPanClassName={NO_PAN}
+        minZoom={0.15}
+        maxZoom={2.5}
+        style={{ width: '100%', height: '100%', background: C.bg }}
+        defaultEdgeOptions={defaultEdgeOptions}
+      >
+        <Background variant={BackgroundVariant.Dots} color={'var(--tg-canvas-pattern)'} gap={22} size={1} />
+        {islandsShown && <IslandLayer islands={islands} dimmed={dimmedIslands} />}
+        {focus && <FocusLabels labels={focus.labels} parked={focus.parked.size} />}
+        {/* Sheets further down than the strip at the bottom fade out, instead of showing cut off around it. Under the zoom buttons. */}
+        {focus && !(compact && paneOpen) && (
+          <div aria-hidden="true" data-testid="strip-fade" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: STRIP_FADE, zIndex: 4, pointerEvents: 'none', background: C.bg, maskImage: 'linear-gradient(to top, black 80%, transparent)', WebkitMaskImage: 'linear-gradient(to top, black 80%, transparent)' }} />
+        )}
+        {/* Over a phone's open sheet they would sit on the selected card; fingers pan and zoom there */}
+        {!(compact && paneOpen) && <Controls
+          position="bottom-right"
+          showInteractive={false}
+          showFitView={false}
+          onZoomIn={forgetFit}
+          onZoomOut={forgetFit}
+          style={{ right: paneRight ? paneRight + 12 : compact ? -4 : 4, bottom: compact ? -4 : 4, transition: 'right 0.3s' }}
+        >
+          <ControlButton
+            className="react-flow__controls-fitview"
+            onClick={() => fitView({ padding: viewPadding, duration: 300 })}
+            title="Fit view"
+            aria-label="Fit view"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" aria-hidden="true">
+              <path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" />
+            </svg>
+          </ControlButton>
+        </Controls>}
+      </ReactFlow>
+      {viewMode === 'matrix' && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 5, background: C.bg }}>
+          <MatrixView
+            nodes={base.nodes}
+            edges={styledEdges}
+            selectedEdgeId={selectedEdge?.id ?? null}
+            onSelectEdge={selectEdgeById}
+            emphasis={emphasis}
+            words={fileWords}
+            compact={compact}
+            pinHeading={!compact && !short}
+            style={{
+              position: 'absolute', top: Math.max(headerBottom, filterRowBottom + 8), bottom: compact ? paneBottom + 8 : noticeShown ? Math.max(LEGEND_ROOM, noticeHeight + NOTICE_MARGIN) : 16, left: canvasLeft,
+              right: paneRight ? paneRight + 32 : compact ? 8 : 16, transition: slide,
+            }}
+          />
+        </div>
       )}
     </div>
     </SheetCardContext.Provider>

@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readdirSync } from 'node:fs'
+import { Book } from '../fixtures/models/xlsx-writer'
+import { addQueries, bytesOf } from '../fixtures/power-query/books'
 import { fixturePath, openViewOptions, uploadFiles, waitForNodes, waitForStill } from './helpers'
 
 test.beforeEach(async ({ page }) => {
@@ -13,6 +15,34 @@ test('E2E-50: each workbook gets an island', async ({ page }) => {
   await expect(page.getByTestId('island').filter({ hasText: 'cross-sheet.xlsx' })).toContainText('2 sheets')
   await expect(page.getByTestId('island').filter({ hasText: 'external-ref.xlsx' })).toContainText('1 sheet')
   await expect(page.getByTestId('island').filter({ hasText: 'not loaded' })).toHaveCount(1)
+})
+
+// E2E-135: Many files that aren't loaded share an island, so the workbook's own sheets stay readable.
+test('E2E-135: files not loaded share one island', async ({ page }) => {
+  await uploadFiles(page, ['many-externals.xlsx'])
+  await waitForNodes(page)
+  await expect(page.getByTestId('island')).toHaveCount(2)
+  await expect(page.getByTestId('island').filter({ hasText: 'Files not loaded' })).toContainText('25 files')
+  await waitForStill(page, '[data-testid="sheet-node"]')
+  expect((await page.getByTestId('sheet-node').filter({ hasText: 'Dashboard' }).boundingBox())!.width).toBeGreaterThan(100)
+
+  await page.getByTestId('sheet-node').filter({ hasText: 'External25' }).click()
+  await expect(page.getByTestId('sheet-card')).toContainText('External25.xlsx')
+  await expect(page.getByTestId('detail-panel')).toContainText('File not loaded')
+})
+
+// E2E-136: A folder that Power Query combines is drawn as one, with its place in the details.
+test('E2E-136: a query’s folder is drawn as a folder', async ({ page }) => {
+  const book = new Book('Group TB.xlsx')
+  book.sheet('All packs').table({ topLeft: 'A1', name: 'All', columns: ['Entity'], rows: [['UK']] })
+  addQueries(book, 'section Section1; shared Packs = Folder.Files("C:\\Finance\\Packs");', ['Packs'], { table1: 'Packs' })
+  await page.locator('input[type="file"]').first().setInputFiles({ name: book.file, mimeType: 'application/octet-stream', buffer: bytesOf(book) })
+  await waitForNodes(page)
+  await expect(page.getByTestId('island').filter({ hasText: 'folder' })).toHaveText('Packsfolder')
+
+  await page.getByTestId('sheet-node').filter({ hasText: /^Packs/ }).click()
+  await expect(page.getByTestId('detail-panel')).toContainText('C:\\Finance\\Packs')
+  await expect(page.getByTestId('detail-panel')).not.toContainText('Hide workbook')
 })
 
 // E2E-51: Hover peeks at a sheet; clicking opens its card, and Close shuts it.

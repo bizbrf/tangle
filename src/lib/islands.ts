@@ -53,19 +53,33 @@ function fullTitleWidth(workbookName: string, note: string): number {
   return Math.ceil(left + icon + gap * 2 + ems * fontSize + 16);
 }
 
+/** The island a node stands on: its workbook's, or the one that files not loaded share. */
+export const islandOf = (node: Node<NodeData>): string => node.data.shelf ?? node.data.workbookName;
+
+const SHELF_TITLE = 'Files not loaded';
+/** An island's title: the name of the file or folder, except where several files share the island. */
+const titleOf = ([{ data }]: Node<NodeData>[]) => (data.shelf !== undefined ? SHELF_TITLE : data.folder !== undefined ? data.label : data.workbookName);
+
 /** What an island's title says after the file name: how much is in it, in the file's own words. */
 function titleNote(members: Node<NodeData>[]): string {
+  if (members[0].data.shelf !== undefined) return `${members.length} files`;
+  if (members[0].data.folder !== undefined) return 'folder';
   if (members.every((n) => n.data.isExternal)) return 'not loaded';
   const count = members.filter(isSheet).length;
   return `${count} ${members.some((n) => n.data.access) ? 'object' : 'sheet'}${count === 1 ? '' : 's'}`;
 }
 
-/** A workbook drawn as a rounded region holding its sheets. */
+/** A workbook drawn as a rounded region holding its sheets, or several files that aren't loaded. */
 export interface Island {
-  workbookName: string;
+  /** What `islandOf` gives for the nodes on it. */
+  id: string;
+  /** The workbook's name, or what stands in its place over files that aren't loaded. */
+  title: string;
   /** A workbook Tangle only knows from formulas that point at it. */
   external: boolean;
-  /** After the name in the title: `4 sheets`, `28 objects` for Access, or `not loaded`. */
+  /** A folder that a query reads, rather than a file. */
+  folder?: boolean;
+  /** After the name in the title: `4 sheets`, `28 objects` for Access, `folder` or `not loaded`. */
   note: string;
   x: number;
   y: number;
@@ -74,9 +88,9 @@ export interface Island {
 }
 
 /** Where an island's title stands, for what is drawn over the canvas to keep clear of. */
-export function titleBox({ workbookName, note, x, y, width }: Island): { x: number; y: number; width: number; height: number } {
+export function titleBox({ title, note, x, y, width }: Island): { x: number; y: number; width: number; height: number } {
   const { left, fontSize } = ISLAND_TITLE;
-  return { x: x + left, y: y + 14, width: Math.min(fullTitleWidth(workbookName, note), width) - left, height: fontSize * 1.5 };
+  return { x: x + left, y: y + 14, width: Math.min(fullTitleWidth(title, note), width) - left, height: fontSize * 1.5 };
 }
 
 /**
@@ -545,9 +559,7 @@ export function islandsLayout(
 
   const groups = new Map<string, Node<NodeData>[]>();
   for (const n of [...nodes].sort(compareSheets)) {
-    const list = groups.get(n.data.workbookName) ?? [];
-    list.push(n);
-    groups.set(n.data.workbookName, list);
+    pushTo(groups, islandOf(n), n);
   }
 
   const tb = direction === 'TB';
@@ -571,7 +583,7 @@ export function islandsLayout(
       order: Math.min(...ids.map((id) => globalDepth.get(id)!)),
       external: members.every((n) => n.data.isExternal),
       size: members.length,
-      titleWidth: titleWidth(name, titleNote(members)),
+      titleWidth: titleWidth(titleOf(members), titleNote(members)),
     };
   });
   type Island = (typeof islands)[number];
@@ -630,13 +642,13 @@ export function islandsLayout(
   // Loaded workbooks by where their chain starts, the bigger one first among equals,
   // so the main model leads. Each external file then goes just before the first
   // workbook that reads it, keeping its links short instead of crossing other islands.
-  const workbookOf = new Map(nodes.map((n) => [n.id, n.data.workbookName]));
+  const islandById = new Map(nodes.map((n) => [n.id, islandOf(n)]));
   const loaded = islands.filter((b) => !b.external)
     .sort((a, b) => a.order - b.order || b.size - a.size || compareNames(a.name, b.name));
   const externals = islands.filter((b) => b.external).sort((a, b) => compareNames(a.name, b.name));
   const readers = new Map(islands.map((b) => [b.name, new Set<string>()]));
   for (const e of edges) {
-    const from = workbookOf.get(e.source), to = workbookOf.get(e.target);
+    const from = islandById.get(e.source), to = islandById.get(e.target);
     if (from !== undefined && to !== undefined && from !== to) readers.get(from)?.add(to);
   }
   const withExternals = (order: Island[]) => {
@@ -667,7 +679,7 @@ export function islandsLayout(
   const candidates = [withExternals(loaded)];
   if (flow.some((b, i) => b !== loaded[i])) candidates.push(withExternals(flow));
 
-  const links = edges.filter((e) => e.source !== e.target && workbookOf.has(e.source) && workbookOf.has(e.target));
+  const links = edges.filter((e) => e.source !== e.target && islandById.has(e.source) && islandById.has(e.target));
   const scored = links.length <= SCORE_LIMIT;
   const startOrders = new Map(islands.map((island) => [island, island.bands.map((band) => band.map((c) => [...c]))]));
   let best: { position: Map<string, { x: number; y: number }>; score: number; size: number; bands: Map<Island, string[][][]> } | null = null;
@@ -705,13 +717,12 @@ export function islandBounds(
   };
   const groups = new Map<string, Node<NodeData>[]>();
   for (const n of nodes) {
-    const list = groups.get(n.data.workbookName) ?? [];
-    list.push(n);
-    groups.set(n.data.workbookName, list);
+    pushTo(groups, islandOf(n), n);
   }
   return [...groups.entries()]
     .sort(([a], [b]) => compareNames(a, b))
-    .map(([workbookName, members]) => {
+    .map(([id, members]) => {
+      const title = titleOf(members);
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const n of members) {
         const { width, height } = size(n);
@@ -723,12 +734,14 @@ export function islandBounds(
       const note = titleNote(members);
       const room = hasArc(members.map((n) => n.id), edges, centre) ? ARC_ROOM : 0;
       return {
-        workbookName,
+        id,
+        title,
         external: members.every((n) => n.data.isExternal),
+        folder: members[0].data.folder !== undefined,
         note,
         x: x0 - ISLAND_PAD.x,
         y: y0 - ISLAND_PAD.top - room,
-        width: Math.max(x1 - x0 + ISLAND_PAD.x * 2, titleWidth(workbookName, note)),
+        width: Math.max(x1 - x0 + ISLAND_PAD.x * 2, titleWidth(title, note)),
         height: y1 - y0 + ISLAND_PAD.top + ISLAND_PAD.bottom + room,
       };
     });

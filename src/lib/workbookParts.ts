@@ -182,7 +182,7 @@ export function readTables(parts: WorkbookParts, sheetNames: readonly string[]):
         .map((t) => attr(t, 'name') ?? '')
         .filter(Boolean);
       const totalsRows = Number(attr(tag, 'totalsRowCount') ?? 0);
-      tables.push({ name, ref, targetSheet: sheetName, cells: ref, ...(columns.length ? { columns } : {}), ...(totalsRows > 0 ? { totalsRows } : {}) });
+      tables.push({ name, ref, targetSheet: sheetName, cells: ref, ...(columns.length ? { columns } : {}), ...(totalsRows > 0 ? { totalsRows } : {}), ...(attr(tag, 'headerRowCount') === '0' ? { headerless: true as const } : {}) });
     }
   }
   return tables;

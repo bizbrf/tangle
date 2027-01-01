@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import * as XLSX from 'xlsx'
 import { describe, expect, it } from 'vitest'
+import { structuredRanges } from '../../src/lib/cellGraph'
 import { compareVersions } from '../../src/lib/changes'
 import { connectSheets } from '../../src/lib/graph'
 import { parseWorkbookFromBuffer } from '../../src/lib/parser'
@@ -160,6 +161,26 @@ describe('what M code reads', () => {
       expect(opened('let Row = T{0} in Row[The value] & "Plan " & T{[Setting="Year"]}[The value] & ".xlsx"')).toEqual(['C:\\Packs\\Plan 2026.xlsx'])
     })
 
+    it('leaves out a text that its column’s type rewrites', () => {
+      const pack = (types: string, cell: string) => queryReads(query(`let T = Table.TransformColumnTypes(Excel.CurrentWorkbook(){[Name="Codes"]}[Content], ${types}) in File.Contents("C:\\Pack " & Text.From(T{0}[${cell}]) & ".csv")`),
+        () => ({ columns: ['Code', 'Year'], rows: [['001', '2026']] }))('Q')!.files.map((f) => f.file)
+      expect(pack('{{"Code", type text}, {"Year", Int64.Type}}', 'Code')).toEqual(['Pack 001.csv'])
+      expect(pack('{{"Code", type text}, {"Year", Int64.Type}}', 'Year')).toEqual(['Pack 2026.csv'])
+      expect(pack('{"Year", type number}', 'Year')).toEqual(['Pack 2026.csv'])
+      expect(pack('{"Year", type number}', 'Code')).toEqual(['Pack 001.csv'])
+      // 001 becomes 1, and a date is written in another way
+      expect(pack('{{"Code", Int64.Type}}', 'Code')).toEqual([])
+      expect(pack('{{"Year", type date}}', 'Year')).toEqual([])
+      expect(pack('List.Transform({1}, each _)', 'Code')).toEqual([])
+    })
+
+    it('links the cell a file’s name comes from, also when it is picked from a folder', () => {
+      const code = 'let Fn = Excel.CurrentWorkbook(){[Name="Path"]}[Content]{0}[Column1], S = Folder.Files("C:\\Packs"), B = Excel.Workbook(S{[Name=Fn]}[Content])'
+      const path: CellTables = () => ({ columns: ['Column1'], rows: [['Jan.xlsx']] })
+      expect(queryReads(query(`${code} in B{[Item="Data",Kind="Sheet"]}[Data]`), path)('Q')).toMatchObject({ local: ['Path'], files: [{ file: 'Jan.xlsx', item: 'Data' }] })
+      expect(queryReads(query(`${code} in B`), path)('Q')).toMatchObject({ local: ['Path'], files: [{ file: 'Jan.xlsx', kind: 'file' }] })
+    })
+
     it('names no file where the cell isn’t there or is empty', () => {
       for (const path of ['T{9}[The value]', 'T{0}[Gone]', 'T[Gone]{0}', 'T{[Setting="Gone"]}[The value]', 'T{[Gone="Folder"]}[The value]', 'T{[Setting=Other, The value="x"]}[The value]', 'T{2}[The value]', 'T', 'T{0}', 'T[The value]', 'Excel.CurrentWorkbook(){[Name="Gone"]}[Content]{0}[Column1]']) {
         expect(opened(path), path).toEqual([])
@@ -295,6 +316,24 @@ describe('a workbook filled by Power Query', () => {
     // A cell that isn't filled in, and a whole column
     expect(from('T{0}[Column1]', (sheet, book) => { sheet.row('B2', ['Nothing here']); book.name('Where', 'Settings!$C$2') })).toEqual(['Pack.xlsx::Settings'])
     expect(from('T{1}[Column1]', (sheet, book) => { sheet.row('B2', ['C:\\Finance\\Ledger.xlsx']); book.name('Where', 'Settings!$B:$B') })).toEqual(both)
+  })
+
+  it('counts the rows of a table that hides its headers', () => {
+    const book = new Book('Pack.xlsx')
+    book.sheet('Result').table({ topLeft: 'A1', name: 'Out', columns: ['A'], rows: [[1]] })
+    // Without headers the first row is data, here one that reads like the headers
+    book.sheet('Settings').table({ topLeft: 'A1', name: 'Where', columns: ['Setting', 'File'], rows: [['x', 'C:\\Other.xlsx']] }).row('A1', ['Setting', 'C:\\Ledger.xlsx'])
+    addQueries(book, query('Excel.Workbook(File.Contents(Excel.CurrentWorkbook(){[Name="Where"]}[Content]{0}[File]))'), ['Q'], { table1: 'Q' })
+    const wb = XLSX.read(bytesOf(book), { bookFiles: true }) as XLSX.WorkBook & { files: Record<string, { content: Uint8Array }> }
+    const entry = Object.keys(wb.files).find((path) => path.endsWith('table2.xml'))!
+    const xml = new TextDecoder().decode(wb.files[entry].content)
+    const zip = XLSX.CFB.read(bytesOf(book), { type: 'buffer' })
+    XLSX.CFB.utils.cfb_add(zip, `/${entry}`, new TextEncoder().encode(xml.replace('<table ', '<table headerRowCount="0" ')) as never)
+    const bytes = new Uint8Array(XLSX.CFB.write(zip, { fileType: 'zip', type: 'array' }) as never)
+    const parsed = parseWorkbookFromBuffer(bytes.buffer as ArrayBuffer, 'Pack.xlsx', 'x')
+    expect(parsed.tables.find((t) => t.name === 'Where')!.headerless).toBe(true)
+    expect(structuredRanges(parsed.tables.find((t) => t.name === 'Where')!, '[File]', 'D1')).toEqual(['B1:B2'])
+    expect(parsed.sheets[0].references.map((r) => r.targetWorkbook).filter(Boolean)).toEqual(['Ledger.xlsx'])
   })
 
   it('says in Changes when a query reads another place', () => {

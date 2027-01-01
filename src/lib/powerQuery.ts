@@ -170,7 +170,10 @@ const THIS_BOOK = { book: 'this' };
 type Value = typeof THIS_BOOK | { entry: string } | CellTable | { row: Map<string, string | null> } | { column: (string | null)[] } | string;
 
 /** Functions that give back the cells they are given. */
-const SAME_CELLS = ['Table.TransformColumnTypes', 'Table.Buffer', 'Text.From'];
+const SAME_CELLS = ['Table.Buffer', 'Text.From'];
+/** Types that leave a text as it is, and those that leave a whole number so. */
+const KEEPS_TEXT = new Set(['type text', 'type nullable text', 'Text.Type', 'type any', 'Any.Type']);
+const WHOLE_NUMBERS = new Set(['Int64.Type', 'type number', 'type nullable number', 'Number.Type']);
 /** Functions that list the files of a folder. */
 const FOLDERS = ['Folder.Files', 'Folder.Contents', 'SharePoint.Files', 'SharePoint.Contents'];
 
@@ -270,6 +273,11 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
       const [same] = call(tokens, name) ?? [];
       if (same) return valueOf({ tokens: same, scope }, left);
     }
+    const [table, types] = call(tokens, 'Table.TransformColumnTypes') ?? [];
+    if (types) {
+      const from = valueOf({ tokens: table, scope }, left);
+      return from !== null && typeof from !== 'string' && 'rows' in from ? converted(from, { tokens: types, scope }, left) : null;
+    }
     const at = pickers(tokens, 0).pop();
     if (at === undefined || after(tokens, at) !== tokens.length) return null;
     const source = valueOf({ tokens: tokens.slice(0, at), scope }, left);
@@ -298,6 +306,28 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     if (index < 0) return null;
     if ('column' in source) return source.column[index] ?? null;
     return 'rows' in source && source.rows[index] ? rowOf(source, source.rows[index]) : null;
+  }
+
+  /** A table whose columns are given types, as `{{"Path", type text}, {"Year", Int64.Type}}`. Null when the code doesn't spell them out. */
+  function converted({ columns, rows }: CellTable, types: Expression, left: { steps: number }): CellTable | null {
+    const items = (from: Expression) => {
+      const { tokens, scope } = resolve(from);
+      return isMark(tokens[0], '{') && after(tokens, 0) === tokens.length ? split(tokens.slice(1, -1), ',').map((item) => ({ tokens: item, scope })) : null;
+    };
+    const list = items(types);
+    if (!list) return null;
+    const pairs = list.map(items);
+    const asText = new Map<number, (text: string) => boolean>();
+    // One column can stand without the outer braces
+    for (const pair of pairs.every((each) => each === null) && list.length === 2 ? [list] : pairs) {
+      const [name] = pair ? texts(pair[0], left) : [null];
+      if (!pair || name === null) return null;
+      const type = pair[1]?.tokens.map(({ text }) => text).join(' ');
+      if (KEEPS_TEXT.has(type)) continue;
+      // 001 becomes 1, and a date or an amount is written in another way
+      asText.set(columns.indexOf(name), WHOLE_NUMBERS.has(type) ? (text) => /^(?:0|-?[1-9]\d{0,14})$/.test(text) : () => false);
+    }
+    return { columns, rows: rows.map((row) => row.map((text, i) => (text === null || (asText.get(i)?.(text) ?? true) ? text : null))) };
   }
 
   /** The fields of `[Item="Sheet1", Kind="Sheet"]` whose text is known. */
@@ -344,7 +374,9 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     const fields = fieldsOf(record, scope);
     const name = fields.get('Name');
     const given = name && isDataFile(name) ? folderOf(folder) : null;
-    return name && given ? { target: { file: name, path: (fields.get('Folder Path') ?? '') + name }, given } : null;
+    // The name can come from a cell too
+    const named = split(record, ',').flatMap((field) => { const pair = assignment(field); return pair ? [{ tokens: pair[1], scope }] : []; });
+    return name && given ? { target: { file: name, path: (fields.get('Folder Path') ?? '') + name }, given: [...given, ...named] } : null;
   }
 
   /** The workbook or database an expression opens: a file, or 'this' for the one the query is in. */

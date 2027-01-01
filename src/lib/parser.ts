@@ -933,8 +933,7 @@ function cellTable(wb: XLSX.WorkBook, source: ExcelTable | NamedRange | undefine
   };
   const width = Math.min(box.c2 - box.c1 + 1, SETTINGS.columns);
   const headers = 'scope' in source ? undefined : source.columns ?? [];
-  // A table can hide its headers, and then begins with data
-  const first = box.r1 + (headers?.slice(0, width).some((header, i) => text(box.r1, box.c1 + i) === header) ? 1 : 0);
+  const first = box.r1 + (headers && !('headerless' in source) ? 1 : 0);
   const last = Math.min(box.r2 - (('totalsRows' in source && source.totalsRows) || 0), first + SETTINGS.rows - 1);
   return {
     columns: Array.from({ length: width }, (_, i) => headers?.[i] ?? `Column${i + 1}`),

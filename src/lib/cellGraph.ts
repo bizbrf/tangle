@@ -89,7 +89,8 @@ export function structuredRanges(table: ExcelTable, spec: string, sourceCell: st
   const box = rangeBox(table.ref);
   if (!box || !Number.isFinite(box.r2) || !Number.isFinite(box.c2)) return [table.cells];
   const dataEnd = box.r2 - (table.totalsRows ?? 0);
-  let rows: [number, number] = [box.r1 + 1, dataEnd];
+  const dataStart = box.r1 + (table.headerless ? 0 : 1);
+  let rows: [number, number] = [dataStart, dataEnd];
   let cols: [number, number] = [box.c1, box.c2];
   let text = spec.trim();
   const sourceRow = rangeBox(sourceCell)?.r1 ?? box.r1;
@@ -105,7 +106,7 @@ export function structuredRanges(table: ExcelTable, spec: string, sourceCell: st
   for (const item of items) {
     const special = item.toLowerCase();
     if (special === '#all') pick(box.r1, box.r2);
-    else if (special === '#data') pick(box.r1 + 1, dataEnd);
+    else if (special === '#data') pick(dataStart, dataEnd);
     else if (special === '#headers') pick(box.r1, box.r1);
     else if (special === '#totals') pick(Math.min(dataEnd + 1, box.r2), box.r2);
     else if (special === '#this row') rows = [sourceRow, sourceRow];

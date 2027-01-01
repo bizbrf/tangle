@@ -365,27 +365,45 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     return target && { target, given };
   }
 
-  /** The files of a folder, or of a folder in it. What the function that lists them is given. */
-  function folderOf(from: Expression, depth = 0): Expression[] | null {
+  /** The files of a folder, or of a folder in it. What the function that lists them is given, and whether it lists files alone, no folders. */
+  function folderOf(from: Expression, depth = 0): { given: Expression[]; filesOnly: boolean } | null {
     const { tokens, scope } = resolve(from);
     const at = pickers(tokens, 0);
     // A folder in a folder: Source{[Name="Packs"]}[Content]
     if (at.length) {
-      const given = depth > MAX_DEPTH ? null : folderOf({ tokens: tokens.slice(0, at[0]), scope }, depth + 1);
-      return given && [...given, { tokens: tokens.slice(at[0]), scope }];
+      const outer = depth > MAX_DEPTH ? null : folderOf({ tokens: tokens.slice(0, at[0]), scope }, depth + 1);
+      return outer && { given: [...outer.given, { tokens: tokens.slice(at[0]), scope }], filesOnly: false };
     }
     for (const name of FOLDERS) {
       const given = call(tokens, name);
-      if (given) return given.map((argument) => ({ tokens: argument, scope }));
+      if (given) return { given: given.map((argument) => ({ tokens: argument, scope })), filesOnly: name.endsWith('.Files') };
     }
     return null;
+  }
+
+  /** The path of a folder, step by step to the one in it that `Source{[Name="Packs"]}[Content]` picks. */
+  function folderPath(from: Expression, depth = 0): (string | null)[] | null {
+    const { tokens, scope } = resolve(from);
+    const at = pickers(tokens, 0);
+    if (at.length === 0) {
+      const path = FOLDERS.map((name) => call(tokens, name)?.[0]).find((each) => each !== undefined);
+      return path ? texts({ tokens: path, scope }) : null;
+    }
+    const record = at[at.length - 2];
+    if (depth > MAX_DEPTH || !isColumn(tokens, at[at.length - 1], 'Content') || !isRecordPick(tokens, record)) return null;
+    const outer = folderPath({ tokens: tokens.slice(0, record), scope }, depth + 1);
+    const name = fieldsOf(tokens.slice(record + 2, after(tokens, record + 1) - 1), scope).get('Name');
+    if (!outer || !name) return null;
+    const last = outer[outer.length - 1];
+    return [...outer.slice(0, -1), last === null ? null : last.replace(/[\\/]+$/, ''), isWeb(outer[0]) ? '/' : '\\', name];
   }
 
   /** The file that `{[Name="Jan.xlsx"]}` picks from a folder. */
   function fileInFolder(folder: Expression, record: Token[], scope: Scope): ReturnType<typeof fileOf> {
     const fields = fieldsOf(record, scope);
     const name = fields.get('Name');
-    const given = name && isDataFile(name) ? folderOf(folder) : null;
+    const listed = name ? folderOf(folder) : null;
+    const given = name && listed && (listed.filesOnly || isDataFile(name)) ? listed.given : null;
     // The name can come from a cell too
     const named = split(record, ',').flatMap((each) => { const pair = field(each); return pair ? [{ tokens: pair[1], scope }] : []; });
     return name && given ? { target: { file: name, path: (fields.get('Folder Path') ?? '') + name }, given: [...given, ...named] } : null;
@@ -478,14 +496,20 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
         i = end - 1; // only that part of it is read
         continue;
       }
+      const at = pickers(tokens, i);
+      if (at.length > 0 || (token.word && FOLDERS.includes(token.text))) {
+        const whole = { tokens: tokens.slice(i, at.length > 0 ? after(tokens, at[at.length - 1]) : end), scope };
+        const folder = folderName(folderPath(whole) ?? [null]);
+        if (folder) {
+          addFile({ ...folder, kind: 'file', item: '' });
+          reach(folderOf(whole)!.given);
+          i += whole.tokens.length - 1;
+          continue;
+        }
+      }
       if (token.text === 'File.Contents' || token.text === 'Web.Contents') {
         const file = fileOf({ tokens: tokens.slice(i, end), scope });
         if (file) addFile({ ...file.target, kind: 'file', item: '' });
-      }
-      if (token.word && FOLDERS.includes(token.text)) {
-        const [path] = folderOf({ tokens: tokens.slice(i, end), scope }) ?? [];
-        const folder = path && folderName(texts(path));
-        if (folder) addFile({ ...folder, kind: 'file', item: '' });
       }
       const named = lookUp(token.text, scope);
       if (named) reached.add(named);
@@ -513,13 +537,17 @@ function partOf(file: string, item: string, kind: string | undefined): Pick<File
 /** Names of files that queries read, told from those of pages and folders. */
 const isDataFile = (name: string) => EXCEL_EXT_RE.test(name) || ACCESS_EXT_RE.test(name) || /\.(?:csv|txt|json|xml)$/i.test(name);
 
+const isWeb = (path: string | null) => /^https?:/i.test(path ?? '');
+
 /** The folder or SharePoint site a path names, with a slash at its end. By its whole path where that is known: two places can each have a `Data`. */
 function folderName(path: (string | null)[]): LinkTarget | null {
   const known = path.lastIndexOf(null) + 1;
   const end = path.slice(known).join('').replace(/[\\/]+$/, '');
+  // The unknown part can be the start of its name: Region & "Packs"
+  if (known > 0 && !/[\\/]/.test(end)) return null;
   const found = fileName([...path.slice(0, known), end], false);
   if (!found) return null;
-  const web = /^https?:/i.test(found.path);
+  const web = isWeb(found.path);
   const place = web ? decodeUriSafe(found.path) : found.path;
   return { file: `${place}${web ? '/' : '\\'}`, path: place };
 }

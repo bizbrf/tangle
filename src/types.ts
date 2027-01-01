@@ -88,6 +88,8 @@ export interface ExcelTable {
   columns?: string[];   // column header names extracted from table metadata
   /** Rows of totals at the bottom of ref (totalsRowCount); not part of the table's data. */
   totalsRows?: number;
+  /** The table hides its headers, so ref begins with data. */
+  headerless?: true;
 }
 
 export interface ParsedSheet {

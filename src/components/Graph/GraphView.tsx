@@ -59,7 +59,7 @@ import { changedLinks, changedSheets, changesToCsv, type VersionChanges } from '
 import { findProblems, problemsToCsv } from '../../lib/problems';
 import { EDGE_KINDS } from './edge-helpers';
 import { findDetours } from './detours';
-import { viewportForBounds } from './fitViewport';
+import { fitMaxZoom, viewportForBounds } from './fitViewport';
 
 const nodeTypes = { sheet: SheetNode };
 /** React Flow keeps the canvas still under a drag that begins on an element of this class, and puts the class on every link too. Links cover much of the canvas, so a drag that begins on one moves it. Sheets carry a plain `nopan` for this. */
@@ -113,8 +113,6 @@ const HEADER_BOTTOM = 104;
 /** On a phone-sized window the header takes a second row, and the pane is a sheet over this share of the height. */
 const COMPACT_ROW = 40;
 const SHEET_SHARE = 0.44;
-/** Fitting a small graph stops at a little over actual size instead of filling the window. */
-const FIT_MAX_ZOOM = 1.25;
 /** Past this many links the graph counts as busy: links rest thin and light until a sheet is hovered or picked. */
 const BUSY_LINKS = 24;
 const BUSY_REST_WIDTH = 1.3;
@@ -369,7 +367,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       height,
       { top, right, bottom, left },
       minZoom,
-      Math.min(request.maxZoom ?? maxZoom, maxZoom),
+      Math.min(request.maxZoom ?? fitMaxZoom(height), maxZoom),
       request.showToY,
     );
     setViewport(viewport, { duration: request.duration });
@@ -635,7 +633,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     setEdges((current) => current.map((e) => (e.selected ? { ...e, selected: false } : e)));
     setViewMode('graph');
     requestAnimationFrame(() => {
-      fitView({ nodes: ids.map((id) => ({ id })), padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 400 });
+      fitView({ nodes: ids.map((id) => ({ id })), padding: paddingRef.current, duration: 400 });
     });
   }, [nodes, setNodes, setEdges, fitView]);
 
@@ -652,7 +650,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   const firstFitRef = useRef(false);
   useEffect(() => {
     fitEnabledRef.current = fitEnabled;
-    if (fitEnabled) fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 300 });
+    if (fitEnabled) fitView({ padding: paddingRef.current, duration: 300 });
   }, [fitEnabled, fitView]);
 
   // A message of several lines needs more room than a fit leaves
@@ -663,7 +661,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
 
   // Opening or closing the sidebar changes the free canvas; refit to it when auto-fit is on.
   useEffect(() => {
-    if (fitEnabledRef.current) fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 300 });
+    if (fitEnabledRef.current) fitView({ padding: paddingRef.current, duration: 300 });
   }, [canvasLeft, fitView]);
 
   // A resized window gets the same fit again, unless auto-fit is off or the user has moved the view since.
@@ -697,7 +695,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     const first = !firstFitRef.current;
     firstFitRef.current = base.nodes.length > 0;
     if (fitEnabledRef.current || first) {
-      fitView({ padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: first ? 0 : 300 });
+      fitView({ padding: paddingRef.current, duration: first ? 0 : 300 });
     }
     // Reset selection & focus when graph data changes — intentional synchronization
     setSelectedNodes([]);
@@ -805,7 +803,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
     });
     clearTimeout(reorganizeTimerRef.current);
     reorganizeTimerRef.current = setTimeout(() => {
-      fitView({ nodes: fitTo?.ids.map((id) => ({ id })), headingY: fitTo?.headingY, showToY: fitTo?.showToY, padding: paddingRef.current, maxZoom: FIT_MAX_ZOOM, duration: 350 });
+      fitView({ nodes: fitTo?.ids.map((id) => ({ id })), headingY: fitTo?.headingY, showToY: fitTo?.showToY, padding: paddingRef.current, duration: 350 });
       setNodes((current) =>
         current.map((n) => {
           const s = { ...(n.style ?? {}) } as Record<string, unknown>;
@@ -1251,7 +1249,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         >
           <ControlButton
             className="react-flow__controls-fitview"
-            onClick={() => fitView({ padding: viewPadding, maxZoom: FIT_MAX_ZOOM, duration: 300 })}
+            onClick={() => fitView({ padding: viewPadding, duration: 300 })}
             title="Fit view"
             aria-label="Fit view"
           >

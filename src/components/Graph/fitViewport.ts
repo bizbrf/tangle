@@ -12,6 +12,10 @@ const MIN_FREE = 80;
 /** How far the zoom may drop to bring in what is below the bounds. */
 const SHRINK_FOR_BELOW = 0.85;
 
+/** Fitting a small graph stops at a little over actual size instead of filling the window. On a canvas taller than `height` it grows with it, up to `limit`. */
+const FIT_MAX_ZOOM = { base: 1.25, height: 900, limit: 1.8 };
+export const fitMaxZoom = (height: number) => Math.min(FIT_MAX_ZOOM.limit, FIT_MAX_ZOOM.base * Math.max(1, height / FIT_MAX_ZOOM.height));
+
 export function viewportForBounds(
   bounds: Bounds,
   width: number,

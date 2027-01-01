@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { viewportForBounds } from '../../src/components/Graph/fitViewport';
+import { fitMaxZoom, viewportForBounds } from '../../src/components/Graph/fitViewport';
 
 // Screen position of a graph point under a viewport.
 const toScreen = (v: { x: number; y: number; zoom: number }, px: number, py: number) => ({ x: px * v.zoom + v.x, y: py * v.zoom + v.y });
@@ -75,3 +75,11 @@ describe('viewportForBounds', () => {
     expect(c.x).toBeLessThan(300);
   });
 });
+
+describe('fitMaxZoom', () => {
+  it('stays near actual size in an ordinary window and grows with a large one, up to a limit', () => {
+    expect([400, 720, 900].map(fitMaxZoom)).toEqual([1.25, 1.25, 1.25])
+    expect(fitMaxZoom(1080)).toBeCloseTo(1.5)
+    expect([1440, 2160].map(fitMaxZoom)).toEqual([1.8, 1.8])
+  })
+})

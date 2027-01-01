@@ -455,6 +455,21 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
   /** Whether braces after the expression at `start`, `{[Item="Sheet1"]}`, pick a part of a book or a file of a folder. */
   const picked = (tokens: Token[], start: number, scope: Scope) => pickers(tokens, start).some((at) => isRecordPick(tokens, at)
     && pick({ tokens: tokens.slice(start, at), scope }, tokens.slice(at + 2, after(tokens, at + 1) - 1)));
+  /** Notes the folder that an expression at `start` names, as far into it as its brackets say, and gives the index after that. */
+  function folderAt(tokens: Token[], start: number, scope: Scope): number | null {
+    const ends = pickers(tokens, start).map((at) => after(tokens, at)).reverse();
+    // The call itself is left when what follows picks no folder: Folder.Files("C:\\Packs")[Content]
+    if (tokens[start].word && FOLDERS.includes(tokens[start].text) && isMark(tokens[start + 1], '(')) ends.push(after(tokens, start + 1));
+    for (const end of ends) {
+      const whole = { tokens: tokens.slice(start, end), scope };
+      const folder = folderName(folderPath(whole) ?? [null]);
+      if (!folder) continue;
+      addFile({ ...folder, kind: 'file', item: '' });
+      reach(folderOf(whole)!.given);
+      return end;
+    }
+    return null;
+  }
   function walk({ tokens, scope }: Expression) {
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
@@ -496,16 +511,10 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
         i = end - 1; // only that part of it is read
         continue;
       }
-      const at = pickers(tokens, i);
-      if (at.length > 0 || (token.word && FOLDERS.includes(token.text))) {
-        const whole = { tokens: tokens.slice(i, at.length > 0 ? after(tokens, at[at.length - 1]) : end), scope };
-        const folder = folderName(folderPath(whole) ?? [null]);
-        if (folder) {
-          addFile({ ...folder, kind: 'file', item: '' });
-          reach(folderOf(whole)!.given);
-          i += whole.tokens.length - 1;
-          continue;
-        }
+      const folder = folderAt(tokens, i, scope);
+      if (folder) {
+        i = folder - 1;
+        continue;
       }
       if (token.text === 'File.Contents' || token.text === 'Web.Contents') {
         const file = fileOf({ tokens: tokens.slice(i, end), scope });

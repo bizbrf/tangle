@@ -240,6 +240,8 @@ describe('what M code reads', () => {
     expect(queryReads(query('let S = Folder.Contents(Excel.CurrentWorkbook(){[Name="Root"]}[Content]{0}[Column1]), P = S{[Name="Packs"]}[Content] in P'))('Q'))
       .toEqual({ local: ['Root'], files: [{ file: 'Packs\\', path: 'Packs', kind: 'file', item: '' }] })
     expect(files(query('let S = Folder.Contents("C:\\Data"), P = S{0}[Content] in P'))).toEqual(['C:\\Data\\|file'])
+    expect(files(query('List.Transform(Folder.Files("C:\\Packs")[Content], each Csv.Document(_))'))).toEqual(['C:\\Packs\\|file'])
+    expect(files(query('Folder.Contents("C:\\Data"){[Name="Packs"]}[Content][Name]'))).toEqual(['C:\\Data\\Packs\\|file'])
     // Not where one file of it is picked, whatever its kind, or where its name isn't known
     expect(files(query('Folder.Files("C:\\Packs"){[Name="Sales.parquet"]}[Content]'))).toEqual(['Sales.parquet|file'])
     expect(files(query('Folder.Files(Region & "Packs")'))).toEqual([])

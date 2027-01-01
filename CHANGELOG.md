@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Nothing covers the sheets in Focus.** The longest-chain strip is lower, and sheets further down fade out above it instead of showing cut off around it. **Not connected** says how many sheets there are.
 - **Messages keep off the graph.** After an import, a message such as `Replaced Budget.xlsx` stood over the lowest sheets. It now takes the legend's place in the corner while it shows.
 - **Problems lists a copied formula once.** An INDIRECT or `#REF!` filled down a column took a row for every cell. It is now one row with the cells it fills, and so is a circular reference that repeats in every month's column; the CSV still has a line for each.
+- **Links go around other sheets.** On a model of some size half the links ran behind a sheet on their way, and looked like a link into that sheet and another one out of it. A link now takes a way around where there is one, so in a column of sheets you can see where each of them leads. Links that run together between two workbooks do the same on the way to their own sheets.
 
 ### Fixed
 

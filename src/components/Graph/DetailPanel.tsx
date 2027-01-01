@@ -138,7 +138,7 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
       {/* Header: what is selected, and Close to go back to Statistics */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 16px 4px 20px' }}>
         <span data-testid="detail-panel-title" style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary }}>
-          {isMulti ? `${selectedNodes.length} selected` : node ? (node.data.access ? accessLabel(node.data.access) : node.data.isTable ? 'Table' : node.data.isNamedRange ? 'Named range' : node.data.isExternal ? 'File not loaded' : 'Sheet') : 'Selected link'}
+          {isMulti ? `${selectedNodes.length} selected` : node ? nodeTitle(node.data) : 'Selected link'}
         </span>
         <button
           type="button"
@@ -460,7 +460,9 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
                 <NeighbourList
                   title={`Reads from (${neighbours.reads.length})`}
                   items={neighbours.reads}
-                  empty={node.data.isExternal
+                  empty={node.data.isExternal && !node.data.isFileNode
+                    ? 'Formulas name this sheet, but the loaded file has none like it.'
+                    : node.data.isExternal
                     ? 'Not loaded, so Tangle cannot see inside it.'
                     : node.data.workload?.totalFormulas ? 'No other sheet found in its formulas.' : 'Nothing. This sheet is an input.'}
                   onPick={onNavigateToNode}
@@ -560,6 +562,15 @@ export function DetailPanel({ selectedNodes, selectedEdge, onClose, onToggleHidd
       </div>
     </div>
   );
+}
+
+/** What the selected node is. */
+function nodeTitle(data: NodeData): string {
+  if (data.access) return accessLabel(data.access);
+  if (data.isTable) return 'Table';
+  if (data.isNamedRange) return 'Named range';
+  if (data.isFileNode) return data.isExternal ? 'File not loaded' : 'Workbook';
+  return data.isExternal ? 'Sheet not in the file' : 'Sheet';
 }
 
 /** A worksheet, rather than a name, a table, a file that isn't loaded or an Access object. */

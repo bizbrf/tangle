@@ -30,7 +30,7 @@ export function describe(data: NodeData) {
         title: data.sheetName,
         badge: formulas > 0 ? compactCount(formulas) : '',
         where: data.workbookName,
-        meta: `${data.isExternal ? 'Not loaded' : formulas > 0 ? `${formulas.toLocaleString()} formula${formulas === 1 ? '' : 's'}` : 'No formulas'} · ${links}`,
+        meta: `${data.isExternal ? 'Not in the file' : formulas > 0 ? `${formulas.toLocaleString()} formula${formulas === 1 ? '' : 's'}` : 'No formulas'} · ${links}`,
       };
     }
   }

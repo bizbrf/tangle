@@ -13,7 +13,8 @@ import {
 } from './workbookParts';
 import { readObjects, type ObjectRead } from './objectReads';
 import { readConnections } from './connections';
-import type { FileRead } from './powerQuery';
+import type { CellTable, FileRead } from './powerQuery';
+import { indexToCol } from './shiftFormula';
 import { numberXlsLinks, tidySheetRuns } from './xlsLinks';
 import { dropAddedSheets, numberXlsbLinks } from './xlsbLinks';
 
@@ -856,7 +857,8 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
   }
   const deps: FormulaDeps[] = [];
   const sheetPaths = parts.sheetPaths();
-  const connections = readConnections(parts);
+  const bookNames = namesVisibleFrom(allNames, '');
+  const connections = readConnections(parts, (name) => cellTable(wb, tableMap.get(name.toLowerCase()) ?? bookNames.get(name.toLowerCase())));
   const queried: LinkTarget[] = [];
   const sheets: ParsedSheet[] = wb.SheetNames.map((sheetName, i) => {
     const names = namesVisibleFrom(allNames, sheetName);
@@ -867,8 +869,7 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
     if (objects.length) {
       for (const { file, path } of objects.flatMap((object) => object.files ?? [])) queried.push({ file, path });
       // A query names the workbook's own names, also where the sheet it fills has one of the same name
-      const queryNames = namesVisibleFrom(allNames, '');
-      for (const [some, visible] of [[objects.filter((o) => !o.files), names], [objects.filter((o) => o.files), queryNames]] as const) {
+      for (const [some, visible] of [[objects.filter((o) => !o.files), names], [objects.filter((o) => o.files), bookNames]] as const) {
         if (some.length) references.push(...objectReferences(some, sheetName, fileName, linkMap, visible, tableMap, wb.SheetNames, externalLinks));
       }
       for (const { count, ...issue } of objectIssues(objects, linkMap, names)) {
@@ -915,6 +916,30 @@ function objectReferences(
   }));
   return [...inCells, ...objects.flatMap(({ label, files = [] }) => files.map((read) => fileReference(read, label)))]
     .filter((ref) => !(ref.targetWorkbook?.toLowerCase() === workbookName.toLowerCase() && ref.targetSheet.toLowerCase() === sheetName.toLowerCase()));
+}
+
+/** Rows and columns of a table or name a query's path is looked up in: settings, not data. */
+const SETTINGS = { rows: 1000, columns: 50 };
+
+/** The cells of one of the workbook's tables, or of a name, whose columns Power Query calls Column1, Column2. */
+function cellTable(wb: XLSX.WorkBook, source: ExcelTable | NamedRange | undefined): CellTable | null {
+  if (!source || ('scope' in source && (source.formula || source.targetWorkbook))) return null;
+  const sheet = wb.Sheets[source.targetSheet];
+  const box = rangeBox(source.cells);
+  if (!sheet || !box) return null;
+  const text = (row: number, column: number) => {
+    const cell = sheet[`${indexToCol(column - 1)}${row}`] as XLSX.CellObject | undefined;
+    return cell?.v === undefined || cell.t === 'e' || cell.t === 'z' ? null : String(cell.v);
+  };
+  const width = Math.min(box.c2 - box.c1 + 1, SETTINGS.columns);
+  const headers = 'scope' in source ? undefined : source.columns ?? [];
+  // A table can hide its headers, and then begins with data
+  const first = box.r1 + (headers?.slice(0, width).some((header, i) => text(box.r1, box.c1 + i) === header) ? 1 : 0);
+  const last = Math.min(box.r2 - (('totalsRows' in source && source.totalsRows) || 0), first + SETTINGS.rows - 1);
+  return {
+    columns: Array.from({ length: width }, (_, i) => headers?.[i] ?? `Column${i + 1}`),
+    rows: Array.from({ length: Math.max(last - first + 1, 0) }, (_, row) => Array.from({ length: width }, (_, i) => text(first + row, box.c1 + i))),
+  };
 }
 
 /** What a query or connection reads in another file, as the reference a formula would make. */

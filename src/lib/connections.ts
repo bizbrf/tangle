@@ -3,7 +3,7 @@
 // files, so a connection to one is left out.
 
 import { ACCESS_EXT_RE, EXCEL_EXT_RE, baseName } from './fileKinds';
-import { readPowerQueries, type FileRead, type QueryReads } from './powerQuery';
+import { readPowerQueries, type CellTables, type FileRead, type QueryReads } from './powerQuery';
 import { sqlSources } from './sql';
 import { attr, type WorkbookParts } from './workbookParts';
 
@@ -19,11 +19,11 @@ export type Connections = ReadonlyMap<string, Connection>;
 /** Values of `commandType`. */
 const SQL = '2', TABLE = '3';
 
-export function readConnections(parts: WorkbookParts): Connections {
+export function readConnections(parts: WorkbookParts, cells?: CellTables): Connections {
   const out = new Map<string, Connection>();
   const xml = parts.read('xl/connections.xml');
   if (!xml) return out;
-  const queries = xml.includes('Microsoft.Mashup') ? readPowerQueries(parts) : null;
+  const queries = xml.includes('Microsoft.Mashup') ? readPowerQueries(parts, cells) : null;
   for (const [, tag, body = ''] of xml.matchAll(/<(?:\w+:)?connection(\s[^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?connection>)/g)) {
     const id = attr(tag, 'id');
     if (!id) continue;

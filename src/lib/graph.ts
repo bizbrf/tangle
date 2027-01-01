@@ -427,7 +427,15 @@ function addShelves(nodes: Map<string, Node<NodeData>>, edges: Iterable<Pick<Edg
   const shelves = new Map<string, string[]>();
   for (const [id, books] of users) pushTo(shelves, [...books].sort().join('\u0000'), id);
   for (const [books, ids] of shelves) {
-    if (ids.length >= MIN_SHELF) for (const id of ids) nodes.get(id)!.data.shelf = `\u0000files of ${books}`;
+    if (ids.length < MIN_SHELF) continue;
+    const files = ids.map((id) => nodes.get(id)!.data);
+    const named = new Map<string, number>();
+    for (const { label } of files) named.set(label.toLowerCase(), (named.get(label.toLowerCase()) ?? 0) + 1);
+    for (const data of files) {
+      data.shelf = `\u0000files of ${books}`;
+      // No title above it tells `Rates.xlsx` from `Rates.xlsm` here
+      if (named.get(data.label.toLowerCase())! > 1) data.label = data.workbookName;
+    }
   }
 }
 

@@ -459,6 +459,11 @@ describe('files not loaded that the same workbooks use', () => {
     expect(named([workbook('Model.xlsx', { Inputs: uses('a.xlsx', 'b.xlsx') })]).map((i) => i.title)).toEqual(['a.xlsx', 'b.xlsx', 'Model.xlsx'])
   })
 
+  it('go by their whole name only where two would read the same', () => {
+    const { nodes } = buildGraph([workbook('Model.xlsx', { Inputs: uses('Rates.xlsx', 'rates.xlsm', 'Costs.xlsx') })])
+    expect(nodes.filter((n) => n.data.shelf).map((n) => n.data.label)).toEqual(['Rates.xlsx', 'rates.xlsm', 'Costs'])
+  })
+
   it('stand apart from those that other workbooks use', () => {
     const islands = named([
       workbook('Model.xlsx', { Inputs: uses('a.xlsx', 'b.xlsx', 'c.xlsx', 'both.xlsx') }),
@@ -470,7 +475,7 @@ describe('files not loaded that the same workbooks use', () => {
 })
 
 describe('titleBox', () => {
-  const island = { external: false, note: '3 sheets', x: 0, y: 0, height: 200 };
+  const island = { id: 'a', external: false, note: '3 sheets', x: 0, y: 0, height: 200 };
   const long = `${'Quarterly consolidation '.repeat(4)}.xlsx`;
 
   it('covers the whole of a long name on an island wide enough to show it', () => {

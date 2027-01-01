@@ -17,8 +17,7 @@ export function describe(data: NodeData) {
     case 'named-range':
       return { title: data.namedRangeName ?? data.label, badge: '', where: `Named range in ${data.workbookName}`, meta: `${data.namedRangeRef ?? ''} · ${links}` };
     case 'file':
-      // No title above it says the whole name when files share an island
-      return { title: data.shelf === undefined ? data.label : data.workbookName, badge: '', where: data.workbookName, meta: ['Not loaded', ...(data.outgoingCount > 0 ? [`feeds ${data.outgoingCount}`] : []), ...(data.incomingCount > 0 ? [`written by ${data.incomingCount}`] : [])].join(' · ') };
+      return { title: data.label, badge: '', where: data.workbookName, meta: ['Not loaded', ...(data.outgoingCount > 0 ? [`feeds ${data.outgoingCount}`] : []), ...(data.incomingCount > 0 ? [`written by ${data.incomingCount}`] : [])].join(' · ') };
     case 'workbook':
       return { title: data.label, badge: String(data.sheetCount ?? ''), where: data.workbookName, meta: `${plural(data.sheetCount ?? 0, 'sheet')} · ${links}` };
     default: {

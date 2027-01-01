@@ -200,6 +200,7 @@ html, body, #root {
   border: 1px solid var(--tg-accent) !important;
 }
 .react-flow__node:focus { outline: none !important; }
+.react-flow__node:focus-visible > [data-testid="sheet-node"] { outline: 2px solid var(--tg-accent); outline-offset: 3px; }
 
 /* The choice of a file to compare with lies unseen over its row */
 .file-compare:hover { background: var(--tg-surface); }

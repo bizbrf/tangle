@@ -154,4 +154,58 @@ describe('bundlePath', () => {
     expect(path).toMatch(/200 200 C.* 420 240 L420 440 C.* 200 480 C/)
     expect(label).toEqual({ x: 420, y: 340 })
   })
+
+  /** Points along a path of lines and curves. */
+  const pointsOf = (path: string) => {
+    const out: Array<{ x: number; y: number }> = []
+    for (const [, mark, rest] of path.matchAll(/([MCL])([^MCL]*)/g)) {
+      const n = rest.trim().split(/\s+/).map(Number)
+      const p = mark === 'C' ? [out.at(-1)!, ...[0, 2, 4].map((i) => ({ x: n[i], y: n[i + 1] }))] : null
+      if (!p) { out.push({ x: n[0], y: n[1] }); continue }
+      for (let i = 1; i <= 40; i++) {
+        const t = i / 40, u = 1 - t
+        const mix = (axis: 'x' | 'y') => u ** 3 * p[0][axis] + 3 * u * u * t * p[1][axis] + 3 * u * t * t * p[2][axis] + t ** 3 * p[3][axis]
+        out.push({ x: mix('x'), y: mix('y') })
+      }
+    }
+    return out
+  }
+  const size = { width: 100, height: 40 }
+  const behind = (path: string, { position: { x, y } }: Node<NodeData>) => pointsOf(path).some((p) => p.x > x && p.x < x + 100 && p.y > y && p.y < y + 40)
+
+  // Three sheets on top of each other in each workbook
+  const column = (wb: string, x: number, y: number) => [0, 1, 2].map((i) => node(wb, String(i), x, y + i * 64))
+
+  it('goes around the sheets between its own and the edge, downwards, upwards and sideways', () => {
+    for (const [name, nodes, islands] of [
+      ['down', [...column('A', 50, 50), ...column('B', 50, 350)], [island('A', 0, 0, 200, 240), island('B', 0, 300, 200, 240)]],
+      ['up', [...column('A', 50, 350), ...column('B', 50, 50)], [island('A', 0, 300, 200, 240), island('B', 0, 0, 200, 240)]],
+      ['sideways', [...sheets('A', 0, 0), ...sheets('B', 440, 0)], [island('A', 0, 0), island('B', 440, 0)]],
+    ] as const) {
+      const trunks = bundleLinks([...nodes], links('A', 'B'), [...islands])
+      for (const [id, trunk] of trunks) {
+        const [source, target] = id.split('>').map((end) => nodes.find((n) => n.id === end)!)
+        const { path, ends } = bundlePath({ ...source.position, ...size }, { ...target.position, ...size }, trunk)
+        expect(path).not.toContain('NaN')
+        for (const other of nodes) expect(behind(path, other) && other !== source && other !== target, `${name}: ${id} behind ${other.id}`).toBe(false)
+        // From the border of one sheet to the border of the other, through both ends of the trunk
+        const points = pointsOf(ends)
+        for (const [at, sheet] of [[points[0], source], [points.at(-1)!, target]] as const) {
+          const dx = at.x - sheet.position.x, dy = at.y - sheet.position.y
+          expect((dx === 50 && (dy === 0 || dy === 40)) || (dy === 20 && (dx === 0 || dx === 100))).toBe(true)
+        }
+        expect(points).toContainEqual(trunk.from)
+        expect(points).toContainEqual(trunk.to)
+      }
+      expect([...trunks.values()].some((t) => t.fans), name).toBe(true)
+    }
+  })
+
+  it('goes straight where no sheet is in the way, and in a graph too big to follow', () => {
+    const row = bundleLinks([...sheets('A', 0, 0), ...sheets('B', 0, 300)], links('A', 'B'), [island('A', 0, 0), island('B', 0, 300)])
+    expect([...row.values()].every((t) => !t.fans)).toBe(true)
+    const many = Array.from({ length: 7000 }, (_, i) => node('A', `x${i}`, 50, 50))
+    const big = bundleLinks([...many, ...column('A', 50, 50), ...column('B', 50, 350)], links('A', 'B'), [island('A', 0, 0, 200, 240), island('B', 0, 300, 200, 240)])
+    expect([...big.values()].every((t) => !t.fans)).toBe(true)
+  })
 })

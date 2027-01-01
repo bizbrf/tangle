@@ -13,6 +13,8 @@ export interface Trunk {
   axis: 'x' | 'y';
   /** The straight stretch it takes beside the islands that stand in its way, from one end to the other. */
   lane?: [Point, Point];
+  /** How the link gets from its sheet to the trunk, and from the trunk to the other sheet: places in `FANS`. Left out where both go straight. */
+  fans?: [number, number];
 }
 
 /** Fewer links than this between two workbooks are drawn one by one. */
@@ -160,10 +162,14 @@ export function bundleLinks(
 ): Map<string, Trunk> {
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const islandOf = new Map(islands.map((i) => [i.workbookName, i]));
-  const centre = (id: string): Point => {
-    const n = nodeById.get(id)!;
-    return middle({ ...n.position, width: n.measured?.width ?? CAPSULE_W, height: n.measured?.height ?? CAPSULE_H });
-  };
+  const rects = new Map(nodes.map((n): [string, Rect] => [n.id, { ...n.position, width: n.measured?.width ?? CAPSULE_W, height: n.measured?.height ?? CAPSULE_H }]));
+  const centre = (id: string): Point => middle(rects.get(id)!);
+  const sheetsIn = new Map<string, string[]>();
+  for (const n of nodes) sheetsIn.set(n.data.workbookName, [...(sheetsIn.get(n.data.workbookName) ?? []), n.id]);
+  // Inside its two islands a link keeps clear of the other sheets
+  const fanned = (id: string, end: Point, axis: 'x' | 'y') => clearestFan(rects.get(id)!, end, axis,
+    sheetsIn.get(nodeById.get(id)!.data.workbookName)!.filter((other) => other !== id).map((other) => rects.get(other)!));
+  const fansOut = edges.length * nodes.length <= MAX_PAIRS;
   const groups = new Map<string, { a: Rect; b: Rect; edges: Edge<EdgeData>[] }>();
   for (const e of edges) {
     const from = nodeById.get(e.source)?.data.workbookName;
@@ -218,15 +224,21 @@ export function bundleLinks(
       : starts.some((start, i) => crosses(...along(start), ...along(ends[i]), others, true));
     const beside = blocked ? laneBeside(trunk, [a, b], others, lanes[axis]) : null;
     if (!beside && !many) continue;
-    for (const e of links) trunks.set(e.id, beside ?? trunk);
+    const led = beside ?? trunk;
+    for (const e of links) {
+      const fans: [number, number] = fansOut ? [fanned(e.source, led.from, axis), fanned(e.target, led.to, axis)] : [0, 0];
+      trunks.set(e.id, fans[0] || fans[1] ? { ...led, fans } : led);
+    }
   }
   return trunks;
 }
 
+type Curve = [Point, Point, Point, Point];
+
 /** One cubic curve between two points that leaves and arrives along the trunk's axis. */
-function curve(p: Point, q: Point, axis: 'x' | 'y'): string {
+function curve(p: Point, q: Point, axis: 'x' | 'y'): Curve {
   const bend = axis === 'y' ? { x: 0, y: (q.y - p.y) / 2 } : { x: (q.x - p.x) / 2, y: 0 };
-  return `C${p.x + bend.x} ${p.y + bend.y} ${q.x - bend.x} ${q.y - bend.y} ${q.x} ${q.y}`;
+  return [p, { x: p.x + bend.x, y: p.y + bend.y }, { x: q.x - bend.x, y: q.y - bend.y }, q];
 }
 
 /** The side of a sheet that faces `towards` along the axis. */
@@ -237,19 +249,77 @@ function side(sheet: Rect, towards: Point, axis: 'x' | 'y'): Point {
     : { x: towards.x > c.x ? sheet.x + sheet.width : sheet.x, y: c.y };
 }
 
+/**
+ * The ways between a sheet and the trunk's end at its island's edge, the plainest first: straight
+ * there, or out of one of the sheet's other sides, along the gap between it and the next sheets,
+ * and over to the trunk within `turn` of the edge.
+ */
+const FANS: ({ out: 1 | -1; turn: number } | null)[] = [null, ...[40, 18].flatMap((turn) => [{ out: -1 as const, turn }, { out: 1 as const, turn }])];
+/** How far from the sheet's side such a way runs: inside the gap between columns, or rows, and clear of the island's edge. */
+const GAP = { y: 14, x: 12 };
+/** What the corner out of the sheet takes of that way. */
+const CORNER_OUT = 16;
+
+/** One of the `FANS` from a sheet to the trunk's end, as curves. */
+function fan(sheet: Rect, end: Point, axis: 'x' | 'y', way: number): Curve[] {
+  const around = FANS[way];
+  if (!around) return [curve(side(sheet, end, axis), end, axis)];
+  const s = spanOf(sheet, axis);
+  const e = spanOf({ ...end, width: 0, height: 0 }, axis);
+  const at = (u: number, v: number) => pointAt(u, v, axis);
+  const u = (s.u0 + s.u1) / 2, edge = around.out > 0 ? s.v1 : s.v0, v = edge + around.out * GAP[axis];
+  const dir = Math.sign(e.u0 - u) || 1;
+  const leave = u + dir * CORNER_OUT;
+  const turn = e.u0 - dir * Math.min(around.turn, Math.max(0, Math.abs(e.u0 - leave)));
+  return [
+    [at(u, edge), at(u, v), at(u, v), at(leave, v)],
+    [at(leave, v), at(leave, v), at(turn, v), at(turn, v)],
+    curve(at(turn, v), end, axis),
+  ];
+}
+
+/** The air a link keeps from a sheet it passes. */
+const AIR = 4;
+/** Points looked at along each curve. */
+const SAMPLES = 24;
+/** Links times sheets. In a bigger graph no link can be followed by eye anyway, and looking for its way takes too long. */
+const MAX_PAIRS = 20_000;
+
+function pointOn([a, b, c, d]: Curve, t: number): Point {
+  const n = 1 - t;
+  const mix = (axis: 'x' | 'y') => n * n * n * a[axis] + 3 * n * n * t * b[axis] + 3 * n * t * t * c[axis] + t * t * t * d[axis];
+  return { x: mix('x'), y: mix('y') };
+}
+
+/** Straight there when nothing is in the way; else the one of the `FANS` that passes behind the fewest other sheets in the island, and the shortest of those. */
+function clearestFan(sheet: Rect, end: Point, axis: 'x' | 'y', others: Rect[]): number {
+  let best = 0, fewest = Infinity, shortest = Infinity;
+  for (let way = 0; way < FANS.length; way++) {
+    const points = fan(sheet, end, axis, way).flatMap((c) => Array.from({ length: SAMPLES + 1 }, (_, i) => pointOn(c, i / SAMPLES)));
+    const behind = others.filter((r) => points.some((p) => p.x > r.x - AIR && p.x < r.x + r.width + AIR && p.y > r.y - AIR && p.y < r.y + r.height + AIR)).length;
+    if (way === 0 && behind === 0) return 0;
+    const length = points.reduce((sum, p, i) => sum + (i ? Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) : 0), 0);
+    if (behind < fewest || (behind === fewest && best > 0 && length < shortest)) [best, fewest, shortest] = [way, behind, length];
+  }
+  return best;
+}
+
+const drawn = (curves: Curve[]) => curves.map(([, b, c, d]) => `C${b.x} ${b.y} ${c.x} ${c.y} ${d.x} ${d.y}`).join(' ');
+const reversed = (curves: Curve[]) => curves.map(([a, b, c, d]): Curve => [d, c, b, a]).reverse();
+
 /** A bundled link: from its sheet to the trunk, along it, and on to the other sheet. */
-export function bundlePath(source: Rect, target: Rect, { from, to, axis, lane }: Trunk): {
+export function bundlePath(source: Rect, target: Rect, { from, to, axis, lane, fans }: Trunk): {
   path: string;
   /** Its own two ends, where one link can be told from the others. */
   ends: string;
   label: Point;
 } {
-  const start = side(source, from, axis);
-  const end = side(target, to, axis);
-  const out = curve(start, from, axis), into = curve(to, end, axis);
+  const out = fan(source, from, axis, fans?.[0] ?? 0), into = reversed(fan(target, to, axis, fans?.[1] ?? 0));
+  const start = out[0][0];
+  const along = lane ? `${drawn([curve(from, lane[0], axis)])} L${lane[1].x} ${lane[1].y} ${drawn([curve(lane[1], to, axis)])}` : drawn([curve(from, to, axis)]);
   return {
-    path: `M${start.x} ${start.y} ${out} ${lane ? `${curve(from, lane[0], axis)} L${lane[1].x} ${lane[1].y} ${curve(lane[1], to, axis)}` : curve(from, to, axis)} ${into}`,
-    ends: `M${start.x} ${start.y} ${out} M${to.x} ${to.y} ${into}`,
+    path: `M${start.x} ${start.y} ${drawn(out)} ${along} ${drawn(into)}`,
+    ends: `M${start.x} ${start.y} ${drawn(out)} M${to.x} ${to.y} ${drawn(into)}`,
     label: middleOf(...(lane ?? [from, to])),
   };
 }

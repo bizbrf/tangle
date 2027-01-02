@@ -22,7 +22,7 @@ npm run test:e2e -- --project=chromium        # starts the dev server itself
 npm run tauri:build         # Windows installer; needs Rust
 ```
 
-CI runs every one of these except `tauri:build`, with end-to-end tests in all three browsers. In a container without a UTF-8 locale, run the end-to-end tests with `LANG=C.UTF-8 LC_ALL=C.UTF-8`.
+CI runs every one of these except `tauri:build`, with end-to-end tests in all three browsers, one job each; `build` passes when every job did. In a container without a UTF-8 locale, run the end-to-end tests with `LANG=C.UTF-8 LC_ALL=C.UTF-8`.
 
 ## Layout and layers
 

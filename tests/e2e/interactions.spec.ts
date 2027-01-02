@@ -188,3 +188,23 @@ test('E2E-102: Escape closes the menu, then focus, then the card', async ({ page
   await page.keyboard.press('Escape')
   await expect.poll(dimmed).toBe(0)
 })
+
+// E2E-137: The links of a picked sheet stay under their counts
+test('E2E-137: a picked sheet\'s links run under their counts', async ({ page }) => {
+  await uploadFile(page, 'finance-model.xlsx')
+  await waitForNodes(page)
+  const count = page.getByTestId('link-count')
+  for (const sheet of await page.getByTestId('sheet-node').all()) {
+    await sheet.click()
+    await expect(page.getByTestId('sheet-card')).toBeVisible()
+    if (await count.count()) break
+    await page.keyboard.press('Escape')
+  }
+  const { links, counts } = await page.evaluate(() => {
+    const z = (selector: string) => [...document.querySelectorAll(selector)].map((el) => Number(getComputedStyle(el).zIndex) || 0)
+    return { links: z('.react-flow__edges > svg'), counts: z('[data-testid="link-count"]') }
+  })
+  expect(links.length).toBeGreaterThan(0)
+  expect(counts.length).toBeGreaterThan(0)
+  expect(Math.max(...links)).toBeLessThan(Math.min(...counts))
+})

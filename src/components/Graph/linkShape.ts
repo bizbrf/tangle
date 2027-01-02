@@ -1,4 +1,5 @@
-import { getBezierPath, useStore, type InternalNode, type ReactFlowState } from '@xyflow/react';
+import { useCallback, useSyncExternalStore } from 'react';
+import { getBezierPath, useReactFlowStoreApi, type InternalNode, type ReactFlowStoreApi } from '@xyflow/react';
 import { CARD_H, CARD_W, cardScaleAt, type SheetCardContextValue } from './sheetCard';
 import { bundlePath, type Trunk } from '../../lib/bundles';
 import { detourPath } from './detours';
@@ -110,7 +111,10 @@ type Places = ReturnType<typeof placeCounts>;
 let last: { key: unknown[]; places: Places } | null = null;
 
 /** The places of all the counts on show. Every lit link asks for them, so they are worked out once per change. */
-function countPlaces({ nodes, edges, nodeLookup, transform }: ReactFlowState, card: SheetCardContextValue): Places {
+function countPlaces({ nodesStore, edgesStore, viewportStore }: ReactFlowStoreApi, card: SheetCardContextValue): Places {
+  const { nodes, nodeLookup } = nodesStore.getState();
+  const { edges } = edgesStore.getState();
+  const { transform } = viewportStore.getState();
   const open = card.exporting ? undefined : nodeLookup.get(card.cardNodeId ?? '');
   const focused = card.cardNodeId === card.focusNodeId;
   const scale = open ? cardScaleAt(transform[2], focused) : 1;
@@ -132,5 +136,12 @@ function countPlaces({ nodes, edges, nodeLookup, transform }: ReactFlowState, ca
 
 /** Where a lit link's count stands so that it covers no other count, title or sheet; undefined for a link at rest. */
 export function useCountPlace(id: string, lit: boolean, card: SheetCardContextValue) {
-  return useStore((state) => (lit ? countPlaces(state, card).get(id) : undefined));
+  const stores = useReactFlowStoreApi();
+  // It depends on the sheets, the links and the zoom, which React Flow keeps in a store each
+  const subscribe = useCallback((changed: () => void) => {
+    if (!lit) return () => {};
+    const stops = [stores.nodesStore, stores.edgesStore, stores.viewportStore].map((store) => store.subscribe(changed));
+    return () => stops.forEach((stop) => stop());
+  }, [stores, lit]);
+  return useSyncExternalStore(subscribe, () => (lit ? countPlaces(stores, card).get(id) : undefined));
 }

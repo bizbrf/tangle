@@ -6,7 +6,7 @@ The one guide for anyone changing this repository, people and agents alike. Keep
 
 Tangle shows the references within and between Excel workbooks as an interactive graph, and the flows between the tables and queries of Access databases. Users drop `.xlsx` or `.accdb`/`.mdb` files on the page. The browser parses them, builds the graph and lays it out, and nothing goes to a server. The same app ships as a Windows desktop app through Tauri.
 
-Stack: React 19, TypeScript, Vite 8, React Flow (`@xyflow/react` 12), dagre, SheetJS (`xlsx` 0.20.3, installed from the SheetJS CDN tarball), mdb-reader (Access) and Tauri 2. Unit tests use Vitest; end-to-end tests use Playwright in Chromium, Firefox and WebKit.
+Stack: React 19, TypeScript, Vite 8, React Flow (`@xyflow/react` 13), dagre, SheetJS (`xlsx` 0.20.3, installed from the SheetJS CDN tarball), mdb-reader (Access) and Tauri 2. Unit tests use Vitest; end-to-end tests use Playwright in Chromium, Firefox and WebKit.
 
 ## Commands
 

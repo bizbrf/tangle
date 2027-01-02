@@ -69,6 +69,9 @@ function bandLabel(workbookName: string, short: string | undefined, length: numb
 /** About what one letter of a sheet's name takes, in the larger of its two sizes. */
 const LETTER = 8;
 
+/** Room for the thin scroll bar down the side, where the system draws one. */
+const SCROLL_BAR = 12;
+
 interface Room { width: number; height: number }
 
 /** A cell is at most this wide, and at most twice as wide as it is high. */
@@ -84,8 +87,10 @@ function matrixSizes(n: number, longestName: number, compact: boolean, margin: n
   const height = room.height - COL_END;
   // The slanted names come before taller cells, as they are cut off first
   const spare = height - n * base - COL_HEAD;
-  const { colHead, rowEnd } = ends(grow(COL_HEAD, MAX_COL_HEAD, longestName * LETTER * SLANT.up + 12, spare >= 0 ? spare : room.height * NAMES_SHARE - COL_HEAD));
-  const width = room.width - 2 * margin - BAND_STRIP - rowHead - rowEnd;
+  const { colHead, rowEnd } = ends(grow(COL_HEAD, MAX_COL_HEAD, longestName * LETTER * SLANT.up + 12, Math.max(spare, room.height * NAMES_SHARE - COL_HEAD)));
+  // Known from the sizes, not measured: a bar that comes and goes would change them again
+  const bar = height - colHead < n * base ? SCROLL_BAR : 0;
+  const width = room.width - bar - 2 * margin - BAND_STRIP - rowHead - rowEnd;
   const H = Math.max(base, Math.min(MAX_CELL, Math.floor(Math.min(width, height - colHead) / n)));
   const W = Math.max(H, Math.min(MAX_CELL, 2 * H, Math.floor(width / n)));
   return { W, H, rowHead: grow(rowHead, MAX_ROW_HEAD, longestName * LETTER + 20, width - n * W), colHead, rowEnd };

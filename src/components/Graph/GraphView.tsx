@@ -9,8 +9,9 @@ import {
   ControlButton,
   useNodesInitialized,
   useNodesState,
-  useStore,
-  useStoreApi,
+  useOptionsStore,
+  useReactFlowStoreApi,
+  useViewportStore,
   useEdgesState,
   useReactFlow,
   MarkerType,
@@ -167,6 +168,33 @@ function exportArea(viewport: HTMLElement, zoom: number): { x: number; y: number
   };
 }
 
+/** Downloads a picture of part of an element, in its own coordinates, at twice the screen's resolution. */
+async function savePng(el: HTMLElement, area: NonNullable<ReturnType<typeof exportArea>>, { name, background }: { name: string; background: string }): Promise<void> {
+  // Unless that would pass what a canvas can hold
+  const pixelRatio = Math.min(2, MAX_EXPORT_SIDE / Math.max(area.width, area.height), Math.sqrt(MAX_EXPORT_PIXELS / (area.width * area.height)));
+  const dataUrl = await toPng(el, {
+    // The theme's colour, not var(--tg-bg): a canvas can't read CSS variables and would paint black
+    backgroundColor: getComputedStyle(el).getPropertyValue(background).trim() || '#ffffff',
+    width: area.width,
+    height: area.height,
+    pixelRatio,
+    // Tooltips and the Matrix's cross-hair are for the screen
+    filter: (each) => !(each instanceof HTMLElement && each.dataset.overlay !== undefined),
+    style: {
+      width: `${area.width}px`,
+      height: `${area.height}px`,
+      margin: '0',
+      transform: `translate(${-area.x}px, ${-area.y}px) scale(1)`,
+    },
+  });
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = `${name}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
 /** Workbook islands drawn under the nodes, in canvas coordinates. */
 function IslandLayer({ islands, dimmed }: { islands: Island[]; dimmed: Set<string> | null }) {
   const fade = (id: string): CSSProperties => ({ opacity: dimmed?.has(id) ? 0.45 : 1, transition: 'opacity 0.25s' });
@@ -267,9 +295,9 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   }
   const [layoutAlgorithm, setLayoutAlgorithm] = useState<LayoutAlgorithm>('islands');
   const { getViewport, setViewport, getInternalNode, getNodes, getNodesBounds } = useReactFlow();
-  const storeApi = useStoreApi();
+  const { optionsStore, viewportStore } = useReactFlowStoreApi();
   /** While a box is being drawn around sheets. */
-  const drawingBox = useStore((state) => state.userSelectionActive);
+  const drawingBox = useOptionsStore((state) => state.userSelectionActive);
   const nodesInitialized = useNodesInitialized();
   // Fits wait for a render: the nodes they fit may have just been set and not yet
   // reached React Flow, or not yet been measured.
@@ -308,7 +336,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   const paneOpen = pane !== null || selectedNodes.length > 0 || selectedEdge !== null;
   const canvasLeft = compact ? 8 : sidebarOpen ? SIDEBAR_EDGE : 24;
   // What the pane takes of the canvas: its right side, or on a phone its bottom.
-  const canvasHeight = useStore((state) => state.height);
+  const canvasHeight = useViewportStore((state) => state.height);
   const paneRight = paneOpen && !compact ? PANE_WIDTH : 0;
   const paneBottom = paneOpen && compact ? Math.round(canvasHeight * SHEET_SHARE) + 8 : 0;
   // Islands reach past their sheets: room for the label above and a margin around.
@@ -333,7 +361,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   useEffect(() => {
     const request = pendingFitRef.current;
     if (!request || !nodesInitialized) return;
-    const { width, height, minZoom, maxZoom } = storeApi.getState();
+    const { width, height } = viewportStore.getState();
+    const { minZoom, maxZoom } = optionsStore.getState();
     if (!width || !height) return;
     const ids = request.nodes?.map((n) => n.id) ?? getNodes().map((n) => n.id);
     const shown = ids.filter((id) => getInternalNode(id));
@@ -375,7 +404,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       request.showToY,
     );
     setViewport(viewport, { duration: request.duration });
-  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom, headerBottom, noticeHeight]);
+  }, [fitTick, nodes, edges, nodesInitialized, optionsStore, viewportStore, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom, headerBottom, noticeHeight]);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const reorganizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The algorithm drives the toolbar; the ref also holds the seed so a rebuilt
@@ -673,7 +702,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
 
   // A resized window gets the same fit again, unless auto-fit is off or the user has moved the view since.
   // Read from React Flow's store, so the fit runs with the size it has already taken in.
-  const windowSize = useStore((state) => `${state.width}x${state.height}`);
+  const windowSize = useViewportStore((state) => `${state.width}x${state.height}`);
   // On a phone, Statistics, Problems and Changes take the bottom of the canvas. A selection's details don't count: its sheet slides clear instead.
   const canvasSize = `${windowSize}${compact && pane !== null ? ' with sheet' : ''}`;
   const selectedRef = useRef(false);
@@ -845,41 +874,21 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   // ── Export graph as PNG ──────────────────────────────────────────────────────
   const [exporting, setExporting] = useState(false);
   const handleExportPng = useCallback(() => {
-    const viewport = document.querySelector('.react-flow__viewport') as HTMLElement | null;
-    if (!viewport || nodes.length === 0) return;
-    const area = exportArea(viewport, getViewport().zoom);
+    const failed = (err: unknown) => console.error('Failed to export PNG:', err);
+    if (viewMode === 'matrix') {
+      const matrix = document.querySelector<HTMLElement>('[data-testid="matrix-sheet"]');
+      if (!matrix) return;
+      const area = { x: -EXPORT_PADDING, y: -EXPORT_PADDING, width: matrix.offsetWidth + 2 * EXPORT_PADDING, height: matrix.offsetHeight + 2 * EXPORT_PADDING };
+      savePng(matrix, area, { name: 'tangle-matrix', background: '--tg-paper' }).catch(failed);
+      return;
+    }
+    const viewport = document.querySelector<HTMLElement>('.react-flow__viewport');
+    const area = viewport && nodes.length > 0 && exportArea(viewport, getViewport().zoom);
     if (!area) return;
-    // Twice the screen resolution, unless that would pass what a canvas can hold
-    const pixelRatio = Math.min(2, MAX_EXPORT_SIDE / Math.max(area.width, area.height), Math.sqrt(MAX_EXPORT_PIXELS / (area.width * area.height)));
-    // The theme's colour, not var(--tg-bg): a canvas can't read CSS variables and would paint black
-    const background = getComputedStyle(viewport).getPropertyValue('--tg-bg').trim() || '#ffffff';
-
     // Cards are sized for the screen's zoom and would cover sheets, so they close until the picture is taken
     flushSync(() => setExporting(true));
-    toPng(viewport, {
-      backgroundColor: background,
-      width: area.width,
-      height: area.height,
-      pixelRatio,
-      // A link's tooltip is for the screen too
-      filter: (el) => !(el instanceof HTMLElement && el.dataset.overlay !== undefined),
-      style: {
-        width: `${area.width}px`,
-        height: `${area.height}px`,
-        transform: `translate(${-area.x}px, ${-area.y}px) scale(1)`,
-      },
-    }).then((dataUrl) => {
-      const a = document.createElement('a');
-      a.href = dataUrl;
-      const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      a.download = `tangle-export-${ts}.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    }).catch((err) => {
-      console.error('Failed to export PNG:', err);
-    }).finally(() => setExporting(false));
-  }, [nodes, getViewport]);
+    savePng(viewport, area, { name: 'tangle-export', background: '--tg-bg' }).catch(failed).finally(() => setExporting(false));
+  }, [viewMode, nodes, getViewport]);
 
   // Clean up any pending reorganize timer on unmount
   useEffect(() => {
@@ -1432,6 +1441,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         nodesConnectable={false}
+        elevateEdgesOnSelect={false} // a selected sheet's links stay under the sheets and the counts
+        autoPanOnSelection={false} // the canvas keeps still under a box being drawn
         edgesFocusable={false} // a graph has hundreds; a sheet's details list its links
         deleteKeyCode={null} // the graph shows what the files hold
         ariaLabelConfig={ARIA_LABELS}
@@ -1444,7 +1455,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         noPanClassName={NO_PAN}
         minZoom={0.15}
         maxZoom={2.5}
-        style={{ width: '100%', height: '100%', background: C.bg }}
+        style={{ width: '100%', height: '100%', background: C.bg, '--tg-pane-room': `${paneRight && paneRight + 8}px` } as CSSProperties}
         defaultEdgeOptions={defaultEdgeOptions}
       >
         <Background variant={BackgroundVariant.Dots} color={'var(--tg-canvas-pattern)'} gap={22} size={1} />

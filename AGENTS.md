@@ -6,7 +6,7 @@ The one guide for anyone changing this repository, people and agents alike. Keep
 
 Tangle shows the references within and between Excel workbooks as an interactive graph, and the flows between the tables and queries of Access databases. Users drop `.xlsx` or `.accdb`/`.mdb` files on the page. The browser parses them, builds the graph and lays it out, and nothing goes to a server. The same app ships as a Windows desktop app through Tauri.
 
-Stack: React 19, TypeScript, Vite 8, React Flow (`@xyflow/react` 12), dagre, SheetJS (`xlsx` 0.20.3, installed from the SheetJS CDN tarball), mdb-reader (Access) and Tauri 2. Unit tests use Vitest; end-to-end tests use Playwright in Chromium, Firefox and WebKit.
+Stack: React 19, TypeScript, Vite 8, React Flow (`@xyflow/react` 13), dagre, SheetJS (`xlsx` 0.20.3, installed from the SheetJS CDN tarball), mdb-reader (Access) and Tauri 2. Unit tests use Vitest; end-to-end tests use Playwright in Chromium, Firefox and WebKit.
 
 ## Commands
 
@@ -22,7 +22,7 @@ npm run test:e2e -- --project=chromium        # starts the dev server itself
 npm run tauri:build         # Windows installer; needs Rust
 ```
 
-CI runs every one of these except `tauri:build`, with end-to-end tests in all three browsers. In a container without a UTF-8 locale, run the end-to-end tests with `LANG=C.UTF-8 LC_ALL=C.UTF-8`.
+CI runs every one of these except `tauri:build`, with end-to-end tests in all three browsers, one job each; `build` passes when every job did. In a container without a UTF-8 locale, run the end-to-end tests with `LANG=C.UTF-8 LC_ALL=C.UTF-8`.
 
 ## Layout and layers
 
@@ -30,7 +30,7 @@ CI runs every one of these except `tauri:build`, with end-to-end tests in all th
 src/lib/              the core: plain TypeScript, no React
   parser.ts           workbook bytes → WorkbookFile (sheets, references, named ranges, tables)
   workbookParts.ts    reads the .xlsx parts SheetJS CE skips: tables, external links and their names, raw shared formulas
-  objectReads.ts      what a sheet's charts, PivotTables, text boxes, data validation and conditional formats read, from the .xlsx parts
+  objectReads.ts      what a sheet's charts, sparklines, PivotTables, text boxes, linked pictures, form controls, consolidated data, data validation and conditional formats read, from the .xlsx parts
   connections.ts      what the workbook's data connections read: Power Query, Access and Excel files by table or SQL, text files
   powerQuery.ts       what the workbook's Power Queries read, from their M code
   sql.ts              which tables an SQL statement reads or changes, for Access queries and connections
@@ -61,6 +61,7 @@ src/lib/              the core: plain TypeScript, no React
   linksCsv.ts         the links on the graph as a CSV file, one row per formula
   problems.ts         the Problems list (circular refs, #REF!, files not loaded, INDIRECT, hidden sheets, unlinked files) and its CSV
   changes.ts          what differs between two versions of a workbook (sheets, links, formulas, names) and its CSV
+  compareAsync.ts     compares big versions in a Web Worker (compareWorker.ts), small ones at once
   ownChanges.ts       the part of that for formulas that read their own sheet
   movedLines.ts       finds the rows and columns added or removed between the versions, and moves the old one's formulas along
   typedLines.ts       a fingerprint of what is typed on each row and column, which shows where a line went
@@ -146,7 +147,7 @@ A published tag never moves. Fix a bad release with a new version.
 ## Known gaps and roadmap
 
 - An INDIRECT whose address is built when Excel calculates (`INDIRECT("'"&A1&"'!B4")`) cannot be followed; it is counted on the sheet instead. A fixed text address is followed.
-- Charts and linked text boxes are read from .xlsx, .xlsm and .xlsb files, and PivotTables, data validation and conditional formats from .xlsx and .xlsm only; none from .xls. One that reads only its own sheet makes no link and isn't listed.
+- Charts, linked text boxes and linked pictures are read from .xlsx, .xlsm and .xlsb files, and PivotTables, sparklines, form controls, consolidated data, data validation and conditional formats from .xlsx and .xlsm only; none from .xls. One that reads only its own sheet makes no link and isn't listed.
 - Power Query is followed from the M code of .xlsx and .xlsm files, for queries loaded to a table or PivotTable, where the code, or a cell of the workbook it looks up, spells out the file's name. A whole folder (`Folder.Files`) is a file node whose name ends in a slash (`isFolder`): only Excel knows what is in it. A path looked up by a function of the workbook's own, databases, and queries loaded only to the data model make no link. The older connections (`Data Source=...` in connections.xml) are followed to Access databases, workbooks and text files, not to servers or through .odc files.
 - Access: forms, reports and macros are not read (Access stores them in binary blobs); hidden `~sq_` record-source queries are skipped.
 - The desktop app has no Content Security Policy (`csp: null`); see SECURITY.md.

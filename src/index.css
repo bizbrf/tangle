@@ -57,6 +57,7 @@
 
   --tg-glass: rgba(250,250,252,0.74);
   --tg-menu: rgba(250,250,252,0.97);
+  --tg-paper: #fafafc; /* the Matrix: its headings stay while cells pass under them, so nothing may show through */
   --tg-glass-edge: rgba(255,255,255,0.7);
   --tg-glass-blur: blur(28px) saturate(180%);
   --tg-glass-shadow: inset 0 0 0 1px var(--tg-glass-edge), 0 0 0 0.5px rgba(0,0,0,0.08), 0 10px 30px rgba(0,0,0,0.1);
@@ -123,6 +124,7 @@
 
   --tg-glass: rgba(40,40,44,0.72);
   --tg-menu: rgba(44,44,48,0.97);
+  --tg-paper: #2c2c30;
   --tg-glass-edge: rgba(255,255,255,0.1);
   --tg-glass-blur: blur(28px) saturate(160%);
   --tg-glass-shadow: inset 0 0 0 1px var(--tg-glass-edge), 0 0 0 0.5px rgba(0,0,0,0.5), 0 10px 30px rgba(0,0,0,0.4);
@@ -210,6 +212,9 @@ html, body, #root {
 .react-flow__attribution {
   background: transparent !important;
   color: var(--tg-text-faint) !important;
+  /* Beside the side pane, not cut off under it */
+  right: var(--tg-pane-room, 0) !important;
+  transition: right 0.3s;
 }
 .react-flow__attribution a { color: var(--tg-text-faint) !important; }
 

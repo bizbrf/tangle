@@ -149,7 +149,7 @@ export class Sheet {
   readonly name: string
   readonly cells = new Map<string, CellSpec>()
   readonly tables: TableSpec[] = []
-  /** Parts the sheet links to besides its tables, such as a drawing; Book.parts holds them. */
+  /** Parts the sheet links to besides its tables, such as a drawing; Book.parts holds them. Or another file, by its `file:///` address. */
   readonly links: { type: string; path: string }[] = []
   readonly widths: Record<number, number> = {}
   /** XML after the cells: conditional formats and data validation, and at the very end their extension (`<extLst>`). */
@@ -474,7 +474,7 @@ export function toXlsx(book: Book, firstTableId = 1): { bytes: Buffer; nextTable
       files.push([`xl/tables/table${id}.xml`, tableXml(t, id)])
       overrides.push(`<Override PartName="/xl/tables/table${id}.xml" ContentType="${CT}.table+xml"/>`)
     })
-    sheet.links.forEach(({ type, path }, j) => sheetRels.push(`<Relationship Id="rIdX${j + 1}" Type="${REL}/${type}" Target="/${path}"/>`))
+    sheet.links.forEach(({ type, path }, j) => sheetRels.push(`<Relationship Id="rIdX${j + 1}" Type="${REL}/${type}" ${/^file:/.test(path) ? `Target="${esc(path)}" TargetMode="External"` : `Target="/${path}"`}/>`))
     files.push([`xl/worksheets/sheet${n}.xml`, sheetXml(sheet, links, relIds)])
     overrides.push(`<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="${CT}.worksheet+xml"/>`)
     wbRels.push(`<Relationship Id="rId${n}" Type="${REL}/worksheet" Target="worksheets/sheet${n}.xml"/>`)

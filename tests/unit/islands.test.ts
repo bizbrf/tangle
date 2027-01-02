@@ -253,6 +253,11 @@ describe('island titles', () => {
     for (const s of db.sheets) s.access = { kind: 'table' }
     expect(lay([db])[0].note).toBe('2 objects')
   })
+
+  it('ISL-51: a sheet that formulas name but the file doesn’t have isn’t counted', () => {
+    const book = workbook('Plan.xlsx', { Inputs: [], Calc: [ref(null, 'Inputs'), ref(null, 'Gone')] })
+    expect(lay([book])[0].note).toBe('2 sheets')
+  })
 })
 
 describe('islands in tab order', () => {

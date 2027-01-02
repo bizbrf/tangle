@@ -9,8 +9,9 @@ import {
   ControlButton,
   useNodesInitialized,
   useNodesState,
-  useStore,
-  useStoreApi,
+  useOptionsStore,
+  useReactFlowStoreApi,
+  useViewportStore,
   useEdgesState,
   useReactFlow,
   MarkerType,
@@ -267,9 +268,9 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   }
   const [layoutAlgorithm, setLayoutAlgorithm] = useState<LayoutAlgorithm>('islands');
   const { getViewport, setViewport, getInternalNode, getNodes, getNodesBounds } = useReactFlow();
-  const storeApi = useStoreApi();
+  const { optionsStore, viewportStore } = useReactFlowStoreApi();
   /** While a box is being drawn around sheets. */
-  const drawingBox = useStore((state) => state.userSelectionActive);
+  const drawingBox = useOptionsStore((state) => state.userSelectionActive);
   const nodesInitialized = useNodesInitialized();
   // Fits wait for a render: the nodes they fit may have just been set and not yet
   // reached React Flow, or not yet been measured.
@@ -308,7 +309,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   const paneOpen = pane !== null || selectedNodes.length > 0 || selectedEdge !== null;
   const canvasLeft = compact ? 8 : sidebarOpen ? SIDEBAR_EDGE : 24;
   // What the pane takes of the canvas: its right side, or on a phone its bottom.
-  const canvasHeight = useStore((state) => state.height);
+  const canvasHeight = useViewportStore((state) => state.height);
   const paneRight = paneOpen && !compact ? PANE_WIDTH : 0;
   const paneBottom = paneOpen && compact ? Math.round(canvasHeight * SHEET_SHARE) + 8 : 0;
   // Islands reach past their sheets: room for the label above and a margin around.
@@ -333,7 +334,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   useEffect(() => {
     const request = pendingFitRef.current;
     if (!request || !nodesInitialized) return;
-    const { width, height, minZoom, maxZoom } = storeApi.getState();
+    const { width, height } = viewportStore.getState();
+    const { minZoom, maxZoom } = optionsStore.getState();
     if (!width || !height) return;
     const ids = request.nodes?.map((n) => n.id) ?? getNodes().map((n) => n.id);
     const shown = ids.filter((id) => getInternalNode(id));
@@ -375,7 +377,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
       request.showToY,
     );
     setViewport(viewport, { duration: request.duration });
-  }, [fitTick, nodes, edges, nodesInitialized, storeApi, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom, headerBottom, noticeHeight]);
+  }, [fitTick, nodes, edges, nodesInitialized, optionsStore, viewportStore, getNodes, getInternalNode, getNodesBounds, setViewport, chromeBottom, headerBottom, noticeHeight]);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const reorganizeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The algorithm drives the toolbar; the ref also holds the seed so a rebuilt
@@ -673,7 +675,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
 
   // A resized window gets the same fit again, unless auto-fit is off or the user has moved the view since.
   // Read from React Flow's store, so the fit runs with the size it has already taken in.
-  const windowSize = useStore((state) => `${state.width}x${state.height}`);
+  const windowSize = useViewportStore((state) => `${state.width}x${state.height}`);
   // On a phone, Statistics, Problems and Changes take the bottom of the canvas. A selection's details don't count: its sheet slides clear instead.
   const canvasSize = `${windowSize}${compact && pane !== null ? ' with sheet' : ''}`;
   const selectedRef = useRef(false);
@@ -1432,6 +1434,8 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         nodesConnectable={false}
+        elevateEdgesOnSelect={false} // a selected sheet's links stay under the sheets and the counts
+        autoPanOnSelection={false} // the canvas keeps still under a box being drawn
         edgesFocusable={false} // a graph has hundreds; a sheet's details list its links
         deleteKeyCode={null} // the graph shows what the files hold
         ariaLabelConfig={ARIA_LABELS}

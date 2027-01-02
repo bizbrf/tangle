@@ -190,12 +190,22 @@ describe('charts, PivotTables and linked text boxes', () => {
       expect(panel(file).workload.totalFormulas).toBe(0)
     })
 
-    it('takes a run of sparklines made one by one, in either order, as one', () => {
-      const made = [5, 4, 3].map((row) => group(spark(`'My Data'!B${row}:M${row}`, `C${row}`))).join('')
+    it('takes a run of sparklines made one by one, in any order, as one', () => {
+      const made = [5, 3, 4].map((row) => group(spark(`'My Data'!B${row}:M${row}`, `C${row}`))).join('')
       expect(list(withExtras(made + group(spark("'My Data'!B9:M9", 'C9'))))).toEqual([
         ['Sparklines at C3:C5', 'My Data', 'B3:M5'],
         ['Sparkline at C9', 'My Data', 'B9:M9'],
       ])
+    })
+
+    it('keeps names that only look like neighbouring cells', () => {
+      const named = new Book('Names.xlsx')
+      for (const [i, sheet] of ['One', 'Two', 'Three'].entries()) {
+        named.sheet(sheet).row('A1', ['x'])
+        named.name(`XFE${i + 1}`, `${sheet}!$A$1`)
+      }
+      named.sheet('Panel').extension = `<extLst><ext><x14:sparklineGroups>${group([1, 2, 3].map((i) => spark(`XFE${i}`, `C${i}`)).join(''))}</x14:sparklineGroups></ext></extLst>`
+      expect(list(parse(named)).map(([, sheet]) => sheet).sort()).toEqual(['One', 'Three', 'Two'])
     })
 
     it('lists sparklines whose cells were deleted under Problems once', () => {
@@ -205,17 +215,20 @@ describe('charts, PivotTables and linked text boxes', () => {
 
     it('links a sheet to the cells its form controls and ActiveX controls show', () => {
       const file = withExtras('',
-        control(1, 'Drop Down 1') + control(2, 'Scroll Bar 2') + control(3, 'Button 3') + control(4, 'ComboBox1', ' linkedCell="Lists!C1" listFillRange="Lists!A2:A5"') +
+        control(1, 'Drop Down 1') + control(2, 'Scroll Bar 2') + control(3, 'Button 3') + control(5, 'List Box 5') + control(4, 'ComboBox1', ' linkedCell="Lists!C1" listFillRange="Lists!A2:A5"') +
         '<control shapeId="1" r:id="rIdX1" name="Drop Down 1"/><control shapeId="9" r:id="rIdX9" name="Gone"/>',
         [
           [1, 'ctrlProp', '<formControlPr objectType="Drop" dropStyle="combo" fmlaLink="\'My Data\'!$A$1" fmlaRange="Region" sel="1"/>'],
           [2, 'ctrlProp', '<formControlPr objectType="Scroll" fmlaLink="$B$2" max="100"/>'],
           [3, 'ctrlProp', '<formControlPr objectType="Button" lockText="1"/>'],
           [4, 'control', '<ax:ocx/>'],
+          // Takes several choices, so its linked cell does nothing
+          [5, 'ctrlProp', '<formControlPr objectType="List" selType="extended" fmlaLink="\'My Data\'!$A$1" fmlaRange="Lists!$A$2:$A$9"/>'],
         ])
       expect(list(file)).toEqual([
         ['Combo box “Drop Down 1” at B4', 'My Data', '$A$1'],
         ['Combo box “Drop Down 1” at B4', 'Lists', '$A$2:$A$5'],
+        ['List box “List Box 5” at F4', 'Lists', '$A$2:$A$9'],
         ['Control “ComboBox1” at E4', 'Lists', 'A2:A5 C1'],
       ])
     })

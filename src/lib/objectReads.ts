@@ -109,15 +109,18 @@ const areaNames = (areas: string[]) => `${areas.slice(0, AREAS).join(', ')}${are
  * group of them reads one block: `Data!B2:M2`, `Data!B3:M3` and so on are `Data!B2:M9`.
  */
 function sparklines(xml: string): ObjectRead[] {
-  const found: { cells: string[]; reads: string[]; dates: string[]; count: number }[] = [];
+  const groups: { each: { read: string; cell: string }[]; dates: string[] }[] = [];
   for (const [, group] of xml.matchAll(/<(?:\w+:)?sparklineGroup\b[^>]*>([\s\S]*?)<\/(?:\w+:)?sparklineGroup>/g)) {
     const each = [...group.matchAll(/<(?:\w+:)?sparkline>([\s\S]*?)<\/(?:\w+:)?sparkline>/g)]
       .map(([, one]) => ({ read: texts(one, 'f')[0], cell: texts(one, 'sqref')[0] ?? '' }))
-      .filter(({ read }) => read);
-    if (!each.length) continue;
-    const cells = joinAreas(each.map(({ cell }) => cell).filter(Boolean)), reads = joinAreas(each.map(({ read }) => read));
+      .filter(({ read }) => read)
+      .sort((a, b) => byPlace(a.cell, b.cell));
     // The dates along the axis come before the sparklines
-    const dates = texts(group.slice(0, group.search(/<(?:\w+:)?sparklines\b/)), 'f');
+    if (each.length) groups.push({ each, dates: texts(group.slice(0, group.search(/<(?:\w+:)?sparklines\b/)), 'f') });
+  }
+  const found: { cells: string[]; reads: string[]; dates: string[]; count: number }[] = [];
+  for (const { each, dates } of groups.sort((a, b) => byPlace(a.each[0].cell, b.each[0].cell))) {
+    const cells = joinAreas(each.map(({ cell }) => cell).filter(Boolean)), reads = joinAreas(each.map(({ read }) => read));
     // Sparklines made one by one are a group each; a run of them reads on where the last one stopped
     const last = found.at(-1);
     if (last && last.dates[0] === dates[0]) {
@@ -135,6 +138,12 @@ function sparklines(xml: string): ObjectRead[] {
   }));
 }
 
+/** Down the first column, then down the next: a file lists them in the order they were made. */
+function byPlace(a: string, b: string): number {
+  const [p, q] = [a, b].map(parseAddress);
+  return p && q ? p.col - q.col || p.row - q.row : 0;
+}
+
 /** Ranges with each run of neighbours, down or across, as one block. Names and the like stay as they are. */
 function joinAreas(refs: string[]): string[] {
   const out: { text: string; sheet?: string; box?: { c1: number; r1: number; c2: number; r2: number } }[] = [];
@@ -142,7 +151,8 @@ function joinAreas(refs: string[]): string[] {
     const cut = text.lastIndexOf('!') + 1;
     const sheet = text.slice(0, cut);
     const [a, b] = text.slice(cut).split(':').map(parseAddress);
-    if (!a || b === null) {
+    // Past the last column or row it is a name, such as XFE1
+    if (!a || b === null || [a, b].some((cell) => cell && (cell.col >= MAX_COLS || cell.row > MAX_ROWS))) {
       out.push({ text });
       continue;
     }
@@ -150,7 +160,7 @@ function joinAreas(refs: string[]): string[] {
     const box = { c1: Math.min(a.col, end.col), r1: Math.min(a.row, end.row), c2: Math.max(a.col, end.col), r2: Math.max(a.row, end.row) };
     const last = out.at(-1);
     const to = last?.box;
-    // Some programs write them from the last to the first
+    // What they read can run the other way
     const beside = to && ((to.c1 === box.c1 && to.c2 === box.c2 && (to.r2 + 1 === box.r1 || box.r2 + 1 === to.r1)) ||
       (to.r1 === box.r1 && to.r2 === box.r2 && (to.c2 + 1 === box.c1 || box.c2 + 1 === to.c1)));
     if (beside && last.sheet === sheet) {
@@ -177,7 +187,9 @@ function controls(parts: WorkbookParts, sheetPath: string, xml: string): ObjectR
     const form = part.type.endsWith('/ctrlProp') ? startTag(parts.read(part.target), 'formControlPr') : '';
     const active = startTag(body, 'controlPr');
     const name = attr(tag, 'name');
-    const reads = [attr(form, 'fmlaRange'), attr(form, 'fmlaLink'), attr(active, 'listFillRange'), attr(active, 'linkedCell')];
+    // A list box that takes several choices ignores its linked cell
+    const linked = /^(multi|extended)$/i.test(attr(form, 'selType') ?? '') ? null : attr(form, 'fmlaLink');
+    const reads = [attr(form, 'fmlaRange'), linked, attr(active, 'listFillRange'), attr(active, 'linkedCell')];
     out.set(id, {
       label: `${CONTROLS[attr(form, 'objectType') ?? ''] ?? 'Control'}${name ? ` “${name}”` : ''}${place(body)}`,
       reads: distinct(reads.map((read) => localName(read ?? ''))),

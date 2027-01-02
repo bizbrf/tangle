@@ -6,10 +6,10 @@ import { compareVersions, type Change } from './changes';
 
 export type CompareRequest = { before: WorkbookFile; after: WorkbookFile };
 
-/** From this many links and formulas on, comparing takes long enough to notice: about a tenth of a second. */
+/** From this many formulas or links on, comparing takes long enough to notice: about a tenth of a second. */
 const MANY = 5_000;
 
-const sizeOf = (workbook: WorkbookFile) => workbook.sheets.reduce((sum, s) => sum + s.references.length + (s.ownFormulas?.formulas.length ?? 0), 0);
+const sizeOf = (workbook: WorkbookFile) => workbook.sheets.reduce((sum, s) => sum + Math.max(s.references.length, s.workload.totalFormulas), 0);
 
 function compareInWorker(request: CompareRequest): Promise<Change[]> {
   return new Promise((resolve, reject) => {
@@ -40,8 +40,13 @@ function compareInWorker(request: CompareRequest): Promise<Change[]> {
   });
 }
 
+let last: Promise<unknown> = Promise.resolve();
+
 /** Same result as compareVersions: at once for small workbooks, later for big ones. */
 export function compareAsync(before: WorkbookFile, after: WorkbookFile): Change[] | Promise<Change[]> {
   if (typeof Worker === 'undefined' || sizeOf(before) + sizeOf(after) < MANY) return compareVersions(before, after);
-  return compareInWorker({ before, after });
+  // One after another: each worker holds a copy of both versions
+  const found = last.then(() => compareInWorker({ before, after }));
+  last = found.catch(() => {});
+  return found;
 }

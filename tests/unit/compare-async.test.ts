@@ -23,12 +23,13 @@ function plan(rows: number, moved = false) {
 class FakeWorker {
   static running = 0
   static started = 0
+  static most = 0
   static fails = false
   onmessage: ((event: { data: Change[] }) => void) | null = null
   onerror: ((event: { preventDefault(): void }) => void) | null = null
   constructor() {
     FakeWorker.started++
-    FakeWorker.running++
+    FakeWorker.most = Math.max(FakeWorker.most, ++FakeWorker.running)
   }
   postMessage(request: CompareRequest) {
     const { before, after } = structuredClone(request)
@@ -44,7 +45,7 @@ class FakeWorker {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  Object.assign(FakeWorker, { running: 0, started: 0, fails: false })
+  Object.assign(FakeWorker, { running: 0, started: 0, most: 0, fails: false })
 })
 
 describe('comparing big workbooks off the main thread', () => {
@@ -57,6 +58,22 @@ describe('comparing big workbooks off the main thread', () => {
     expect(await found).toEqual(compareVersions(before, after))
     expect((await found).map((c) => c.detail)).toEqual(['Row 1 added'])
     expect([FakeWorker.started, FakeWorker.running]).toEqual([1, 0])
+  })
+
+  it('runs one worker at a time', async () => {
+    vi.stubGlobal('Worker', FakeWorker)
+    const found = await Promise.all([compareAsync(before, after), compareAsync(after, before), compareAsync(before, before)])
+    expect(found.map((changes) => changes.map((c) => c.detail))).toEqual([['Row 1 added'], ['Row 1 of the old version removed'], []])
+    expect([FakeWorker.started, FakeWorker.most]).toEqual([3, 1])
+  })
+
+  it('counts every cell of a formula filled down within its sheet', () => {
+    vi.stubGlobal('Worker', FakeWorker)
+    const filled = new Book('Filled.xlsx'), sheet = filled.sheet('Calc')
+    for (let r = 1; r <= 3000; r++) sheet.row(`A${r}`, [r, `=A${r}*2`])
+    const bytes = bytesOf(filled)
+    const book = parseWorkbookFromBuffer(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer, filled.file, 'id')
+    expect(compareAsync(book, book)).toBeInstanceOf(Promise)
   })
 
   it('compares small ones at once, without a worker', () => {

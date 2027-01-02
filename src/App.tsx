@@ -148,7 +148,7 @@ export default function App() {
       return finish();
     }
     const running = asked.map(({ after }) => ({ workbook: after.name }));
-    setComparing((prev) => [...prev, ...running]);
+    setComparing((prev) => [...prev.filter(({ workbook }) => !running.some((each) => each.workbook === workbook)), ...running]);
     try {
       show(await Promise.all(found));
     } catch (err) {

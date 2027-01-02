@@ -61,6 +61,7 @@ src/lib/              the core: plain TypeScript, no React
   linksCsv.ts         the links on the graph as a CSV file, one row per formula
   problems.ts         the Problems list (circular refs, #REF!, files not loaded, INDIRECT, hidden sheets, unlinked files) and its CSV
   changes.ts          what differs between two versions of a workbook (sheets, links, formulas, names) and its CSV
+  compareAsync.ts     compares big versions in a Web Worker (compareWorker.ts), small ones at once
   ownChanges.ts       the part of that for formulas that read their own sheet
   movedLines.ts       finds the rows and columns added or removed between the versions, and moves the old one's formulas along
   typedLines.ts       a fingerprint of what is typed on each row and column, which shows where a line went

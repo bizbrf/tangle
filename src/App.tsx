@@ -3,7 +3,8 @@ import { FilePanel, FILE_INPUT_ID, type ReadingProgress, type ReadingTracker } f
 import { GraphView } from './components/Graph/GraphView';
 import { TangleLogo } from './components/ui/TangleLogo';
 import { saveFile, loadAllFiles, removeFile, clearAllFiles, type StoredFile } from './lib/storage';
-import { compareVersions, type VersionChanges } from './lib/changes';
+import type { Change, VersionChanges } from './lib/changes';
+import { compareAsync } from './lib/compareAsync';
 import { parseFileAsync } from './lib/parseAsync';
 import { planImport, resolveImportedWorkbooks, type ImportedFile, type ImportMessage, type ImportPlan } from './components/FilePanel/importUtils';
 import { C } from './components/Graph/constants';
@@ -17,13 +18,12 @@ const SIDEBAR_WIDTH = 252;
 const IN_THE_MIDDLE: CSSProperties = { left: '50%', bottom: 72, transform: 'translateX(-50%)' };
 const inTheCorner = (sidebarOpen: boolean): CSSProperties => ({ left: sidebarOpen ? SIDEBAR_WIDTH + 20 : 24, bottom: 16, maxWidth: 'min(420px, calc(100vw - 396px))' }); // short of the zoom buttons beside an open pane
 
-/** Shows how far the files being read have got, wherever the user dropped them. */
-function ReadingPill({ reading, place }: { reading: ReadingProgress; place: CSSProperties }) {
-  const { done, total } = reading;
-  const label = total === 1 ? 'Reading the file…' : `Reading files: ${done} of ${total}`;
+/** Shows how far the work that takes a while has got: reading files, wherever the user dropped them, or comparing big ones. */
+function ProgressPill({ label, progress, place, testId }: { label: string; progress: ReadingProgress; place: CSSProperties; testId: string }) {
+  const { done, total } = progress;
   return (
     <div
-      data-testid="reading-progress"
+      data-testid={testId}
       role="status"
       className="tg-glass flex items-center"
       style={{
@@ -41,6 +41,8 @@ function ReadingPill({ reading, place }: { reading: ReadingProgress; place: CSSP
     </div>
   );
 }
+
+const readingLabel = ({ done, total }: ReadingProgress) => (total === 1 ? 'Reading the file…' : `Reading files: ${done} of ${total}`);
 
 /** How long a message that needs nothing done stays up. */
 const NOTICE_MS = 8000;
@@ -107,6 +109,9 @@ function hasFiles(e: React.DragEvent): boolean {
   return Array.from(e.dataTransfer?.types ?? []).includes('Files');
 }
 
+/** Two versions to compare. `against` when the older one is loaded too, as someone picked it. */
+type Comparison = { before: WorkbookFile; after: WorkbookFile; against?: boolean };
+
 export default function App() {
   const [workbooks, setWorkbooks] = useState<WorkbookFile[]>([]);
   // The loaded files as of the last change, ahead of the next render, so two
@@ -120,6 +125,39 @@ export default function App() {
   const [restoredCount, setRestoredCount] = useState(0);
   // What changed in each workbook replaced by a newer version since the page opened
   const [changes, setChanges] = useState<VersionChanges[]>([]);
+  // Comparisons of big workbooks still running, by the loaded workbook each is about
+  const [comparing, setComparing] = useState<{ workbook: string }[]>([]);
+  // The comparison last asked for on each workbook: one that ends later than a newer one is dropped
+  const comparisonRef = useRef(new Map<string, Comparison>());
+  const compare = useCallback(async (asked: Comparison[]) => {
+    const lastAsked = comparisonRef.current;
+    for (const each of asked) lastAsked.set(each.after.name, each);
+    // Not kept longer than needed: each holds two whole workbooks
+    const finish = () => asked.forEach((each) => { if (lastAsked.get(each.after.name) === each) lastAsked.delete(each.after.name); });
+    const show = (found: Change[][]) => {
+      const loaded = new Set(workbooksRef.current.map((wb) => wb.id));
+      const latest = asked.flatMap(({ before, after, against }, i): VersionChanges[] =>
+        lastAsked.get(after.name) === asked[i] && loaded.has(after.id) && (!against || loaded.has(before.id))
+          ? [{ workbook: after.name, ...(against && { against: before.name }), changes: found[i] }] : []);
+      const names = new Set(latest.map((v) => v.workbook));
+      if (latest.length > 0) setChanges((prev) => [...latest, ...prev.filter((v) => !names.has(v.workbook))]);
+    };
+    const found = asked.map(({ before, after }) => compareAsync(before, after));
+    if (found.every((changes) => Array.isArray(changes))) {
+      show(found);
+      return finish();
+    }
+    const running = asked.map(({ after }) => ({ workbook: after.name }));
+    setComparing((prev) => [...prev, ...running]);
+    try {
+      show(await Promise.all(found));
+    } catch (err) {
+      console.warn('[tangle] could not compare:', err);
+    } finally {
+      finish();
+      setComparing((prev) => prev.filter((each) => !running.includes(each)));
+    }
+  }, []);
   // Files being read and parsed, summed over every batch still running: uploads and the restore at start.
   const [reading, setReading] = useState<ReadingProgress | null>(null);
   const batchesRef = useRef(new Map<number, ReadingProgress>());
@@ -222,10 +260,10 @@ export default function App() {
     workbooksRef.current = next;
     setWorkbooks(next);
     if (plan.replace.length > 0) {
-      const latest = plan.replace.map(({ old, next }) => ({ workbook: old.name, changes: compareVersions(old, next.workbook) }));
-      const names = new Set(latest.map((v) => v.workbook));
-      // A comparison with a file that has a new version now is out of date too
-      setChanges((prev) => [...latest, ...prev.filter((v) => !names.has(v.workbook) && !names.has(v.against ?? ''))]);
+      const names = new Set(plan.replace.map(({ old }) => old.name));
+      // What these files were compared with before, and what was compared with them, is out of date
+      setChanges((prev) => prev.filter((v) => !names.has(v.workbook) && !names.has(v.against ?? '')));
+      void compare(plan.replace.map(({ old, next }) => ({ before: old, after: { ...next.workbook, name: old.name } })));
     }
     for (const { old } of plan.replace) removeFile(old.id).catch(() => {});
     for (const { workbook, data } of [...plan.add, ...plan.replace.map((r) => r.next)]) {
@@ -233,7 +271,7 @@ export default function App() {
         setStorageError(`Could not save ${workbook.originalName} for next time. It stays open for now.`));
     }
     return plan;
-  }, []);
+  }, [compare]);
 
   const handleRemoveWorkbook = useCallback((removed: WorkbookFile) => {
     setWorkbooks((prev) => prev.filter((wb) => wb.id !== removed.id));
@@ -267,10 +305,9 @@ export default function App() {
   }, [compact]);
 
   const handleCompare = useCallback((workbook: WorkbookFile, older: WorkbookFile) => {
-    const found = { workbook: workbook.name, against: older.name, changes: compareVersions(older, workbook) };
-    setChanges((prev) => [found, ...prev.filter((v) => v.workbook !== workbook.name)]);
+    void compare([{ before: older, after: workbook, against: true }]);
     if (compact) setSidebarOpen(false);
-  }, [compact]);
+  }, [compact, compare]);
 
   const handleToggleHidden = useCallback((workbookName: string) => {
     setHiddenFiles((prev) => {
@@ -284,7 +321,9 @@ export default function App() {
     });
   }, []);
 
-  const toastShown = !reading && !sidebarOpen && (importMessage !== null || storageError !== null);
+  const waitingFor = new Set(comparing.map((each) => each.workbook).filter((name) => workbooks.some((wb) => wb.name === name)));
+  const busy = reading !== null || waitingFor.size > 0;
+  const toastShown = !busy && !sidebarOpen && (importMessage !== null || storageError !== null);
   const [toastHeight, setToastHeight] = useState(0);
   const toastRef = useCallback((toast: HTMLDivElement | null) => {
     if (!toast) return;
@@ -319,12 +358,16 @@ export default function App() {
           hiddenFiles={hiddenFiles}
           onToggleHidden={handleToggleHidden}
           sidebarOpen={sidebarOpen}
-          noticeShown={inCorner && (reading !== null || toastShown)}
+          noticeShown={inCorner && (busy || toastShown)}
           noticeHeight={inCorner ? toastHeight : 0}
         />
       </div>
 
-      {reading ? <ReadingPill reading={reading} place={place} /> : toastShown && (
+      {reading && <ProgressPill testId="reading-progress" label={readingLabel(reading)} progress={reading} place={place} />}
+      {!reading && busy && (
+        <ProgressPill testId="comparing" label={waitingFor.size === 1 ? 'Comparing the files…' : `Comparing ${waitingFor.size} files…`} progress={{ done: 0, total: waitingFor.size }} place={place} />
+      )}
+      {toastShown && (
         <ImportToast
           ref={toastRef}
           place={place}

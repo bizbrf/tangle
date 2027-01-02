@@ -253,6 +253,23 @@ describe('what M code reads', () => {
         expect(read.files.map((f) => `${f.file} ${f.item}`)).toEqual(['A.xlsx Jan', 'B.xlsx Jan'])
       })
 
+      it('knows no value for the row of an each', () => {
+        const code = 'let _ = "Wrong.xlsx", fn = (p) => Excel.Workbook(File.Contents(p)) in List.Transform({"Actual.xlsx"}, each fn(_))'
+        expect(queryReads(query(code), parameters)('Q')!.files).toEqual([])
+      })
+
+      it('picks no row where a number and a text read the same', () => {
+        const code = (key: string) => query(`File.Contents(Table.SelectRows(Excel.CurrentWorkbook(){[Name="T"]}[Content], each [Key] = "${key}"){0}[File])`)
+        const rows: CellTables = () => ({ columns: ['Key', 'File'], rows: [['2026', 'Wrong.xlsx'], ['2026', 'Actual.xlsx'], ['Plan', 'Plan.xlsx'], ['Plan', 'Old.xlsx']] })
+        expect(queryReads(code('2026'), rows)('Q')!.files).toEqual([])
+        expect(queryReads(code('Plan'), rows)('Q')!.files.map((f) => f.file)).toEqual(['Plan.xlsx'])
+      })
+
+      it('stops at queries that try each other', () => {
+        const code = 'section Section1; shared A = try B otherwise "Fallback.xlsx"; shared B = A; shared Q = File.Contents(A);'
+        expect(queryReads(code)('Q')!.files).toEqual([])
+      })
+
       it('stops at a function that calls itself', () => {
         expect(paths('(p) => fnGetParameter(p)')).toEqual(['Pack.xlsx'])
         expect(paths('(p) => fnGetParameter(p & p) & fnGetParameter(p)')).toEqual([])

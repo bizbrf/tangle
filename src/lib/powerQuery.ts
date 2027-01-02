@@ -310,12 +310,12 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
 
   /** The side an `if` takes, or what a `try` tries, which went well when all of it is known. Null when that can't be told, undefined for anything else. */
   function branchOf({ tokens, scope }: Expression, left: { steps: number }): { taken: Expression; orElse?: boolean } | null | undefined {
+    if (!isWord(tokens[0], 'try') && !isWord(tokens[0], 'if')) return undefined;
+    if (left.steps-- <= 0) return null;
     if (isWord(tokens[0], 'try')) {
       const end = expressionEnd(tokens, 1);
       return isWord(tokens[end], 'otherwise') ? { taken: { tokens: tokens.slice(1, end), scope }, orElse: true } : null;
     }
-    if (!isWord(tokens[0], 'if')) return undefined;
-    if (left.steps-- <= 0) return null;
     const then = expressionEnd(tokens, 1);
     const otherwise = expressionEnd(tokens, then + 1);
     const holds = isWord(tokens[otherwise], 'else') ? truth({ tokens: tokens.slice(1, then), scope }, left) : null;
@@ -427,7 +427,9 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
       if (text.includes(null)) return null;
       wanted.push([picks[column], text.join('')]);
     }
-    return { columns, rows: rows.filter((each) => wanted.every(([column, text]) => each[column] === text)) };
+    const found = rows.filter((each) => wanted.every(([column, text]) => each[column] === text));
+    // Of two cells that read 2026, one can be a number, which M doesn't take for the text
+    return found.length > 1 && wanted.some(([, text]) => canBeNoText(text)) ? null : { columns, rows: found };
   }
 
   /** A table whose columns are given types, as `{{"Path", type text}, {"Year", Int64.Type}}`. Null when the code doesn't spell them out. */
@@ -621,6 +623,13 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
         i = end - 1;
         continue;
       }
+      if (isWord(token, 'each')) {
+        // A function of `_`, which hides a step of that name
+        const end = expressionEnd(tokens, i + 1);
+        walk({ tokens: tokens.slice(i + 1, end), scope: { steps: new Map([['_', { tokens: [], scope }]]), around: scope } });
+        i = end - 1;
+        continue;
+      }
       const end = isMark(tokens[i + 1], '(') ? after(tokens, i + 1) : i + 1;
       if (picked(tokens, i, scope)) {
         i = end - 1; // only that part of it is read
@@ -642,6 +651,9 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
   for (const each of reached) walk(each);
   return { local: [...local], files: [...files.values()] };
 }
+
+/** Whether a cell that reads like this can hold a number, a date or TRUE. */
+const canBeNoText = (text: string) => !/\p{L}/u.test(text) || !Number.isNaN(Number(text)) || /^(?:true|false)$/i.test(text);
 
 const rowOf = ({ columns }: CellTable, row: (string | null)[]) => ({ row: new Map(columns.map((column, i) => [column, row[i]])) });
 

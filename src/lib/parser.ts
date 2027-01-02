@@ -867,7 +867,7 @@ export function parseWorkbookFromBuffer(data: ArrayBuffer, fileName: string, fil
     );
     const objects = readObjects(parts, sheetPaths.get(sheetName) ?? '', connections);
     if (objects.length) {
-      for (const { file, path } of objects.flatMap((object) => object.files ?? [])) queried.push({ file, path });
+      for (const { file, path } of objects.flatMap((object) => [...(object.files ?? []), ...(object.targets ?? [])])) queried.push({ file, path });
       // A query names the workbook's own names, also where the sheet it fills has one of the same name
       for (const [some, visible] of [[objects.filter((o) => !o.files), names], [objects.filter((o) => o.files), bookNames]] as const) {
         if (some.length) references.push(...objectReferences(some, sheetName, fileName, linkMap, visible, tableMap, wb.SheetNames, externalLinks));

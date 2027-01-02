@@ -1455,7 +1455,7 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
         noPanClassName={NO_PAN}
         minZoom={0.15}
         maxZoom={2.5}
-        style={{ width: '100%', height: '100%', background: C.bg }}
+        style={{ width: '100%', height: '100%', background: C.bg, '--tg-pane-room': `${paneRight && paneRight + 8}px` } as CSSProperties}
         defaultEdgeOptions={defaultEdgeOptions}
       >
         <Background variant={BackgroundVariant.Dots} color={'var(--tg-canvas-pattern)'} gap={22} size={1} />

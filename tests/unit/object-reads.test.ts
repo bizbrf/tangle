@@ -198,13 +198,16 @@ describe('charts, PivotTables and linked text boxes', () => {
       ])
     })
 
-    it('keeps names that only look like neighbouring cells', () => {
+    it.each([
+      ['past the last column', ['XFE1', 'XFE2', 'XFE3']],
+      ['above the first row', ['A0', 'B0', 'C0']],
+    ])('keeps names that look like neighbouring cells %s', (_, names) => {
       const named = new Book('Names.xlsx')
       for (const [i, sheet] of ['One', 'Two', 'Three'].entries()) {
         named.sheet(sheet).row('A1', ['x'])
-        named.name(`XFE${i + 1}`, `${sheet}!$A$1`)
+        named.name(names[i], `${sheet}!$A$1`)
       }
-      named.sheet('Panel').extension = `<extLst><ext><x14:sparklineGroups>${group([1, 2, 3].map((i) => spark(`XFE${i}`, `C${i}`)).join(''))}</x14:sparklineGroups></ext></extLst>`
+      named.sheet('Panel').extension = `<extLst><ext><x14:sparklineGroups>${group(names.map((name, i) => spark(name, `C${i + 1}`)).join(''))}</x14:sparklineGroups></ext></extLst>`
       expect(list(parse(named)).map(([, sheet]) => sheet).sort()).toEqual(['One', 'Three', 'Two'])
     })
 

@@ -151,8 +151,8 @@ function joinAreas(refs: string[]): string[] {
     const cut = text.lastIndexOf('!') + 1;
     const sheet = text.slice(0, cut);
     const [a, b] = text.slice(cut).split(':').map(parseAddress);
-    // Past the last column or row it is a name, such as XFE1
-    if (!a || b === null || [a, b].some((cell) => cell && (cell.col >= MAX_COLS || cell.row > MAX_ROWS))) {
+    // Outside the sheet it is a name, such as XFE1 or A0
+    if (!a || b === null || [a, b].some((cell) => cell && (cell.col >= MAX_COLS || cell.row < 1 || cell.row > MAX_ROWS))) {
       out.push({ text });
       continue;
     }

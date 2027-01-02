@@ -287,6 +287,9 @@ describe('what M code reads', () => {
         const files = (condition: string) => queryReads(query(`File.Contents(if ${condition} then "A.xlsx" else "B.xlsx")`), rows)('Q')!.files.map((f) => f.file)
         expect(files(`${T}{0}[Year] = "2026"`)).toEqual([])
         expect(files(`Table.IsEmpty(Table.SelectRows(${T}, each [Year] = "2026"))`)).toEqual([])
+        for (const pick of [`Table.SelectRows(${T}, each [Year] = "2026"){0}[Mode]`, `${T}{[Year="2026"]}[Mode]`]) {
+          expect(queryReads(query(`File.Contents(try ${pick} otherwise "B.xlsx")`), rows)('Q')!.files).toEqual([])
+        }
         expect(files(`${T}{0}[Year] = "2025"`)).toEqual(['B.xlsx'])
         expect(files(`${T}{0}[Mode] = "Live"`)).toEqual(['A.xlsx'])
         expect(files('"1" = "1"')).toEqual(['A.xlsx'])

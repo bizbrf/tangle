@@ -230,6 +230,29 @@ describe('what M code reads', () => {
         expect(paths(usual, 'fnGetParameter()')).toEqual([])
       })
 
+      it('reads the whole of the side an if takes, and no more', () => {
+        expect(paths('() => if true then "A.xlsx" else "B" & ".xlsx"', 'fnGetParameter()')).toEqual(['A.xlsx'])
+        expect(paths('() => if "a" = "b" then "A.xlsx" else "B" & ".xlsx"', 'fnGetParameter()')).toEqual(['B.xlsx'])
+        expect(paths('() => try "A" & ".xlsx" otherwise "B" & ".xlsx"', 'fnGetParameter()')).toEqual(['A.xlsx'])
+        // What is tried can have failed
+        expect(paths('(p) => try p & "A.xlsx" otherwise "B.xlsx"', 'fnGetParameter(Gone)')).toEqual([])
+      })
+
+      it('takes the row of a condition before a name outside it', () => {
+        const rows = (condition: string) => `(p) => let Found = Table.SelectRows(Excel.CurrentWorkbook(){[Name="Parameters"]}[Content], ${condition}) in if Table.IsEmpty(Found) then "None.xlsx" else Found{0}[Value]`
+        expect(paths(rows('(p) => p[Parameter] = p'), 'fnGetParameter("File")')).toEqual([])
+        expect(paths(rows('(r) => r[Parameter] = r[Value]').replace('let ', 'let r = [Value = "Folder"], '), 'fnGetParameter("File")')).toEqual([])
+      })
+
+      it('links what each of two calls is given', () => {
+        const code = `section Section1;
+          shared fnOpen = (p) => Excel.Workbook(File.Contents(p));
+          shared Q = Table.Combine({${['A', 'B'].map((name) => `fnOpen(Excel.CurrentWorkbook(){[Name="${name}"]}[Content]{0}[Path]){[Item="Jan",Kind="Sheet"]}[Data]`).join(', ')}});`
+        const read = queryReads(code, (name) => ({ columns: ['Path'], rows: [[`C:\\${name}.xlsx`]] }))('Q')!
+        expect(read.local.sort()).toEqual(['A', 'B'])
+        expect(read.files.map((f) => `${f.file} ${f.item}`)).toEqual(['A.xlsx Jan', 'B.xlsx Jan'])
+      })
+
       it('stops at a function that calls itself', () => {
         expect(paths('(p) => fnGetParameter(p)')).toEqual(['Pack.xlsx'])
         expect(paths('(p) => fnGetParameter(p & p) & fnGetParameter(p)')).toEqual([])

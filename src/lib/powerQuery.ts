@@ -294,6 +294,11 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     const { tokens, scope } = resolve(from);
     const [same] = call(tokens, 'Text.From') ?? [];
     if (same) return left.steps-- <= 0 ? [null] : texts({ tokens: same, scope }, left);
+    const branch = branchOf({ tokens, scope }, left);
+    if (branch !== undefined) {
+      const text = branch ? texts(branch.taken, left) : [null];
+      return branch?.orElse && text.includes(null) ? [null] : text;
+    }
     const terms = split(tokens, '&');
     if (terms.length < 2) {
       const value = valueOf({ tokens, scope }, left);
@@ -301,6 +306,20 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     }
     if (left.steps-- <= 0) return [null];
     return terms.flatMap((term) => texts({ tokens: term, scope }, left));
+  }
+
+  /** The side an `if` takes, or what a `try` tries, which went well when all of it is known. Null when that can't be told, undefined for anything else. */
+  function branchOf({ tokens, scope }: Expression, left: { steps: number }): { taken: Expression; orElse?: boolean } | null | undefined {
+    if (isWord(tokens[0], 'try')) {
+      const end = expressionEnd(tokens, 1);
+      return isWord(tokens[end], 'otherwise') ? { taken: { tokens: tokens.slice(1, end), scope }, orElse: true } : null;
+    }
+    if (!isWord(tokens[0], 'if')) return undefined;
+    if (left.steps-- <= 0) return null;
+    const then = expressionEnd(tokens, 1);
+    const otherwise = expressionEnd(tokens, then + 1);
+    const holds = isWord(tokens[otherwise], 'else') ? truth({ tokens: tokens.slice(1, then), scope }, left) : null;
+    return holds === null ? null : { taken: { tokens: holds ? tokens.slice(then + 1, otherwise) : tokens.slice(otherwise + 1), scope } };
   }
 
   /** What an expression over the workbook's own cells gives, such as `Excel.CurrentWorkbook(){[Name="Settings"]}[Content]{0}[Path]`. */
@@ -329,17 +348,8 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
       const column = valueOf({ tokens: name, scope }, left);
       return row !== null && typeof row !== 'string' && 'row' in row && typeof column === 'string' ? row.row.get(column) ?? null : null;
     }
-    if (isWord(tokens[0], 'if')) {
-      const then = expressionEnd(tokens, 1);
-      const otherwise = expressionEnd(tokens, then + 1);
-      const holds = isWord(tokens[otherwise], 'else') ? truth({ tokens: tokens.slice(1, then), scope }, left) : null;
-      return holds === null ? null : valueOf({ tokens: holds ? tokens.slice(then + 1, otherwise) : tokens.slice(otherwise + 1), scope }, left);
-    }
-    if (isWord(tokens[0], 'try')) {
-      const end = expressionEnd(tokens, 1);
-      // What is known went well
-      return isWord(tokens[end], 'otherwise') ? valueOf({ tokens: tokens.slice(1, end), scope }, left) : null;
-    }
+    const branch = branchOf({ tokens, scope }, left);
+    if (branch !== undefined) return branch && valueOf(branch.taken, left);
     const at = pickers(tokens, 0).pop();
     if (at === undefined || after(tokens, at) !== tokens.length) return null;
     const source = valueOf({ tokens: tokens.slice(0, at), scope }, left);
@@ -399,6 +409,8 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     const func = functionAt(tokens, 0);
     const row = isWord(tokens[0], 'each') ? '_' : func?.parameters.length === 1 ? func.parameters[0] : null;
     if (row === null) return null;
+    // The row hides a name of the same text outside
+    const inside: Scope = { steps: new Map([[row, { tokens: [], scope }]]), around: scope };
     let asked = tokens.slice(func ? func.body : 1);
     while (isMark(asked[0], '(') && after(asked, 0) === asked.length) asked = asked.slice(1, -1);
     const wanted: [column: number, text: string][] = [];
@@ -411,7 +423,7 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
       });
       const column = picks.findIndex((pick) => pick >= 0);
       if (sides.length !== 2 || column < 0) return null;
-      const text = texts({ tokens: sides[1 - column], scope }, left);
+      const text = texts({ tokens: sides[1 - column], scope: inside }, left);
       if (text.includes(null)) return null;
       wanted.push([picks[column], text.join('')]);
     }
@@ -524,8 +536,9 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
   function reach(expressions: Expression[]) {
     for (const each of expressions) {
       const [first] = each.tokens;
-      if (!first || given.has(first)) continue;
-      given.add(first);
+      const here = given.get(each.scope) ?? new Set();
+      if (!first || here.has(first)) continue;
+      given.set(each.scope, here.add(first));
       reached.add(each);
     }
   }
@@ -553,7 +566,7 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
 
   // Only what the result is made from: M never works out a step that nothing uses
   const reached = new Set([query]);
-  const given = new Set<Token>();
+  const given = new Map<Scope, Set<Token>>();
   /** Whether braces after the expression at `start`, `{[Item="Sheet1"]}`, pick a part of a book or a file of a folder. */
   const picked = (tokens: Token[], start: number, scope: Scope) => pickers(tokens, start).some((at) => isRecordPick(tokens, at)
     && pick({ tokens: tokens.slice(start, at), scope }, tokens.slice(at + 2, after(tokens, at + 1) - 1)));

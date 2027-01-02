@@ -273,6 +273,14 @@ describe('what M code reads', () => {
         expect(files([['File', 'Actual.xlsx']], true)).toEqual(['Actual.xlsx'])
       })
 
+      it('does not filter on a column whose texts a change of type made unknown', () => {
+        const rows: CellTables = () => ({ columns: ['Key', 'Value'], rows: [['001', 'Actual.xlsx'], ['1', 'Wrong.xlsx']] })
+        const table = 'Table.TransformColumnTypes(Table.TransformColumnTypes(Excel.CurrentWorkbook(){[Name="T"]}[Content], {{"Key", type number}}), {{"Key", type text}})'
+        for (const pick of [`Table.SelectRows(${table}, each [Key] = "1"){0}[Value]`, `${table}{[Key="1"]}[Value]`]) {
+          expect(queryReads(query(`File.Contents(${pick})`), rows)('Q')!.files).toEqual([])
+        }
+      })
+
       it('stops at queries that try each other', () => {
         const code = 'section Section1; shared A = try B otherwise "Fallback.xlsx"; shared B = A; shared Q = File.Contents(A);'
         expect(queryReads(code)('Q')!.files).toEqual([])

@@ -152,4 +152,80 @@ describe('charts, PivotTables and linked text boxes', () => {
     old.parts['xl/charts/chartEx1.xml'] = ''
     expect(compareVersions(parse(old), book).map((c) => c.detail)).toEqual(['Now reads Targets (Chart at F21, Chart “Bridge” at N2)'])
   })
+
+  describe('sparklines, form controls and linked pictures', () => {
+    const at = (col: number, row: number, xdr = 'xdr:') => `<${xdr}from><xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff></${xdr}from>`
+    const spark = (f: string, cell: string) => `<x14:sparkline>${f ? `<xm:f>${f}</xm:f>` : ''}<xm:sqref>${cell}</xm:sqref></x14:sparkline>`
+    const group = (sparks: string, dates = '') => `<x14:sparklineGroup displayEmptyCellsAs="gap"><x14:colorSeries theme="4"/>${dates && `<xm:f>${dates}</xm:f>`}<x14:sparklines>${sparks}</x14:sparklines></x14:sparklineGroup>`
+    const control = (id: number, name: string, attributes = '') => `<mc:AlternateContent><mc:Choice Requires="x14"><control shapeId="${id}" r:id="rIdX${id}" name="${name}"><controlPr defaultSize="0"${attributes}><anchor moveWithCells="1">${at(id, 3, '')}</anchor></controlPr></control></mc:Choice></mc:AlternateContent>`
+    const withExtras = (groups: string, controls = '', props: [id: number, type: string, xml: string][] = []) => {
+      const b = new Book('Pack.xlsx')
+      b.sheet('My Data').row('A1', ['x'])
+      b.sheet('Lists').row('A1', ['y'])
+      const s = b.sheet('Panel')
+      s.rules = controls && `<mc:AlternateContent><mc:Choice Requires="x14"><controls>${controls}</controls></mc:Choice></mc:AlternateContent>`
+      s.extension = `<extLst><ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}"><x14:sparklineGroups>${groups}</x14:sparklineGroups></ext></extLst>`
+      b.name('Region', 'Lists!$A$2:$A$5')
+      for (const [id, type, xml] of props) {
+        s.links.push({ type, path: `xl/extra/${type}${id}.xml` })
+        b.parts[`xl/extra/${type}${id}.xml`] = xml
+      }
+      return parse(b)
+    }
+    const panel = (file: ReturnType<typeof parse>) => file.sheets.find((s) => s.sheetName === 'Panel')!
+    const list = (file: ReturnType<typeof parse>) => panel(file).references.map((r) => [r.sourceCell, r.targetSheet, r.cells.join(' ')])
+
+    it('links a sheet to the cells its sparklines draw, a run of them as one block', () => {
+      const file = withExtras(
+        group(spark("'My Data'!B2:M2", 'C2') + spark("'My Data'!B3:M3", 'C3') + spark("'My Data'!B4:M4", 'C4') + spark("'My Data'!B9:M9", 'C9'), 'Lists!B1:M1') +
+        group(spark("'My Data'!B2:B9", 'E20') + spark("'My Data'!C2:C9", 'F20')) +
+        group(spark('Region', 'H1')) + group(spark('Panel!A1:A5', 'H2')) + group(spark('', 'H3')),
+      )
+      expect(list(file)).toEqual([
+        ['Sparklines at C2:C4, C9', 'Lists', 'B1:M1'],
+        ['Sparklines at C2:C4, C9', 'My Data', 'B2:M4 B9:M9'],
+        ['Sparklines at E20:F20', 'My Data', 'B2:C9'],
+        ['Sparkline at H1', 'Lists', '$A$2:$A$5'],
+      ])
+      expect(panel(file).workload.totalFormulas).toBe(0)
+    })
+
+    it('takes a run of sparklines made one by one, in either order, as one', () => {
+      const made = [5, 4, 3].map((row) => group(spark(`'My Data'!B${row}:M${row}`, `C${row}`))).join('')
+      expect(list(withExtras(made + group(spark("'My Data'!B9:M9", 'C9'))))).toEqual([
+        ['Sparklines at C3:C5', 'My Data', 'B3:M5'],
+        ['Sparkline at C9', 'My Data', 'B9:M9'],
+      ])
+    })
+
+    it('lists sparklines whose cells were deleted under Problems once', () => {
+      const file = withExtras(group(spark('#REF!', 'C2') + spark('#REF!', 'C3')))
+      expect(panel(file).issues).toEqual([{ kind: 'broken', cell: 'Sparklines at C2:C3', formula: '#REF!' }])
+    })
+
+    it('links a sheet to the cells its form controls and ActiveX controls show', () => {
+      const file = withExtras('',
+        control(1, 'Drop Down 1') + control(2, 'Scroll Bar 2') + control(3, 'Button 3') + control(4, 'ComboBox1', ' linkedCell="Lists!C1" listFillRange="Lists!A2:A5"') +
+        '<control shapeId="1" r:id="rIdX1" name="Drop Down 1"/><control shapeId="9" r:id="rIdX9" name="Gone"/>',
+        [
+          [1, 'ctrlProp', '<formControlPr objectType="Drop" dropStyle="combo" fmlaLink="\'My Data\'!$A$1" fmlaRange="Region" sel="1"/>'],
+          [2, 'ctrlProp', '<formControlPr objectType="Scroll" fmlaLink="$B$2" max="100"/>'],
+          [3, 'ctrlProp', '<formControlPr objectType="Button" lockText="1"/>'],
+          [4, 'control', '<ax:ocx/>'],
+        ])
+      expect(list(file)).toEqual([
+        ['Combo box “Drop Down 1” at B4', 'My Data', '$A$1'],
+        ['Combo box “Drop Down 1” at B4', 'Lists', '$A$2:$A$5'],
+        ['Control “ComboBox1” at E4', 'Lists', 'A2:A5 C1'],
+      ])
+    })
+
+    it('links a sheet to the cells a linked picture shows', () => {
+      const pictured = dashboardBook()
+      pictured.parts['xl/drawings/drawing1.xml'] = pictured.parts['xl/drawings/drawing1.xml'].replace('<xdr:pic>',
+        '<xdr:pic><xdr:nvPicPr><xdr:cNvPicPr><a:extLst><a:ext uri="{84589F7E-364E-4C9E-8A38-B11213B215E9}"><a14:cameraTool cellRange="Targets!$A$1:$A$4" spid="_x0000_s1030"/></a:ext></a:extLst></xdr:cNvPicPr></xdr:nvPicPr>')
+      expect(parse(pictured).sheets.find((s) => s.sheetName === 'Dashboard')!.references.filter((r) => r.sourceCell.startsWith('Linked')).map((r) => [r.sourceCell, r.targetSheet, r.cells]))
+        .toEqual([['Linked picture at A6', 'Targets', ['$A$1:$A$4']]])
+    })
+  })
 })

@@ -45,7 +45,7 @@
     "fixtures:access": "node tests/fixtures/access/generate.ts"
   },
   "dependencies": {
-    "@dagrejs/dagre": "^2.0.4",
+    "@dagrejs/dagre": "^3.1.5",
     "@tailwindcss/vite": "^4.3.5",
     "@xyflow/react": "^13.1.0",
     "buffer": "^6.0.3",

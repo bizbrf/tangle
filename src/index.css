@@ -212,6 +212,9 @@ html, body, #root {
 .react-flow__attribution {
   background: transparent !important;
   color: var(--tg-text-faint) !important;
+  /* Beside the side pane, not cut off under it */
+  right: var(--tg-pane-room, 0) !important;
+  transition: right 0.3s;
 }
 .react-flow__attribution a { color: var(--tg-text-faint) !important; }
 

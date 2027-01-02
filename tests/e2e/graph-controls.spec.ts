@@ -211,6 +211,19 @@ test('E2E-138: the Matrix grows with the window', async ({ page }) => {
   await expect.poll(async () => (await sizes()).cell).toBe(before)
 })
 
+// E2E-139: The library's small print stands beside the side pane, as the zoom buttons do.
+test('E2E-139: the React Flow link is not cut off by the side pane', async ({ page }) => {
+  await uploadFile(page, 'cross-sheet.xlsx')
+  await waitForNodes(page)
+  const inSight = () => page.locator('.react-flow__attribution a').evaluate((link) => {
+    const { left, right, top, bottom } = link.getBoundingClientRect()
+    return [left + 1, right - 1].every((x) => document.elementFromPoint(x, (top + bottom) / 2) === link)
+  })
+  await expect.poll(inSight).toBe(true)
+  await page.getByTestId('sheet-node').first().click()
+  await expect.poll(inSight).toBe(true)
+})
+
 // E2E-26: Structured ref fixture renders graph nodes correctly
 test('E2E-26: structured-ref fixture renders nodes in graph', async ({ page }) => {
   await uploadFile(page, 'structured-ref.xlsx')

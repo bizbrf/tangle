@@ -183,6 +183,59 @@ describe('what M code reads', () => {
       expect(queryReads(query(`${code} in B`), path)('Q')).toMatchObject({ local: ['Path'], files: [{ file: 'Jan.xlsx', kind: 'file' }] })
     })
 
+    describe('looked up by a function of the workbook’s own', () => {
+      const parameters: CellTables = (name) => name === 'Parameters'
+        ? { columns: ['Parameter', 'Value', 'Use'], rows: [['Folder', 'C:\\Packs\\', 'Yes'], ['File', 'Jan.xlsx', 'No'], ['File', 'Feb.xlsx', 'Yes']] }
+        : null
+      const asked = (body: string, expression: string) => queryReads(`section Section1; shared fnGetParameter = ${body}; shared Q = Excel.Workbook(File.Contents(${expression}));`, parameters)('Q')!
+      const paths = (body: string, expression = 'fnGetParameter("Folder") & "Pack.xlsx"') => asked(body, expression).files.map((f) => f.path)
+      const usual = `(ParameterName as text) =>
+        let
+          ParamSource = Excel.CurrentWorkbook(){[Name="Parameters"]}[Content],
+          ParamRow = Table.SelectRows(ParamSource, each ([Parameter] = ParameterName)),
+          Value = if Table.IsEmpty(ParamRow)=true then null else Record.Field(ParamRow{0},"Value")
+        in
+          Value`
+
+      it('finds the parameter it is asked for', () => {
+        expect(asked(usual, 'fnGetParameter("Folder") & "Pack.xlsx"')).toEqual({ local: ['Parameters'], files: [{ file: 'Pack.xlsx', path: 'C:\\Packs\\Pack.xlsx', kind: 'file', item: '' }] })
+        // Each call has its own argument, also one that is a step of the query
+        expect(paths(usual, 'let Name = "File" in fnGetParameter("Folder") & fnGetParameter(Name)')).toEqual(['C:\\Packs\\Jan.xlsx'])
+      })
+
+      it('reads the other ways to write it', () => {
+        const table = 'Excel.CurrentWorkbook(){[Name="Parameters"]}[Content]'
+        for (const body of [
+          `(p) => ${table}{[Parameter=p]}[Value]`,
+          `(p) => Table.SelectRows(${table}, each [Parameter] = p){0}[Value]`,
+          `(p) => Table.SelectRows(${table}, each p = _[Parameter])[Value]{0}`,
+          `(p) => Table.SelectRows(${table}, (row) => row[Parameter] = p and (row[Use] = "Yes")){0}[Value]`,
+          `(p) => let Rows = Table.SelectRows(${table}, each [Parameter] = p) in if not Table.IsEmpty(Rows) then Rows{0}[Value] else null`,
+          `(p) => try ${table}{[Parameter=p]}[Value] otherwise ""`,
+          `(p) => let inner = (q) => ${table}{[Parameter=q]}[Value] in inner(p)`,
+        ]) expect(paths(body), body).toEqual(['C:\\Packs\\Pack.xlsx'])
+      })
+
+      it('knows no folder where it can’t tell, and never a name', () => {
+        const table = 'Excel.CurrentWorkbook(){[Name="Parameters"]}[Content]'
+        const unknown = [
+          `(p) => Table.SelectRows(${table}, each [Parameter] <> p){0}[Value]`,
+          `(p) => Table.SelectRows(${table}, each [Parameter] = p or [Use] = "Yes"){0}[Value]`,
+          `(p) => Table.SelectRows(${table}, each Text.Lower([Parameter]) = p){0}[Value]`,
+          `(p) => Table.SelectRows(${table}, each [Gone] = p){0}[Value]`,
+          `(p) => if DateTime.LocalNow() = p then "A.xlsx" else "B.xlsx"`,
+        ]
+        for (const body of unknown) expect(paths(body, 'fnGetParameter("File")'), body).toEqual([])
+        expect(paths(usual, 'fnGetParameter("Gone")')).toEqual([])
+        expect(paths(usual, 'fnGetParameter()')).toEqual([])
+      })
+
+      it('stops at a function that calls itself', () => {
+        expect(paths('(p) => fnGetParameter(p)')).toEqual(['Pack.xlsx'])
+        expect(paths('(p) => fnGetParameter(p & p) & fnGetParameter(p)')).toEqual([])
+      })
+    })
+
     it('takes no row when two have the key', () => {
       const code = query('File.Contents(Excel.CurrentWorkbook(){[Name="T"]}[Content]{[Year="2026"]}[File])')
       expect(queryReads(code, () => ({ columns: ['Year', 'File'], rows: [['2026', 'Jan.xlsx'], ['2026', 'Feb.xlsx']] }))('Q')!.files).toEqual([])

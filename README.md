@@ -87,7 +87,7 @@ Tangle never sends your files anywhere. It does keep a copy in your browser's st
 
 - A named range defined through another named range links to the sheets its own formula names.
 - Charts and linked text boxes are read from `.xlsx`, `.xlsm` and `.xlsb` files; PivotTables, dropdown lists and conditional formats only from `.xlsx` and `.xlsm`. None are read from `.xls`.
-- Power Query and data connections are followed in `.xlsx` and `.xlsm` files, when they fill a table or PivotTable. A path can come from a cell or a settings table. A whole folder of files (`Folder.Files`) is drawn as a folder, since only Excel knows what is in it. A path looked up by a function of your own, queries loaded only to the data model, and servers make no link.
+- Power Query and data connections are followed in `.xlsx` and `.xlsm` files, when they fill a table or PivotTable. A path can come from a cell or a settings table, also through a function of your own such as `fnGetParameter`. A whole folder of files (`Folder.Files`) is drawn as a folder, since only Excel knows what is in it. Queries loaded only to the data model, and servers, make no link.
 - Access forms, reports and macros are not read; tables, linked tables and saved queries are.
 
 Found something else? [Open an issue](https://github.com/bizbrf/tangle/issues/new/choose).

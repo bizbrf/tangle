@@ -168,6 +168,8 @@ interface Expression { tokens: Token[]; scope: Scope }
 
 /** How many names and brackets an expression is followed through. */
 const MAX_DEPTH = 32;
+/** How many calls of the workbook's own functions are followed; one can call itself. */
+const MAX_CALLS = 200;
 /** How many joins, cells and other steps one text is followed through; code can name itself. */
 const MAX_STEPS = 200;
 
@@ -221,12 +223,18 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
   const files = new Map<string, FileRead>();
   const addFile = (read: FileRead) => files.set([read.file, read.kind, read.sheet ?? '', read.item].join('\u0000').toLowerCase(), read);
 
-  const lets = new Map<Token, Scope>();
+  // By the scope around it too: a function's let has other values in every call
+  const lets = new Map<Scope, Map<Token, Scope>>();
+  const calls = new Map<Scope, Map<Token, Expression>>();
+  let called = 0;
+  const kept = <T>(all: Map<Scope, Map<Token, T>>, scope: Scope) => all.get(scope) ?? all.set(scope, new Map()).get(scope)!;
+
   /** The steps of the let expression that opens at `at`. */
   function stepsAt({ tokens, scope }: Expression, at: number): Scope {
-    let inner = lets.get(tokens[at]);
+    const here = kept(lets, scope);
+    let inner = here.get(tokens[at]);
     if (!inner) {
-      lets.set(tokens[at], (inner = { steps: new Map(), around: scope }));
+      here.set(tokens[at], (inner = { steps: new Map(), around: scope }));
       for (const step of split(tokens.slice(at + 1, after(tokens, at) - 1), ',')) {
         const pair = assignment(step);
         if (pair) inner.steps.set(pair[0], { tokens: pair[1], scope: inner });
@@ -235,7 +243,26 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     return inner;
   }
 
-  /** Follows a name to what it stands for, and takes off brackets and `let ... in`. */
+  /** What a call of one of the workbook's own functions at `at`, `fnPath("Ledger")`, works out: its body, with the arguments for its parameters. */
+  function calledAt({ tokens, scope }: Expression, at: number): Expression | null {
+    if (tokens[at]?.kind !== 'name' || !isMark(tokens[at + 1], '(')) return null;
+    const known = kept(calls, scope).get(tokens[at]);
+    if (known) return known;
+    const named = lookUp(tokens[at].text, scope);
+    if (!named || called++ >= MAX_CALLS) return null;
+    const made = resolve(named);
+    const func = functionAt(made.tokens, 0);
+    if (!func) return null;
+    const given = split(tokens.slice(at + 2, after(tokens, at + 1) - 1), ',');
+    const body = {
+      tokens: made.tokens.slice(func.body),
+      scope: { steps: new Map(func.parameters.map((name, i) => [name, { tokens: given[i] ?? [], scope }])), around: made.scope },
+    };
+    kept(calls, scope).set(tokens[at], body);
+    return body;
+  }
+
+  /** Follows a name or a call to what it stands for, and takes off brackets and `let ... in`. */
   function resolve(from: Expression): Expression {
     let { tokens, scope } = from;
     for (let i = 0; i < MAX_DEPTH; i++) {
@@ -244,6 +271,11 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
       else if (isWord(tokens[0], 'let')) [scope, tokens] = [stepsAt({ tokens, scope }, 0), tokens.slice(after(tokens, 0))];
       else if (isMark(tokens[0], '(') && after(tokens, 0) === tokens.length) tokens = tokens.slice(1, -1);
       else {
+        const body = isMark(tokens[1], '(') && after(tokens, 1) === tokens.length ? calledAt({ tokens, scope }, 0) : null;
+        if (body) {
+          ({ tokens, scope } = body);
+          continue;
+        }
         const [plain, ...meta] = split(tokens, 'meta');
         if (meta.length === 0) break;
         tokens = plain;
@@ -286,6 +318,28 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
       const from = valueOf({ tokens: table, scope }, left);
       return from !== null && typeof from !== 'string' && 'rows' in from ? converted(from, { tokens: types, scope }, left) : null;
     }
+    const [rows, condition] = call(tokens, 'Table.SelectRows') ?? [];
+    if (condition) {
+      const from = valueOf({ tokens: rows, scope }, left);
+      return from !== null && typeof from !== 'string' && 'rows' in from ? selected(from, { tokens: condition, scope }, left) : null;
+    }
+    const [record, name] = call(tokens, 'Record.Field') ?? [];
+    if (name) {
+      const row = valueOf({ tokens: record, scope }, left);
+      const column = valueOf({ tokens: name, scope }, left);
+      return row !== null && typeof row !== 'string' && 'row' in row && typeof column === 'string' ? row.row.get(column) ?? null : null;
+    }
+    if (isWord(tokens[0], 'if')) {
+      const then = expressionEnd(tokens, 1);
+      const otherwise = expressionEnd(tokens, then + 1);
+      const holds = isWord(tokens[otherwise], 'else') ? truth({ tokens: tokens.slice(1, then), scope }, left) : null;
+      return holds === null ? null : valueOf({ tokens: holds ? tokens.slice(then + 1, otherwise) : tokens.slice(otherwise + 1), scope }, left);
+    }
+    if (isWord(tokens[0], 'try')) {
+      const end = expressionEnd(tokens, 1);
+      // What is known went well
+      return isWord(tokens[end], 'otherwise') ? valueOf({ tokens: tokens.slice(1, end), scope }, left) : null;
+    }
     const at = pickers(tokens, 0).pop();
     if (at === undefined || after(tokens, at) !== tokens.length) return null;
     const source = valueOf({ tokens: tokens.slice(0, at), scope }, left);
@@ -315,6 +369,53 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     if (index < 0) return null;
     if ('column' in source) return source.column[index] ?? null;
     return 'rows' in source && source.rows[index] ? rowOf(source, source.rows[index]) : null;
+  }
+
+  /** Whether a condition holds: a table without rows, or two equal texts. Null when that isn't known. */
+  function truth(from: Expression, left: { steps: number }): boolean | null {
+    const { tokens, scope } = resolve(from);
+    if (left.steps-- <= 0) return null;
+    if (tokens.length === 1 && (isWord(tokens[0], 'true') || isWord(tokens[0], 'false'))) return tokens[0].text === 'true';
+    if (isWord(tokens[0], 'not')) {
+      const other = truth({ tokens: tokens.slice(1), scope }, left);
+      return other === null ? null : !other;
+    }
+    const [table] = call(tokens, 'Table.IsEmpty') ?? [];
+    if (table) {
+      const value = valueOf({ tokens: table, scope }, left);
+      return value !== null && typeof value !== 'string' && 'rows' in value ? value.rows.length === 0 : null;
+    }
+    const sides = split(tokens, '=').map((side) => ({ tokens: side, scope }));
+    if (sides.length !== 2 || sides.some((side) => side.tokens.length === 0)) return null;
+    const holds = sides.map((side) => truth(side, left));
+    if (!holds.includes(null)) return holds[0] === holds[1];
+    const [a, b] = sides.map((side) => texts(side, left));
+    return a.includes(null) || b.includes(null) ? null : a.join('') === b.join('');
+  }
+
+  /** The rows where columns hold the texts that `each [Name] = "Path" and [Use] = "Yes"` asks for. Null for any other condition. */
+  function selected({ columns, rows }: CellTable, condition: Expression, left: { steps: number }): CellTable | null {
+    const { tokens, scope } = resolve(condition);
+    const func = functionAt(tokens, 0);
+    const row = isWord(tokens[0], 'each') ? '_' : func?.parameters.length === 1 ? func.parameters[0] : null;
+    if (row === null) return null;
+    let asked = tokens.slice(func ? func.body : 1);
+    while (isMark(asked[0], '(') && after(asked, 0) === asked.length) asked = asked.slice(1, -1);
+    const wanted: [column: number, text: string][] = [];
+    for (let term of split(asked, 'and')) {
+      while (isMark(term[0], '(') && after(term, 0) === term.length) term = term.slice(1, -1);
+      const sides = split(term, '=');
+      const picks = sides.map((side) => {
+        const at = side[0]?.kind === 'name' && side[0].text === row ? 1 : !func && isMark(side[0], '[') ? 0 : -1;
+        return at >= 0 && isMark(side[at], '[') && after(side, at) === side.length ? columns.indexOf(columnAt(side, at)) : -1;
+      });
+      const column = picks.findIndex((pick) => pick >= 0);
+      if (sides.length !== 2 || column < 0) return null;
+      const text = texts({ tokens: sides[1 - column], scope }, left);
+      if (text.includes(null)) return null;
+      wanted.push([picks[column], text.join('')]);
+    }
+    return { columns, rows: rows.filter((each) => wanted.every(([column, text]) => each[column] === text)) };
   }
 
   /** A table whose columns are given types, as `{{"Path", type text}, {"Year", Int64.Type}}`. Null when the code doesn't spell them out. */
@@ -521,7 +622,7 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
         const file = fileOf({ tokens: tokens.slice(i, end), scope });
         if (file) addFile({ ...file.target, kind: 'file', item: '' });
       }
-      const named = lookUp(token.text, scope);
+      const named = calledAt({ tokens, scope }, i) ?? lookUp(token.text, scope);
       if (named) reached.add(named);
     }
   }

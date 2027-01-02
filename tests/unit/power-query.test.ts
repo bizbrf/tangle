@@ -281,6 +281,17 @@ describe('what M code reads', () => {
         }
       })
 
+      it('does not take a cell that can hold a number for an equal text', () => {
+        const rows: CellTables = () => ({ columns: ['Year', 'Mode'], rows: [['2026', 'Live']] })
+        const T = 'Excel.CurrentWorkbook(){[Name="T"]}[Content]'
+        const files = (condition: string) => queryReads(query(`File.Contents(if ${condition} then "A.xlsx" else "B.xlsx")`), rows)('Q')!.files.map((f) => f.file)
+        expect(files(`${T}{0}[Year] = "2026"`)).toEqual([])
+        expect(files(`Table.IsEmpty(Table.SelectRows(${T}, each [Year] = "2026"))`)).toEqual([])
+        expect(files(`${T}{0}[Year] = "2025"`)).toEqual(['B.xlsx'])
+        expect(files(`${T}{0}[Mode] = "Live"`)).toEqual(['A.xlsx'])
+        expect(files('"1" = "1"')).toEqual(['A.xlsx'])
+      })
+
       it('stops at queries that try each other', () => {
         const code = 'section Section1; shared A = try B otherwise "Fallback.xlsx"; shared B = A; shared Q = File.Contents(A);'
         expect(queryReads(code)('Q')!.files).toEqual([])

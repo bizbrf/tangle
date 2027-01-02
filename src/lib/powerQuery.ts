@@ -23,8 +23,8 @@ export interface QueryReads {
   files: FileRead[];
 }
 
-/** The cells of a table or name of the workbook, as a query sees them. A cell without a value is null. `more` marks a long table whose last rows are left out, and `blurred` the columns where a change of type gave a text that isn't known. */
-export interface CellTable { columns: string[]; rows: (string | null)[][]; more?: boolean; blurred?: ReadonlySet<number> }
+/** The cells of a table or name of the workbook, as a query sees them. A cell without a value is null. `more` marks a long table whose last rows are left out, and `blurred` the columns where a change of type gave a text that isn't known. `doubted` marks rows that were picked by a text which could be a number. */
+export interface CellTable { columns: string[]; rows: (string | null)[][]; more?: boolean; blurred?: ReadonlySet<number>; doubted?: boolean }
 export type CellTables = (name: string) => CellTable | null;
 
 /** What each of the workbook's queries reads, by its name. Null for a workbook whose queries can't be read. */
@@ -394,18 +394,21 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     const [table] = call(tokens, 'Table.IsEmpty') ?? [];
     if (table) {
       const value = valueOf({ tokens: table, scope }, left);
-      return value !== null && typeof value !== 'string' && 'rows' in value && !(value.more && value.rows.length === 0) ? value.rows.length === 0 : null;
+      return value !== null && typeof value !== 'string' && 'rows' in value && !value.doubted && !(value.more && value.rows.length === 0) ? value.rows.length === 0 : null;
     }
     const sides = split(tokens, '=').map((side) => ({ tokens: side, scope }));
     if (sides.length !== 2 || sides.some((side) => side.tokens.length === 0)) return null;
     const holds = sides.map((side) => truth(side, left));
     if (!holds.includes(null)) return holds[0] === holds[1];
     const [a, b] = sides.map((side) => texts(side, left));
-    return a.includes(null) || b.includes(null) ? null : a.join('') === b.join('');
+    if (a.includes(null) || b.includes(null)) return null;
+    if (a.join('') !== b.join('')) return false;
+    // A cell that reads 2026 can hold the number, which isn't equal to the text
+    return canBeNoText(a.join('')) && !sides.every((side) => resolve(side).tokens.length === 1) ? null : true;
   }
 
   /** The rows where columns hold the texts that `each [Name] = "Path" and [Use] = "Yes"` asks for. Null for any other condition. */
-  function selected({ columns, rows, more, blurred }: CellTable, condition: Expression, left: { steps: number }): CellTable | null {
+  function selected({ columns, rows, more, blurred, doubted: inDoubt }: CellTable, condition: Expression, left: { steps: number }): CellTable | null {
     const { tokens, scope } = resolve(condition);
     const func = functionAt(tokens, 0);
     const row = isWord(tokens[0], 'each') ? '_' : func?.parameters.length === 1 ? func.parameters[0] : null;
@@ -430,11 +433,12 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     }
     const found = rows.filter((each) => wanted.every(([column, text]) => each[column] === text));
     // Of two cells that read 2026, one can be a number, which M doesn't take for the text
-    return (found.length > 1 || more) && wanted.some(([, text]) => canBeNoText(text)) ? null : { columns, rows: found, more, blurred };
+    const doubted = found.length > 0 && wanted.some(([, text]) => canBeNoText(text));
+    return doubted && (found.length > 1 || more) ? null : { columns, rows: found, more, blurred, doubted: doubted || inDoubt };
   }
 
   /** A table whose columns are given types, as `{{"Path", type text}, {"Year", Int64.Type}}`. Null when the code doesn't spell them out. */
-  function converted({ columns, rows, more, blurred }: CellTable, types: Expression, left: { steps: number }): CellTable | null {
+  function converted({ columns, rows, more, blurred, doubted }: CellTable, types: Expression, left: { steps: number }): CellTable | null {
     const items = (from: Expression) => {
       const { tokens, scope } = resolve(from);
       return isMark(tokens[0], '{') && after(tokens, 0) === tokens.length ? split(tokens.slice(1, -1), ',').map((item) => ({ tokens: item, scope })) : null;
@@ -458,7 +462,7 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
       unknown.add(i);
       return null;
     }));
-    return { columns, rows: typed, more, blurred: unknown };
+    return { columns, rows: typed, more, blurred: unknown, doubted };
   }
 
   /** The fields of `[Item="Sheet1", Kind="Sheet"]` whose text is known. */
@@ -660,7 +664,7 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
 }
 
 /** Whether a cell that reads like this can hold a number, a date or TRUE. */
-const canBeNoText = (text: string) => !/\p{L}/u.test(text) || !Number.isNaN(Number(text)) || /^(?:true|false)$/i.test(text);
+const canBeNoText = (text: string) => text !== '' && (!/\p{L}/u.test(text) || !Number.isNaN(Number(text)) || /^(?:true|false)$/i.test(text));
 
 const rowOf = ({ columns }: CellTable, row: (string | null)[]) => ({ row: new Map(columns.map((column, i) => [column, row[i]])) });
 

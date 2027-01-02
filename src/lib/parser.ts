@@ -935,10 +935,12 @@ function cellTable(wb: XLSX.WorkBook, source: ExcelTable | NamedRange | undefine
   const width = Math.min(box.c2 - box.c1 + 1, SETTINGS.columns);
   const headers = 'scope' in source ? undefined : source.columns ?? [];
   const first = box.r1 + (headers && !('headerless' in source) ? 1 : 0);
-  const last = Math.min(box.r2 - (('totalsRows' in source && source.totalsRows) || 0), first + SETTINGS.rows - 1);
+  const end = box.r2 - (('totalsRows' in source && source.totalsRows) || 0);
+  const last = Math.min(end, first + SETTINGS.rows - 1);
   return {
     columns: Array.from({ length: width }, (_, i) => headers?.[i] ?? `Column${i + 1}`),
     rows: Array.from({ length: Math.max(last - first + 1, 0) }, (_, row) => Array.from({ length: width }, (_, i) => text(first + row, box.c1 + i))),
+    more: end > last,
   };
 }
 

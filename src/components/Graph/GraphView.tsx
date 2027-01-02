@@ -168,6 +168,33 @@ function exportArea(viewport: HTMLElement, zoom: number): { x: number; y: number
   };
 }
 
+/** Downloads a picture of part of an element, in its own coordinates, at twice the screen's resolution. */
+async function savePng(el: HTMLElement, area: NonNullable<ReturnType<typeof exportArea>>, { name, background }: { name: string; background: string }): Promise<void> {
+  // Unless that would pass what a canvas can hold
+  const pixelRatio = Math.min(2, MAX_EXPORT_SIDE / Math.max(area.width, area.height), Math.sqrt(MAX_EXPORT_PIXELS / (area.width * area.height)));
+  const dataUrl = await toPng(el, {
+    // The theme's colour, not var(--tg-bg): a canvas can't read CSS variables and would paint black
+    backgroundColor: getComputedStyle(el).getPropertyValue(background).trim() || '#ffffff',
+    width: area.width,
+    height: area.height,
+    pixelRatio,
+    // Tooltips and the Matrix's cross-hair are for the screen
+    filter: (each) => !(each instanceof HTMLElement && each.dataset.overlay !== undefined),
+    style: {
+      width: `${area.width}px`,
+      height: `${area.height}px`,
+      margin: '0',
+      transform: `translate(${-area.x}px, ${-area.y}px) scale(1)`,
+    },
+  });
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = `${name}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
 /** Workbook islands drawn under the nodes, in canvas coordinates. */
 function IslandLayer({ islands, dimmed }: { islands: Island[]; dimmed: Set<string> | null }) {
   const fade = (id: string): CSSProperties => ({ opacity: dimmed?.has(id) ? 0.45 : 1, transition: 'opacity 0.25s' });
@@ -847,41 +874,21 @@ function GraphViewInner({ workbooks, changes = NO_CHANGES, highlightedFile, open
   // ── Export graph as PNG ──────────────────────────────────────────────────────
   const [exporting, setExporting] = useState(false);
   const handleExportPng = useCallback(() => {
-    const viewport = document.querySelector('.react-flow__viewport') as HTMLElement | null;
-    if (!viewport || nodes.length === 0) return;
-    const area = exportArea(viewport, getViewport().zoom);
+    const failed = (err: unknown) => console.error('Failed to export PNG:', err);
+    if (viewMode === 'matrix') {
+      const matrix = document.querySelector<HTMLElement>('[data-testid="matrix-sheet"]');
+      if (!matrix) return;
+      const area = { x: -EXPORT_PADDING, y: -EXPORT_PADDING, width: matrix.offsetWidth + 2 * EXPORT_PADDING, height: matrix.offsetHeight + 2 * EXPORT_PADDING };
+      savePng(matrix, area, { name: 'tangle-matrix', background: '--tg-paper' }).catch(failed);
+      return;
+    }
+    const viewport = document.querySelector<HTMLElement>('.react-flow__viewport');
+    const area = viewport && nodes.length > 0 && exportArea(viewport, getViewport().zoom);
     if (!area) return;
-    // Twice the screen resolution, unless that would pass what a canvas can hold
-    const pixelRatio = Math.min(2, MAX_EXPORT_SIDE / Math.max(area.width, area.height), Math.sqrt(MAX_EXPORT_PIXELS / (area.width * area.height)));
-    // The theme's colour, not var(--tg-bg): a canvas can't read CSS variables and would paint black
-    const background = getComputedStyle(viewport).getPropertyValue('--tg-bg').trim() || '#ffffff';
-
     // Cards are sized for the screen's zoom and would cover sheets, so they close until the picture is taken
     flushSync(() => setExporting(true));
-    toPng(viewport, {
-      backgroundColor: background,
-      width: area.width,
-      height: area.height,
-      pixelRatio,
-      // A link's tooltip is for the screen too
-      filter: (el) => !(el instanceof HTMLElement && el.dataset.overlay !== undefined),
-      style: {
-        width: `${area.width}px`,
-        height: `${area.height}px`,
-        transform: `translate(${-area.x}px, ${-area.y}px) scale(1)`,
-      },
-    }).then((dataUrl) => {
-      const a = document.createElement('a');
-      a.href = dataUrl;
-      const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      a.download = `tangle-export-${ts}.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    }).catch((err) => {
-      console.error('Failed to export PNG:', err);
-    }).finally(() => setExporting(false));
-  }, [nodes, getViewport]);
+    savePng(viewport, area, { name: 'tangle-export', background: '--tg-bg' }).catch(failed).finally(() => setExporting(false));
+  }, [viewMode, nodes, getViewport]);
 
   // Clean up any pending reorganize timer on unmount
   useEffect(() => {

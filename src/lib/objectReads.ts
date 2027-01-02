@@ -35,7 +35,7 @@ export function readObjects(parts: WorkbookParts, sheetPath: string, connections
   // An .xlsb keeps these in binary records, which aren't read
   if (!isBinaryPart(sheetPath)) {
     const xml = parts.readAfterCells(sheetPath);
-    out.push(...rules(xml), ...sparklines(xml), ...controls(parts, sheetPath, xml));
+    out.push(...rules(xml), ...sparklines(xml), ...controls(parts, sheetPath, xml), ...consolidated(parts, sheetPath, xml));
   }
   return out.filter((object) => object.reads.length > 0 || object.files?.length);
 }
@@ -288,6 +288,25 @@ function chartTitle(xml: string): string {
   return text.length > MAX_TITLE ? `${text.slice(0, MAX_TITLE - 1).trimEnd()}…` : text;
 }
 
+/** What Excel's Consolidate command added up on the sheet. It leaves values, no formulas, and keeps the ranges it read. */
+function consolidated(parts: WorkbookParts, sheetPath: string, xml: string): ObjectRead[] {
+  const refs = [...(inside(xml, 'dataConsolidate') ?? '').matchAll(/<(?:\w+:)?dataRef\s[^>]*>/g)];
+  if (refs.length === 0) return [];
+  const rels = parts.rels(sheetPath);
+  return [{ label: 'Consolidated data', reads: distinct(refs.flatMap(([tag]) => sourceOf(tag, rels) ?? [])) }];
+}
+
+/** The range, name or table that a PivotTable or a consolidation takes its data from, perhaps in another file. Null for one on its own sheet. */
+function sourceOf(tag: string, rels: ReturnType<WorkbookParts['rels']>): string | null {
+  const link = rels.get(attr(tag, 'r:id') ?? '')?.target;
+  const file = link ? decodeUriSafe(link).replace(/\\/g, '/').split('/').pop()! : '';
+  const sheet = attr(tag, 'sheet'), cells = attr(tag, 'ref'), named = attr(tag, 'name');
+  const onSheet = sheet ? sheet.replace(/'/g, "''") : '';
+  if (sheet && cells) return `'${file ? `[${file}]` : ''}${onSheet}'!${cells}`;
+  // A name, perhaps one of that sheet's own, or a table
+  return named && `${file ? `'[${file}]'!` : sheet ? `'${onSheet}'!` : ''}${tableOrName(named)}`;
+}
+
 /**
  * A PivotTable reads the range, name or table its cache was filled from, or what the query
  * or connection behind it reads. One filled from a server or the data model reads no sheet.
@@ -312,13 +331,8 @@ function pivotReads(parts: WorkbookParts, path: string, connections: Connections
     }
     const rels = parts.rels(target);
     for (const [tag] of cache.matchAll(/<(?:\w+:)?(?:worksheetSource|rangeSet)\s[^>]*>/g)) {
-      const link = rels.get(attr(tag, 'r:id') ?? '')?.target;
-      const file = link ? decodeUriSafe(link).replace(/\\/g, '/').split('/').pop()! : '';
-      const sheet = attr(tag, 'sheet'), cells = attr(tag, 'ref'), named = attr(tag, 'name');
-      const onSheet = sheet ? sheet.replace(/'/g, "''") : '';
-      if (sheet && cells) reads.push(`'${file ? `[${file}]` : ''}${onSheet}'!${cells}`);
-      // A name, perhaps one of that sheet's own, or a table
-      else if (named) reads.push(`${file ? `'[${file}]'!` : sheet ? `'${onSheet}'!` : ''}${tableOrName(named)}`);
+      const read = sourceOf(tag, rels);
+      if (read) reads.push(read);
     }
   }
   return [{ label, reads: distinct(reads), ...(files ? { files } : {}) }];

@@ -75,6 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A workbook no longer links to itself as “Unknown file 0”.** Excel sometimes writes `[0]!Rate` for a name in the same workbook. Tangle took the 0 for another file that wasn't loaded.
 - **Sheets of the same name read well in Focus.** In Focus and the older layouts a sheet whose name other files repeat shared its line with the file's name, so “Intercompany” broke into “Intercompa-ny” and the file was cut to “01 U…”. The file now stands on a line of its own under the sheet's name.
 - **The small “React Flow” link no longer peeks out from under the side pane.** It stood cut off below the pane's corner; it now sits beside the pane, under the zoom buttons.
+- **A workbook's title counts only the sheets it has.** A sheet that formulas name but the file doesn't have was counted too, so a database with 27 objects said 28. Problems no longer repeats the same sentence under every file that is linked to nothing.
 
 ## [3.1.0] - 2026-12-23
 

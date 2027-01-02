@@ -42,7 +42,8 @@ export function ProblemsPanel({ problems, hiddenCount = 0, onClose, onExport, on
             text: p.missing?.file ?? problemPlace(p),
             title: p.formula ? `=${p.formula}` : undefined,
             onClick: p.sheet ? () => onOpenSheet(p.workbook, p.sheet, parseAddress(p.cell.split(':')[0]) ? p.cell : '') : undefined,
-            note: kind !== 'unchecked' && (
+            // For these two the heading says it all
+            note: kind !== 'unchecked' && kind !== 'unlinked-file' && (
               <div style={{ ...noteStyle, ...(p.note?.startsWith('=') ? formulaStyle : {}) }}>{p.note ?? p.detail}</div>
             ),
             aside: count > 1 && !p.missing ? `${count.toLocaleString()} ${kind === 'circular' ? 'loops' : 'cells'}` : undefined,

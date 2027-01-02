@@ -23,8 +23,8 @@ export interface QueryReads {
   files: FileRead[];
 }
 
-/** The cells of a table or name of the workbook, as a query sees them. A cell without a value is null. */
-export interface CellTable { columns: string[]; rows: (string | null)[][] }
+/** The cells of a table or name of the workbook, as a query sees them. A cell without a value is null. `more` marks a long table whose last rows are left out. */
+export interface CellTable { columns: string[]; rows: (string | null)[][]; more?: boolean }
 export type CellTables = (name: string) => CellTable | null;
 
 /** What each of the workbook's queries reads, by its name. Null for a workbook whose queries can't be read. */
@@ -393,7 +393,7 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     const [table] = call(tokens, 'Table.IsEmpty') ?? [];
     if (table) {
       const value = valueOf({ tokens: table, scope }, left);
-      return value !== null && typeof value !== 'string' && 'rows' in value ? value.rows.length === 0 : null;
+      return value !== null && typeof value !== 'string' && 'rows' in value && !(value.more && value.rows.length === 0) ? value.rows.length === 0 : null;
     }
     const sides = split(tokens, '=').map((side) => ({ tokens: side, scope }));
     if (sides.length !== 2 || sides.some((side) => side.tokens.length === 0)) return null;
@@ -404,7 +404,7 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
   }
 
   /** The rows where columns hold the texts that `each [Name] = "Path" and [Use] = "Yes"` asks for. Null for any other condition. */
-  function selected({ columns, rows }: CellTable, condition: Expression, left: { steps: number }): CellTable | null {
+  function selected({ columns, rows, more }: CellTable, condition: Expression, left: { steps: number }): CellTable | null {
     const { tokens, scope } = resolve(condition);
     const func = functionAt(tokens, 0);
     const row = isWord(tokens[0], 'each') ? '_' : func?.parameters.length === 1 ? func.parameters[0] : null;
@@ -429,11 +429,11 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
     }
     const found = rows.filter((each) => wanted.every(([column, text]) => each[column] === text));
     // Of two cells that read 2026, one can be a number, which M doesn't take for the text
-    return found.length > 1 && wanted.some(([, text]) => canBeNoText(text)) ? null : { columns, rows: found };
+    return (found.length > 1 || more) && wanted.some(([, text]) => canBeNoText(text)) ? null : { columns, rows: found, more };
   }
 
   /** A table whose columns are given types, as `{{"Path", type text}, {"Year", Int64.Type}}`. Null when the code doesn't spell them out. */
-  function converted({ columns, rows }: CellTable, types: Expression, left: { steps: number }): CellTable | null {
+  function converted({ columns, rows, more }: CellTable, types: Expression, left: { steps: number }): CellTable | null {
     const items = (from: Expression) => {
       const { tokens, scope } = resolve(from);
       return isMark(tokens[0], '{') && after(tokens, 0) === tokens.length ? split(tokens.slice(1, -1), ',').map((item) => ({ tokens: item, scope })) : null;
@@ -451,7 +451,7 @@ function readsOf(query: Expression, cells: CellTables): QueryReads {
       // 001 becomes 1, and a date or an amount is written in another way
       asText.set(columns.indexOf(name), WHOLE_NUMBERS.has(type) ? (text) => /^(?:0|-?[1-9]\d{0,14})$/.test(text) : () => false);
     }
-    return { columns, rows: rows.map((row) => row.map((text, i) => (text === null || (asText.get(i)?.(text) ?? true) ? text : null))) };
+    return { columns, rows: rows.map((row) => row.map((text, i) => (text === null || (asText.get(i)?.(text) ?? true) ? text : null))), more };
   }
 
   /** The fields of `[Item="Sheet1", Kind="Sheet"]` whose text is known. */

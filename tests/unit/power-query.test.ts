@@ -265,6 +265,14 @@ describe('what M code reads', () => {
         expect(queryReads(code('Plan'), rows)('Q')!.files.map((f) => f.file)).toEqual(['Plan.xlsx'])
       })
 
+      it('does not take a table for empty when its last rows are left out', () => {
+        const code = query('let S = Table.SelectRows(Excel.CurrentWorkbook(){[Name="T"]}[Content], each [Key] = "File") in File.Contents(if Table.IsEmpty(S) then "Fallback.xlsx" else S{0}[Value])')
+        const files = (rows: string[][], more: boolean) => queryReads(code, () => ({ columns: ['Key', 'Value'], rows, more }))('Q')!.files.map((f) => f.file)
+        expect(files([['Other', 'x']], true)).toEqual([])
+        expect(files([['Other', 'x']], false)).toEqual(['Fallback.xlsx'])
+        expect(files([['File', 'Actual.xlsx']], true)).toEqual(['Actual.xlsx'])
+      })
+
       it('stops at queries that try each other', () => {
         const code = 'section Section1; shared A = try B otherwise "Fallback.xlsx"; shared B = A; shared Q = File.Contents(A);'
         expect(queryReads(code)('Q')!.files).toEqual([])

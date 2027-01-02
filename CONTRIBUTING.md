@@ -37,7 +37,7 @@ To build the Windows app you also need [Rust](https://rustup.rs/), then `npm run
 4. Commit with a [Conventional Commits](https://www.conventionalcommits.org/) message, such as `fix: read sheet names with apostrophes`.
 5. Push the branch and open a pull request against `main`. Fill in the template.
 
-CI runs one check, called `build`, on every pull request. It must pass before the pull request can merge. Pull requests are squash-merged, so the branch's commits become one commit on `main`, and the branch is deleted after merging.
+CI runs lint, types, unit tests and the web build in one job and the browser tests in three, one for each browser. The check called `build` passes when all of them did. It must pass before the pull request can merge. Pull requests are squash-merged, so the branch's commits become one commit on `main`, and the branch is deleted after merging.
 
 If your change alters the graph on purpose, re-record the golden files with `npx vitest run tests/unit/graph.golden.test.ts -u`, read the diff, and say why it changed in the pull request.
 

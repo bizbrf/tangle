@@ -229,6 +229,8 @@ describe('charts, PivotTables and linked text boxes', () => {
         ['Consolidated data', 'Feb Pack.xlsx', 'Data', 'A1:B5'],
         ['Consolidated data', null, "Q1 '27", '$A$1:$B$9'],
       ])
+      // For Problems, which says where a file that isn't loaded was saved
+      expect(parse(b).linkTargets).toEqual([{ file: 'Feb Pack.xlsx', path: 'file:///C:\\Packs\\Feb Pack.xlsx' }])
       // What an empty dialog leaves behind
       total.rules = '<dataConsolidate/>'
       expect(panel(parse(b)).references).toEqual([])

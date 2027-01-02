@@ -2,6 +2,7 @@
 // linked text boxes and pictures, form controls, the results of queries it holds, its dropdown
 // lists and other data validation, and its conditional formats. SheetJS passes them over, so they come from the zip.
 
+import type { LinkTarget } from '../types';
 import { colToIndex, indexToCol, parseAddress, rewriteReferences } from './shiftFormula';
 import type { Connections } from './connections';
 import type { FileRead, QueryReads } from './powerQuery';
@@ -16,6 +17,8 @@ export interface ObjectRead {
   written?: string[];
   /** What a query or connection behind it reads in other files. Set for every one: its names are the workbook's, never the sheet's own. */
   files?: FileRead[];
+  /** Where other files that `reads` names were saved. */
+  targets?: LinkTarget[];
 }
 
 const MAX_TITLE = 60;
@@ -292,19 +295,24 @@ function chartTitle(xml: string): string {
 function consolidated(parts: WorkbookParts, sheetPath: string, xml: string): ObjectRead[] {
   const refs = [...(inside(xml, 'dataConsolidate') ?? '').matchAll(/<(?:\w+:)?dataRef\s[^>]*>/g)];
   if (refs.length === 0) return [];
-  const rels = parts.rels(sheetPath);
-  return [{ label: 'Consolidated data', reads: distinct(refs.flatMap(([tag]) => sourceOf(tag, rels) ?? [])) }];
+  return [{ label: 'Consolidated data', ...sources(refs.map(([tag]) => tag), parts.rels(sheetPath)) }];
 }
 
-/** The range, name or table that a PivotTable or a consolidation takes its data from, perhaps in another file. Null for one on its own sheet. */
-function sourceOf(tag: string, rels: ReturnType<WorkbookParts['rels']>): string | null {
-  const link = rels.get(attr(tag, 'r:id') ?? '')?.target;
-  const file = link ? decodeUriSafe(link).replace(/\\/g, '/').split('/').pop()! : '';
-  const sheet = attr(tag, 'sheet'), cells = attr(tag, 'ref'), named = attr(tag, 'name');
-  const onSheet = sheet ? sheet.replace(/'/g, "''") : '';
-  if (sheet && cells) return `'${file ? `[${file}]` : ''}${onSheet}'!${cells}`;
-  // A name, perhaps one of that sheet's own, or a table
-  return named && `${file ? `'[${file}]'!` : sheet ? `'${onSheet}'!` : ''}${tableOrName(named)}`;
+/** The ranges, names and tables that a PivotTable or a consolidation takes its data from, perhaps in other files. Ranges on its own sheet are left out. */
+function sources(tags: string[], rels: ReturnType<WorkbookParts['rels']>): { reads: string[]; targets: LinkTarget[] } {
+  const reads: string[] = [], targets: LinkTarget[] = [];
+  for (const tag of tags) {
+    const link = rels.get(attr(tag, 'r:id') ?? '')?.target;
+    const path = link ? decodeUriSafe(link) : '';
+    const file = path.replace(/\\/g, '/').split('/').pop()!;
+    if (file) targets.push({ file, path });
+    const sheet = attr(tag, 'sheet'), cells = attr(tag, 'ref'), named = attr(tag, 'name');
+    const onSheet = sheet ? sheet.replace(/'/g, "''") : '';
+    if (sheet && cells) reads.push(`'${file ? `[${file}]` : ''}${onSheet}'!${cells}`);
+    // A name, perhaps one of that sheet's own, or a table
+    else if (named) reads.push(`${file ? `'[${file}]'!` : sheet ? `'${onSheet}'!` : ''}${tableOrName(named)}`);
+  }
+  return { reads: distinct(reads), targets };
 }
 
 /**
@@ -318,6 +326,7 @@ function pivotReads(parts: WorkbookParts, path: string, connections: Connections
   const ref = attr(/<(?:\w+:)?location\b[^>]*>/.exec(xml)?.[0] ?? '', 'ref');
   const label = `PivotTable${name ? ` “${name}”` : ''}${ref ? ` at ${ref.split(':')[0]}` : ''}`;
   const reads: string[] = [];
+  const targets: LinkTarget[] = [];
   let files: FileRead[] | undefined;
   for (const { type, target } of parts.rels(path).values()) {
     if (!type.endsWith('/pivotCacheDefinition')) continue;
@@ -329,11 +338,9 @@ function pivotReads(parts: WorkbookParts, path: string, connections: Connections
       reads.push(...read.reads);
       files = [...(files ?? []), ...read.files];
     }
-    const rels = parts.rels(target);
-    for (const [tag] of cache.matchAll(/<(?:\w+:)?(?:worksheetSource|rangeSet)\s[^>]*>/g)) {
-      const read = sourceOf(tag, rels);
-      if (read) reads.push(read);
-    }
+    const from = sources([...cache.matchAll(/<(?:\w+:)?(?:worksheetSource|rangeSet)\s[^>]*>/g)].map(([tag]) => tag), parts.rels(target));
+    reads.push(...from.reads);
+    targets.push(...from.targets);
   }
-  return [{ label, reads: distinct(reads), ...(files ? { files } : {}) }];
+  return [{ label, reads: distinct(reads), targets, ...(files ? { files } : {}) }];
 }

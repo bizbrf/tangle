@@ -216,6 +216,26 @@ describe('charts, PivotTables and linked text boxes', () => {
       expect(panel(file).issues).toEqual([{ kind: 'broken', cell: 'Sparklines at C2:C3', formula: '#REF!' }])
     })
 
+    it('links a sheet to the ranges its data was consolidated from', () => {
+      const b = new Book('Total.xlsx')
+      for (const name of ['Jan', "Q1 '27"]) b.sheet(name).row('A1', ['Region', 1])
+      b.name('Budget', "'Q1 ''27'!$A$1:$B$9")
+      const total = b.sheet('Panel').row('A1', ['Region', 2])
+      total.links.push({ type: 'externalLinkPath', path: 'file:///C:\\Packs\\Feb%20Pack.xlsx' })
+      total.rules = `<dataConsolidate leftLabels="1" topLabels="1"><dataRefs count="5"><dataRef ref="A1:B5" sheet="Jan"/><dataRef ref="C1:D5" sheet="Q1 '27"/><dataRef name="Budget"/><dataRef ref="A1:B5" sheet="Data" r:id="rIdX1"/><dataRef ref="H1:I5"/></dataRefs></dataConsolidate>`
+      expect(panel(parse(b)).references.map((r) => [r.sourceCell, r.targetWorkbook, r.targetSheet, r.cells.join(' ')])).toEqual([
+        ['Consolidated data', null, 'Jan', 'A1:B5'],
+        ['Consolidated data', null, "Q1 '27", 'C1:D5'],
+        ['Consolidated data', 'Feb Pack.xlsx', 'Data', 'A1:B5'],
+        ['Consolidated data', null, "Q1 '27", '$A$1:$B$9'],
+      ])
+      // For Problems, which says where a file that isn't loaded was saved
+      expect(parse(b).linkTargets).toEqual([{ file: 'Feb Pack.xlsx', path: 'file:///C:\\Packs\\Feb Pack.xlsx' }])
+      // What an empty dialog leaves behind
+      total.rules = '<dataConsolidate/>'
+      expect(panel(parse(b)).references).toEqual([])
+    })
+
     it('links a sheet to the cells its form controls and ActiveX controls show', () => {
       const file = withExtras('',
         control(1, 'Drop Down 1') + control(2, 'Scroll Bar 2') + control(3, 'Button 3') + control(5, 'List Box 5') + control(4, 'ComboBox1', ' linkedCell="Lists!C1" listFillRange="Lists!A2:A5"') +

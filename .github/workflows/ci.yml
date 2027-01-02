@@ -1,6 +1,7 @@
 name: CI
 
-# The only workflow. Every push and pull request runs `build`.
+# The only workflow. Every push and pull request runs `checks` and the browser tests,
+# one job for each browser, side by side. `build`, which main requires, passes when all of them did.
 # - A push to main also deploys GitHub Pages.
 # - A pushed tag vX.Y.Z also builds the Windows installers and publishes the release.
 # - Running it by hand builds the installers as an artifact without publishing.
@@ -21,9 +22,9 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -55,18 +56,44 @@ jobs:
         with:
           path: ./dist
 
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium firefox webkit
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
 
-      - run: npm run test:e2e
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - run: npm run test:e2e -- --project=${{ matrix.browser }}
 
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}
           path: playwright-report/
           retention-days: 14
+
+  build:
+    needs: [checks, e2e]
+    # Without this a failed job would skip it, and GitHub takes a skipped check as passed
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: All checks passed
+        run: test "${{ needs.checks.result }} ${{ needs.e2e.result }}" = "success success"
 
   deploy:
     needs: build

@@ -2,6 +2,7 @@
 // linked text boxes and pictures, form controls, the results of queries it holds, its dropdown
 // lists and other data validation, and its conditional formats. SheetJS passes them over, so they come from the zip.
 
+import type { LinkTarget } from '../types';
 import { colToIndex, indexToCol, parseAddress, rewriteReferences } from './shiftFormula';
 import type { Connections } from './connections';
 import type { FileRead, QueryReads } from './powerQuery';
@@ -16,6 +17,8 @@ export interface ObjectRead {
   written?: string[];
   /** What a query or connection behind it reads in other files. Set for every one: its names are the workbook's, never the sheet's own. */
   files?: FileRead[];
+  /** Where other files that `reads` names were saved. */
+  targets?: LinkTarget[];
 }
 
 const MAX_TITLE = 60;
@@ -35,7 +38,7 @@ export function readObjects(parts: WorkbookParts, sheetPath: string, connections
   // An .xlsb keeps these in binary records, which aren't read
   if (!isBinaryPart(sheetPath)) {
     const xml = parts.readAfterCells(sheetPath);
-    out.push(...rules(xml), ...sparklines(xml), ...controls(parts, sheetPath, xml));
+    out.push(...rules(xml), ...sparklines(xml), ...controls(parts, sheetPath, xml), ...consolidated(parts, sheetPath, xml));
   }
   return out.filter((object) => object.reads.length > 0 || object.files?.length);
 }
@@ -288,6 +291,30 @@ function chartTitle(xml: string): string {
   return text.length > MAX_TITLE ? `${text.slice(0, MAX_TITLE - 1).trimEnd()}…` : text;
 }
 
+/** What Excel's Consolidate command added up on the sheet. It leaves values, no formulas, and keeps the ranges it read. */
+function consolidated(parts: WorkbookParts, sheetPath: string, xml: string): ObjectRead[] {
+  const refs = [...(inside(xml, 'dataConsolidate') ?? '').matchAll(/<(?:\w+:)?dataRef\s[^>]*>/g)];
+  if (refs.length === 0) return [];
+  return [{ label: 'Consolidated data', ...sources(refs.map(([tag]) => tag), parts.rels(sheetPath)) }];
+}
+
+/** The ranges, names and tables that a PivotTable or a consolidation takes its data from, perhaps in other files. Ranges on its own sheet are left out. */
+function sources(tags: string[], rels: ReturnType<WorkbookParts['rels']>): { reads: string[]; targets: LinkTarget[] } {
+  const reads: string[] = [], targets: LinkTarget[] = [];
+  for (const tag of tags) {
+    const link = rels.get(attr(tag, 'r:id') ?? '')?.target;
+    const path = link ? decodeUriSafe(link) : '';
+    const file = path.replace(/\\/g, '/').split('/').pop()!;
+    if (file) targets.push({ file, path });
+    const sheet = attr(tag, 'sheet'), cells = attr(tag, 'ref'), named = attr(tag, 'name');
+    const onSheet = sheet ? sheet.replace(/'/g, "''") : '';
+    if (sheet && cells) reads.push(`'${file ? `[${file}]` : ''}${onSheet}'!${cells}`);
+    // A name, perhaps one of that sheet's own, or a table
+    else if (named) reads.push(`${file ? `'[${file}]'!` : sheet ? `'${onSheet}'!` : ''}${tableOrName(named)}`);
+  }
+  return { reads: distinct(reads), targets };
+}
+
 /**
  * A PivotTable reads the range, name or table its cache was filled from, or what the query
  * or connection behind it reads. One filled from a server or the data model reads no sheet.
@@ -299,6 +326,7 @@ function pivotReads(parts: WorkbookParts, path: string, connections: Connections
   const ref = attr(/<(?:\w+:)?location\b[^>]*>/.exec(xml)?.[0] ?? '', 'ref');
   const label = `PivotTable${name ? ` “${name}”` : ''}${ref ? ` at ${ref.split(':')[0]}` : ''}`;
   const reads: string[] = [];
+  const targets: LinkTarget[] = [];
   let files: FileRead[] | undefined;
   for (const { type, target } of parts.rels(path).values()) {
     if (!type.endsWith('/pivotCacheDefinition')) continue;
@@ -310,16 +338,9 @@ function pivotReads(parts: WorkbookParts, path: string, connections: Connections
       reads.push(...read.reads);
       files = [...(files ?? []), ...read.files];
     }
-    const rels = parts.rels(target);
-    for (const [tag] of cache.matchAll(/<(?:\w+:)?(?:worksheetSource|rangeSet)\s[^>]*>/g)) {
-      const link = rels.get(attr(tag, 'r:id') ?? '')?.target;
-      const file = link ? decodeUriSafe(link).replace(/\\/g, '/').split('/').pop()! : '';
-      const sheet = attr(tag, 'sheet'), cells = attr(tag, 'ref'), named = attr(tag, 'name');
-      const onSheet = sheet ? sheet.replace(/'/g, "''") : '';
-      if (sheet && cells) reads.push(`'${file ? `[${file}]` : ''}${onSheet}'!${cells}`);
-      // A name, perhaps one of that sheet's own, or a table
-      else if (named) reads.push(`${file ? `'[${file}]'!` : sheet ? `'${onSheet}'!` : ''}${tableOrName(named)}`);
-    }
+    const from = sources([...cache.matchAll(/<(?:\w+:)?(?:worksheetSource|rangeSet)\s[^>]*>/g)].map(([tag]) => tag), parts.rels(target));
+    reads.push(...from.reads);
+    targets.push(...from.targets);
   }
-  return [{ label, reads: distinct(reads), ...(files ? { files } : {}) }];
+  return [{ label, reads: distinct(reads), targets, ...(files ? { files } : {}) }];
 }

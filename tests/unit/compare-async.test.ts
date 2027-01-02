@@ -67,13 +67,15 @@ describe('comparing big workbooks off the main thread', () => {
     expect([FakeWorker.started, FakeWorker.most]).toEqual([3, 1])
   })
 
-  it('counts every cell of a formula filled down within its sheet', () => {
+  it('counts every cell of a formula filled down within its sheet', async () => {
     vi.stubGlobal('Worker', FakeWorker)
     const filled = new Book('Filled.xlsx'), sheet = filled.sheet('Calc')
     for (let r = 1; r <= 3000; r++) sheet.row(`A${r}`, [r, `=A${r}*2`])
     const bytes = bytesOf(filled)
     const book = parseWorkbookFromBuffer(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer, filled.file, 'id')
-    expect(compareAsync(book, book)).toBeInstanceOf(Promise)
+    const found = compareAsync(book, book)
+    expect(found).toBeInstanceOf(Promise)
+    expect(await found).toEqual([])
   })
 
   it('compares small ones at once, without a worker', () => {

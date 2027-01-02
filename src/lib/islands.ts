@@ -65,7 +65,8 @@ function titleNote(members: Node<NodeData>[]): string {
   if (members[0].data.shelf !== undefined) return `${members.length} files`;
   if (members[0].data.folder !== undefined) return 'folder';
   if (members.every((n) => n.data.isExternal)) return 'not loaded';
-  const count = members.filter(isSheet).length;
+  // Not the ones that formulas name but the file doesn't have
+  const count = members.filter((n) => isSheet(n) && !n.data.isExternal).length;
   return `${count} ${members.some((n) => n.data.access) ? 'object' : 'sheet'}${count === 1 ? '' : 's'}`;
 }
 

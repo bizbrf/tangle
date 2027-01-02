@@ -41,7 +41,7 @@ export const PROBLEM_KINDS: Record<ProblemKind, { label: string; about: string }
   'missing-file': { label: 'Links to files not loaded', about: 'Formulas or queries read a file you haven’t added, so what it feeds can’t be checked.' },
   indirect: { label: 'INDIRECT not followed', about: 'The address is built when Excel calculates, so Tangle can’t tell what it reads.' },
   'hidden-sheet': { label: 'Sheets hidden in Excel', about: 'Easy to miss when reviewing the workbook. Home › Format › Unhide Sheet shows a hidden sheet; only VBA can show a very hidden one.' },
-  'unlinked-file': { label: 'Files linked to nothing', about: 'No formula links this file to the other loaded files.' },
+  'unlinked-file': { label: 'Files linked to nothing', about: 'They don’t read the other loaded files, and none of those read them.' },
   unchecked: { label: 'Not checked for circular references', about: 'Too big to check cell by cell, so a circular reference through it may be missed.' },
 };
 

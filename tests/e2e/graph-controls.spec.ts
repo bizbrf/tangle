@@ -67,17 +67,18 @@ test('E2E-20: legacy grouping URL params are ignored', async ({ page }) => {
 })
 
 // E2E-21: Canvas tools are hidden in Matrix, which has no canvas
-test('E2E-21: direction, fit and export are hidden in Matrix', async ({ page }) => {
+test('E2E-21: layout, direction and fit are hidden in Matrix', async ({ page }) => {
   await uploadFile(page, 'cross-sheet.xlsx')
   await waitForNodes(page)
 
   await page.getByTestId('view-matrix').click()
 
-  await expect(page.getByTestId('reorganize')).not.toBeVisible()
+  await openViewOptions(page)
+  await expect(page.getByTestId('export-csv')).toBeVisible()
+  await expect(page.getByTestId('layout-reset')).not.toBeVisible()
   await expect(page.getByTestId('direction-LR')).not.toBeVisible()
   await expect(page.getByTestId('direction-TB')).not.toBeVisible()
   await expect(page.getByTestId('fit-toggle')).not.toBeVisible()
-  await expect(page.getByTestId('export-png')).not.toBeVisible()
 })
 
 // E2E-22: Direction buttons reappear after switching back from Matrix to Graph
@@ -452,6 +453,24 @@ test('E2E-22b: exported PNG is the graph on the theme background', async ({ page
   expect(stats.darkShare).toBeLessThan(0.05)
   // Light theme background #eeeef1
   expect(stats.corner.slice(0, 3)).toEqual([0xee, 0xee, 0xf1])
+})
+
+// E2E-141: The Matrix exports too: all of it, also what is scrolled out of view
+test('E2E-141: exported PNG of the Matrix has every sheet', async ({ page }) => {
+  await uploadFiles(page, ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`))
+  await waitForNodes(page)
+  await page.getByTestId('view-matrix').click()
+  const view = page.getByTestId('matrix-view')
+  await view.evaluate((el) => el.scrollTo(0, 200))
+  await openViewOptions(page)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-png').click()])
+  expect(download.suggestedFilename()).toMatch(/^tangle-matrix-.*\.png$/)
+  const png = readFileSync((await download.path())!)
+  // Width and height stand at bytes 16 and 20 of a PNG
+  const size = await page.getByTestId('matrix-sheet').evaluate((el) => [el.clientWidth, el.clientHeight])
+  expect(png.readUInt32BE(16)).toBe((size[0] + 80) * 2)
+  expect(png.readUInt32BE(20)).toBe((size[1] + 80) * 2)
+  expect(size[1]).toBeGreaterThan(await view.evaluate((el) => el.clientHeight))
 })
 
 // E2E-95: A selected sheet is a ringed capsule in the exported PNG, though on screen its card is open

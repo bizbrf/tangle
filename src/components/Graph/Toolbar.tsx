@@ -338,11 +338,41 @@ export function Toolbar({
   const tick = (on: boolean) => (on ? <span style={{ color: C.accent }}>✓</span> : null);
 
   const graph = viewMode === 'graph';
+  const exports = (
+    <>
+      {onExportPng && (
+        <button
+          type="button"
+          data-testid="export-png"
+          aria-label="Export PNG"
+          onClick={() => { onExportPng(); setMenuOpen(false); }}
+          title={graph ? 'Export graph as PNG image' : 'Export the whole matrix as PNG image'}
+          style={menuItemStyle}
+        >
+          Export as PNG
+          <Icon d={ICONS.export} size={14} />
+        </button>
+      )}
+      {onExportCsv && (
+        <button
+          type="button"
+          data-testid="export-csv"
+          aria-label="Export links as CSV"
+          onClick={() => { onExportCsv(); setMenuOpen(false); }}
+          title="Download the links shown, one row per formula, as a CSV file"
+          style={menuItemStyle}
+        >
+          Export links as CSV
+          <Icon d={ICONS.export} size={14} />
+        </button>
+      )}
+    </>
+  );
   return (
     <div role="toolbar" aria-label="Graph controls" style={toolbarRowStyle}>
       {/* Layout, direction, auto-fit and export live in one menu, so the header stays calm.
-          The matrix has no canvas to lay out, fit or export. */}
-      {graph && (
+          The matrix has no canvas to lay out or fit, so there the menu only exports. */}
+      {(graph || onExportPng || onExportCsv) && (
         <div ref={menuRef} style={{ position: anchor.button, display: 'flex', alignItems: 'center' }}>
           <ToolbarBtn
             testId="reorganize"
@@ -362,9 +392,9 @@ export function Toolbar({
             <div
               role="menu"
               aria-label="View options"
-              style={{ ...menuStyle, ...anchor.menu, minWidth: showAdvanced ? 'min(420px, calc(100vw - 16px))' : 230, display: 'flex', flexDirection: 'column', gap: 2, padding: 6 }}
+              style={{ ...menuStyle, ...anchor.menu, minWidth: graph && showAdvanced ? 'min(420px, calc(100vw - 16px))' : 230, display: 'flex', flexDirection: 'column', gap: 2, padding: 6 }}
             >
-              {!showAdvanced ? (
+              {!graph ? exports : !showAdvanced ? (
                 <>
                   <div style={sectionStyle}>Layout</div>
                   {onResetLayout && (
@@ -435,32 +465,7 @@ export function Toolbar({
                   >
                     Count links of hubs{tick(hubsFaded)}
                   </button>
-                  {onExportPng && (
-                    <button
-                      type="button"
-                      data-testid="export-png"
-                      aria-label="Export PNG"
-                      onClick={() => { onExportPng(); setMenuOpen(false); }}
-                      title="Export graph as PNG image"
-                      style={menuItemStyle}
-                    >
-                      Export as PNG
-                      <Icon d={ICONS.export} size={14} />
-                    </button>
-                  )}
-                  {onExportCsv && (
-                    <button
-                      type="button"
-                      data-testid="export-csv"
-                      aria-label="Export links as CSV"
-                      onClick={() => { onExportCsv(); setMenuOpen(false); }}
-                      title="Download the links shown, one row per formula, as a CSV file"
-                      style={menuItemStyle}
-                    >
-                      Export links as CSV
-                      <Icon d={ICONS.export} size={14} />
-                    </button>
-                  )}
+                  {exports}
                 </>
               ) : (
                 <>

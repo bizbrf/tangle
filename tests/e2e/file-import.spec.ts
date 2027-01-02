@@ -115,6 +115,32 @@ test('E2E-105: replacing a workbook shows what changed in it', async ({ page }) 
   await expect(page.getByText('Changes in new versions')).toHaveCount(0)
 })
 
+// E2E-140: Big versions are compared in a worker, so the page doesn't freeze; the list opens when it is done
+test('E2E-140: a big workbook is compared in the background', async ({ page }) => {
+  const input = page.locator('input[type="file"]')
+  const workers: string[] = []
+  page.on('worker', (worker) => workers.push(worker.url()))
+  const version = (added: number) => {
+    const wb = XLSX.utils.book_new()
+    const rows = Array.from({ length: 3000 }, (_, i) => i + 1)
+    const inputs: XLSX.WorkSheet = { '!ref': `A1:A${3000 + added}` }, calc: XLSX.WorkSheet = { '!ref': 'A1:A3000' }
+    for (const r of rows) {
+      inputs[`A${r + added}`] = { t: 's', v: `Item ${r}` }
+      calc[`A${r}`] = { t: 'n', v: 1, f: `Inputs!A${r + added}` }
+    }
+    if (added) inputs.A1 = { t: 's', v: 'New' }
+    XLSX.utils.book_append_sheet(wb, inputs, 'Inputs')
+    XLSX.utils.book_append_sheet(wb, calc, 'Calc')
+    return [{ name: 'Big.xlsx', mimeType: 'application/octet-stream', buffer: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer }]
+  }
+  await input.setInputFiles(version(0))
+  await waitForNodes(page)
+  await input.setInputFiles(version(1))
+  await expect(page.getByTestId('changes-panel').getByTestId('changes-lines')).toContainText('Row 1 added')
+  await expect(page.getByTestId('comparing')).toHaveCount(0)
+  expect(workers.some((url) => /compareWorker/.test(url))).toBe(true)
+})
+
 // E2E-133: Two loaded files are compared from the file list, and both stay
 test('E2E-133: compares a workbook with another loaded file', async ({ page }) => {
   const input = page.locator('input[type="file"]')

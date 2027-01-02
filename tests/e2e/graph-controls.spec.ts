@@ -67,17 +67,18 @@ test('E2E-20: legacy grouping URL params are ignored', async ({ page }) => {
 })
 
 // E2E-21: Canvas tools are hidden in Matrix, which has no canvas
-test('E2E-21: direction, fit and export are hidden in Matrix', async ({ page }) => {
+test('E2E-21: layout, direction and fit are hidden in Matrix', async ({ page }) => {
   await uploadFile(page, 'cross-sheet.xlsx')
   await waitForNodes(page)
 
   await page.getByTestId('view-matrix').click()
 
-  await expect(page.getByTestId('reorganize')).not.toBeVisible()
+  await openViewOptions(page)
+  await expect(page.getByTestId('export-csv')).toBeVisible()
+  await expect(page.getByTestId('layout-reset')).not.toBeVisible()
   await expect(page.getByTestId('direction-LR')).not.toBeVisible()
   await expect(page.getByTestId('direction-TB')).not.toBeVisible()
   await expect(page.getByTestId('fit-toggle')).not.toBeVisible()
-  await expect(page.getByTestId('export-png')).not.toBeVisible()
 })
 
 // E2E-22: Direction buttons reappear after switching back from Matrix to Graph
@@ -189,6 +190,25 @@ test('E2E-111: a filtered Matrix shows a link that is left', async ({ page }) =>
     const top = document.querySelector('[data-testid="matrix-heads"]')!.getBoundingClientRect().bottom
     return all.some((c) => { const b = c.getBoundingClientRect(); return b.top >= top && b.bottom <= v.bottom && b.right <= v.right })
   })).toBe(true)
+})
+
+// E2E-138: On a large window the Matrix spreads out, and its names show in full.
+test('E2E-138: the Matrix grows with the window', async ({ page }) => {
+  await uploadFiles(page, ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`))
+  await waitForNodes(page)
+  await page.getByTestId('view-matrix').click()
+  const sizes = () => page.getByTestId('matrix-view').evaluate((view) => {
+    const cell = view.querySelector('[data-testid="matrix-cell"]')!.getBoundingClientRect()
+    const cut = [...view.querySelectorAll('[data-testid="matrix-col"], [data-testid="matrix-row"] span')].filter((name) => name.scrollWidth > name.clientWidth)
+    return { cell: Math.round(cell.width), cut: cut.length, scrolls: view.scrollWidth > view.clientWidth }
+  })
+  const before = (await sizes()).cell
+  await page.setViewportSize({ width: 2560, height: 1440 })
+  await expect.poll(async () => (await sizes()).cell).toBeGreaterThan(before * 1.3)
+  expect(await sizes()).toMatchObject({ cut: 0, scrolls: false })
+  // And back, without staying too big for it
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await expect.poll(async () => (await sizes()).cell).toBe(before)
 })
 
 // E2E-139: The library's small print stands beside the side pane, as the zoom buttons do.
@@ -446,6 +466,24 @@ test('E2E-22b: exported PNG is the graph on the theme background', async ({ page
   expect(stats.darkShare).toBeLessThan(0.05)
   // Light theme background #eeeef1
   expect(stats.corner.slice(0, 3)).toEqual([0xee, 0xee, 0xf1])
+})
+
+// E2E-141: The Matrix exports too: all of it, also what is scrolled out of view
+test('E2E-141: exported PNG of the Matrix has every sheet', async ({ page }) => {
+  await uploadFiles(page, ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`))
+  await waitForNodes(page)
+  await page.getByTestId('view-matrix').click()
+  const view = page.getByTestId('matrix-view')
+  await view.evaluate((el) => el.scrollTo(0, 200))
+  await openViewOptions(page)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-png').click()])
+  expect(download.suggestedFilename()).toMatch(/^tangle-matrix-.*\.png$/)
+  const png = readFileSync((await download.path())!)
+  // Width and height stand at bytes 16 and 20 of a PNG
+  const size = await page.getByTestId('matrix-sheet').evaluate((el) => [el.clientWidth, el.clientHeight])
+  expect(png.readUInt32BE(16)).toBe((size[0] + 80) * 2)
+  expect(png.readUInt32BE(20)).toBe((size[1] + 80) * 2)
+  expect(size[1]).toBeGreaterThan(await view.evaluate((el) => el.clientHeight))
 })
 
 // E2E-95: A selected sheet is a ringed capsule in the exported PNG, though on screen its card is open

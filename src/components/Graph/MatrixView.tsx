@@ -240,7 +240,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
         <div data-testid="matrix-sheet" style={{ position: 'relative', margin: `${pinHeading ? 0 : 8}px ${margin}px 24px`, width: left + gridW + rowEnd }}>
           {/* Column heads stay in view while the rows scroll under them */}
           <div data-testid="matrix-heads" style={{ position: 'sticky', top: 0, zIndex: 3, height: colHead, background: SOLID }}>
-            {hover && <div aria-hidden="true" style={{ ...cross, left: left + hover.col * W, top: 0, width: W, height: colHead, borderRadius: '8px 8px 0 0' }} />}
+            {hover && <div aria-hidden="true" data-overlay style={{ ...cross, left: left + hover.col * W, top: 0, width: W, height: colHead, borderRadius: '8px 8px 0 0' }} />}
             {order.map((c, i) => {
               const on = hover?.col === i;
               return (
@@ -286,7 +286,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
                   </div>
                 </div>
               ))}
-              {hover && <div aria-hidden="true" style={{ ...cross, left: BAND_STRIP, top: hover.row * H, width: rowHead, height: H, borderRadius: '8px 0 0 8px' }} />}
+              {hover && <div aria-hidden="true" data-overlay style={{ ...cross, left: BAND_STRIP, top: hover.row * H, width: rowHead, height: H, borderRadius: '8px 0 0 8px' }} />}
               {order.map((r, i) => {
                 const on = hover?.row === i;
                 return (
@@ -314,8 +314,8 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
             {/* Hover cross-hair over the grid */}
             {hover && (
               <>
-                <div aria-hidden="true" style={{ ...cross, left, top: hover.row * H, width: gridW, height: H, borderRadius: '0 8px 8px 0' }} />
-                <div aria-hidden="true" style={{ ...cross, left: left + hover.col * W, top: 0, width: W, height: n * H, borderRadius: '0 0 8px 8px' }} />
+                <div aria-hidden="true" data-overlay style={{ ...cross, left, top: hover.row * H, width: gridW, height: H, borderRadius: '0 8px 8px 0' }} />
+                <div aria-hidden="true" data-overlay style={{ ...cross, left: left + hover.col * W, top: 0, width: W, height: n * H, borderRadius: '0 0 8px 8px' }} />
               </>
             )}
 
@@ -351,6 +351,7 @@ export function MatrixView({ nodes, edges, selectedEdgeId, onSelectEdge, emphasi
             {hover && (
               <div
                 role="status"
+                data-overlay
                 style={{
                   ...glassStyle, background: SOLID, position: 'absolute', zIndex: 4, pointerEvents: 'none', width: 220, padding: '9px 12px', borderRadius: 12,
                   left: Math.min(left + (hover.col + 1) * W + 8, left + gridW - 100), top: hover.row * H - 4,

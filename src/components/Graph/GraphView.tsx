@@ -178,7 +178,7 @@ async function savePng(el: HTMLElement, area: NonNullable<ReturnType<typeof expo
     width: area.width,
     height: area.height,
     pixelRatio,
-    // Tooltips are for the screen
+    // Tooltips and the Matrix's cross-hair are for the screen
     filter: (each) => !(each instanceof HTMLElement && each.dataset.overlay !== undefined),
     style: {
       width: `${area.width}px`,

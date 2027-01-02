@@ -191,6 +191,25 @@ test('E2E-111: a filtered Matrix shows a link that is left', async ({ page }) =>
   })).toBe(true)
 })
 
+// E2E-138: On a large window the Matrix spreads out, and its names show in full.
+test('E2E-138: the Matrix grows with the window', async ({ page }) => {
+  await uploadFiles(page, ['Board-Pack', 'DCF-Valuation', 'Drivers', 'Operating-Model'].map((name) => `models/three-statement/${name}.xlsx`))
+  await waitForNodes(page)
+  await page.getByTestId('view-matrix').click()
+  const sizes = () => page.getByTestId('matrix-view').evaluate((view) => {
+    const cell = view.querySelector('[data-testid="matrix-cell"]')!.getBoundingClientRect()
+    const cut = [...view.querySelectorAll('[data-testid="matrix-col"], [data-testid="matrix-row"] span')].filter((name) => name.scrollWidth > name.clientWidth)
+    return { cell: Math.round(cell.width), cut: cut.length, scrolls: view.scrollWidth > view.clientWidth }
+  })
+  const before = (await sizes()).cell
+  await page.setViewportSize({ width: 2560, height: 1440 })
+  await expect.poll(async () => (await sizes()).cell).toBeGreaterThan(before * 1.3)
+  expect(await sizes()).toMatchObject({ cut: 0, scrolls: false })
+  // And back, without staying too big for it
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await expect.poll(async () => (await sizes()).cell).toBe(before)
+})
+
 // E2E-26: Structured ref fixture renders graph nodes correctly
 test('E2E-26: structured-ref fixture renders nodes in graph', async ({ page }) => {
   await uploadFile(page, 'structured-ref.xlsx')

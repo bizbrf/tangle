@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - **Problems lists each file that isn't loaded once.** It took a row for every sheet that reads the file, 49 rows for 25 files on a consolidation model. Each file is now one row, with the sheets that read it and where it was when the workbook was saved. The CSV still has a line for each sheet.
-- **A large window is put to use.** A small model stayed close to its actual size in the middle of a big monitor, with most of the window empty. It now grows with the window, so names are easier to read from a distance.
+- **A large window is put to use.** A small model stayed close to its actual size in the middle of a big monitor, with most of the window empty. It now grows with the window, so names are easier to read from a distance. So does the Matrix: its columns spread over the window, cells of a big model have room for their counts, and long names show in full.
 - **Links go around other sheets.** On a model of some size half the links ran behind a sheet on their way, and looked like a link into that sheet and another one out of it. A link now takes a way around where there is one, so in a column of sheets you can see where each of them leads.
 - **Many files load faster.** Tangle loaded its reader again for every file. It now does so once for a batch, so 14 small files take about a quarter of the time.
 - **Big files respond sooner.** Every time files were added or hidden, or named ranges or tables switched on, Tangle also worked out an older layout nobody was looking at. A 300-query database or a 40-sheet workbook with 100,000 links now takes well under half the time. Arranging the sheets themselves is four times faster on such a database.
